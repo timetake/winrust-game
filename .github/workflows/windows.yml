@@ -72,7 +72,18 @@ jobs:
             $len = (Get-Item "frame-$lang.bmp").Length
             if ($len -ne $expected) { throw "frame-$lang.bmp is $len bytes, expected $expected" }
           }
+          Set-Content C:\ProgramData\WinRust\lang.txt zh -NoNewline
+          Run @('--render', 'frame-zh-menu.bmp', 1920, 1080, 'menu') r.txt | Out-Null
+          if ((Get-Item frame-zh-menu.bmp).Length -ne $expected) { throw 'frame-zh-menu.bmp has the wrong size' }
           Remove-Item C:\ProgramData\WinRust\lang.txt
+
+          # boot into the library: this user's Winlogon Shell value is written, then removed again
+          $wl = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
+          Run '--shell-on' on.txt | Out-Null
+          $sv = (Get-ItemProperty $wl).Shell
+          if ($sv -ne "`"$exe`" --shell") { throw "shell value after --shell-on: $sv" }
+          Run '--shell-off' off.txt | Out-Null
+          if ((Get-ItemProperty $wl).PSObject.Properties.Name -contains 'Shell') { throw 'shell value still there after --shell-off' }
 
           $p = Start-Process $exe -PassThru
           Start-Sleep 4
@@ -93,7 +104,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.Drawing
           New-Item -ItemType Directory screens | Out-Null
-          foreach ($l in 'en', 'zh') {
+          foreach ($l in 'en', 'zh', 'zh-menu') {
             $img = [System.Drawing.Image]::FromFile("$pwd\frame-$l.bmp")
             $img.Save("$pwd\screens\frame-$l.png", [System.Drawing.Imaging.ImageFormat]::Png)
             $img.Dispose()

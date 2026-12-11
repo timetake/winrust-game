@@ -7,6 +7,8 @@
 extern crate winrust_common;
 
 #[cfg(windows)]
+mod boot;
+#[cfg(windows)]
 mod covers;
 #[cfg(windows)]
 mod mode;
@@ -38,12 +40,28 @@ fn main() {
             let out = args.get(1).map_or("rs-game.bmp", String::as_str);
             let (w, h) =
                 (args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1920), args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1080));
-            if let Err(e) = ui::render_sample(out, w, h) {
+            if let Err(e) = ui::render_sample(out, w, h, args.get(4).is_some_and(|a| a == "menu")) {
                 eprintln!("render failed: {e}");
                 std::process::exit(1);
             }
         }
-        _ => ui::run(),
+        Some("--shell") => ui::run(true),
+        Some("--shell-on" | "--shell-off") => {
+            let on = args[0] == "--shell-on";
+            if !boot::set(on) {
+                eprintln!("could not write the Winlogon Shell value");
+                std::process::exit(1);
+            }
+            println!(
+                "{}",
+                if on {
+                    "next sign-in starts the game library (undo: rs-game --shell-off)"
+                } else {
+                    "next sign-in starts the normal desktop"
+                }
+            );
+        }
+        _ => ui::run(false),
     }
 }
 

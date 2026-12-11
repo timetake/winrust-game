@@ -6,7 +6,7 @@
 A lightweight, console-style game shell for Windows built on WinRust's shared crate: full-screen library, XInput
 controller, game mode while a game runs. Plain Rust and Win32/GDI.
 
-## 现在能做什么（v0.3.0）
+## 现在能做什么（v0.4.0）
 
 - **游戏库**：自动找到 Steam（所有库文件夹）、Epic、GOG 已安装的游戏；其他游戏写进
   `%ProgramData%\WinRust\games.txt`，一行一个：`名称 | C:\路径\game.exe`。
@@ -16,6 +16,9 @@ controller, game mode while a game runs. Plain Rust and Win32/GDI.
   `Ctrl+Alt+G` 或手柄 Back+Start 随时把游戏库叫回前台。
 - **游戏模式**：开游戏时打开 WinRust 的 “Game” 配置（后台吃 CPU 的程序进效率模式，见 `winrust-common::eco`）
   并切到“高性能”电源计划；游戏退出后自动回到游戏库并恢复原样（中途叫回游戏库不会打断）。
+- **开机进游戏库**：菜单（手柄 Start / Tab）里打开“开机进入游戏库”，下次登录直接进游戏库，不加载桌面；
+  菜单里随时可以回到桌面、重启、关机、注销。万一黑屏：Ctrl+Alt+Del → 任务管理器 → 运行 `explorer.exe`，
+  再运行 `rs-game --shell-off`。
 - **语言**：跟随 WinRust 的界面语言（中文、英文、俄文，日/葡显示英文），切换即时生效。
 
 ## 用法
@@ -24,6 +27,7 @@ controller, game mode while a game runs. Plain Rust and Win32/GDI.
 rs-game.exe            打开游戏库
 rs-game.exe --list     打印找到的游戏（来源、名称、启动目标）
 rs-game.exe --running 目录   该目录下有没有程序在运行（yes/no）
+rs-game.exe --shell-on / --shell-off   下次登录直接进游戏库 / 恢复正常桌面
 rs-game.exe --render out.bmp [宽 高]   用示例游戏画一帧到图片（CI 用来检查界面）
 ```
 

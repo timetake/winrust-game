@@ -14,6 +14,7 @@ use windows_sys::Win32::{
 };
 use winrust_game::{
     library::{self, Game, Source},
+    menu::{self, Item},
     nav::{self, Dir, Repeat},
     stats::{self, Play},
     watch::{Event, Watch},
@@ -42,6 +43,10 @@ struct App {
     playing: Option<(String, u64)>,
     /// Following the started game's install folder (lowercase), when it has one.
     watch: Option<(Watch, String)>,
+    /// Started as the user's shell (`--shell`): no desktop behind the library.
+    shell: bool,
+    /// The system menu is open, with this entry selected.
+    menu: Option<usize>,
 }
 
 thread_local! {
@@ -59,9 +64,10 @@ enum After {
     Repaint,
     Hide,
     Front,
+    Close,
 }
 
-pub fn run() {
+pub fn run(shell: bool) {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let class = w(CLASS);
@@ -86,6 +92,8 @@ pub fn run() {
                 own: crate::scan::own_stats(),
                 playing: None,
                 watch: None,
+                shell,
+                menu: None,
             })
         });
         let inst = GetModuleHandleW(std::ptr::null());
@@ -194,13 +202,24 @@ impl App {
     }
 
     fn key(&mut self, vk: u16) -> After {
+        if let Some(i) = self.menu {
+            return match vk {
+                VK_UP => self.menu_go(i, -1),
+                VK_DOWN => self.menu_go(i, 1),
+                VK_RETURN | VK_SPACE => self.choose(),
+                VK_ESCAPE | VK_TAB => self.close_menu(),
+                _ => After::Nothing,
+            };
+        }
         match vk {
             VK_LEFT => self.go(Dir::Left),
             VK_RIGHT => self.go(Dir::Right),
             VK_UP => self.go(Dir::Up),
             VK_DOWN => self.go(Dir::Down),
             VK_RETURN | VK_SPACE => self.start_selected(),
+            VK_ESCAPE if self.shell => self.open_menu(),
             VK_ESCAPE => After::Hide,
+            VK_TAB => self.open_menu(),
             VK_F5 => self.rescan(),
             _ => After::Nothing,
         }
@@ -215,6 +234,22 @@ impl App {
         if !active {
             return After::Nothing;
         }
+        if let Some(i) = self.menu {
+            if p.pressed & pad::A != 0 {
+                return self.choose();
+            }
+            if p.pressed & (pad::B | pad::START) != 0 {
+                return self.close_menu();
+            }
+            return match self.repeat.feed(p.dir, now, 400, 140) {
+                Some(Dir::Up) => self.menu_go(i, -1),
+                Some(Dir::Down) => self.menu_go(i, 1),
+                _ => After::Nothing,
+            };
+        }
+        if p.pressed & pad::START != 0 || (self.shell && p.pressed & pad::B != 0) {
+            return self.open_menu();
+        }
         if p.pressed & pad::A != 0 {
             return self.start_selected();
         }
@@ -227,6 +262,56 @@ impl App {
         match self.repeat.feed(p.dir, now, 400, 110) {
             Some(d) => self.go(d),
             None => After::Nothing,
+        }
+    }
+
+    fn menu_items(&self) -> Vec<Item> {
+        menu::items(self.shell, crate::boot::is_on())
+    }
+
+    fn open_menu(&mut self) -> After {
+        self.menu = Some(0);
+        After::Repaint
+    }
+
+    fn close_menu(&mut self) -> After {
+        self.menu = None;
+        After::Repaint
+    }
+
+    fn menu_go(&mut self, i: usize, d: isize) -> After {
+        let n = self.menu_items().len();
+        self.menu = Some((i as isize + d).clamp(0, n as isize - 1) as usize);
+        After::Repaint
+    }
+
+    fn choose(&mut self) -> After {
+        let Some(item) = self.menu.and_then(|i| self.menu_items().get(i).copied()) else {
+            return After::Nothing;
+        };
+        let shutdown = |a: &str| {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("shutdown.exe").args([a, "/t", "0"]).creation_flags(0x0800_0000).spawn();
+            After::Nothing
+        };
+        match item {
+            Item::Desktop => {
+                self.menu = None;
+                if winrust_common::proc::shell_explorers().is_empty() {
+                    let _ = winrust_common::proc::start_shell_explorer();
+                }
+                After::Hide
+            }
+            Item::Boot(on) => {
+                if !crate::boot::set(!on) {
+                    self.status = t!("Не удалось изменить", "Could not change it", zh: "没能修改").into();
+                }
+                After::Repaint
+            }
+            Item::Restart => shutdown("/r"),
+            Item::Shutdown => shutdown("/s"),
+            Item::SignOut => shutdown("/l"),
+            Item::Close => After::Close,
         }
     }
 
@@ -311,6 +396,8 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         game_mode: a.mode.is_on(),
                         clock: clock(),
                         now: unix_now(),
+                        shell: a.shell,
+                        menu: a.menu.map(|i| (a.menu_items(), i)),
                     };
                     let (cols, rows) = paint(mem, cw, ch, &view, &mut a.covers);
                     a.cols = cols;
@@ -364,6 +451,9 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 ShowWindow(h, SW_MINIMIZE);
             }
             After::Front => front(h),
+            After::Close => {
+                DestroyWindow(h);
+            }
         }
         0
     }
@@ -383,6 +473,8 @@ pub struct View<'a> {
     pub game_mode: bool,
     pub clock: String,
     pub now: u64,
+    pub shell: bool,
+    pub menu: Option<(Vec<Item>, usize)>,
 }
 
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
@@ -553,11 +645,15 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View, covers: &mut Covers) -> (usize, 
         v.games.get(v.sel).map_or(String::new(), |g| format!("{}  ·  {}{}", g.name, g.source.label(), history(g, v.now)))
     };
     g.text(&left, rect(mx, bar, w * 3 / 5 - mx, h - bar), s(26), true, TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-    let hints = t!(
-        "A Играть   B Свернуть   Y Обновить   Ctrl+Alt+G Вернуться",
-        "A Play   B Hide   Y Refresh   Ctrl+Alt+G Back",
-        zh: "A 开始游戏   B 收起   Y 刷新   Ctrl+Alt+G 回来"
-    );
+    let hints = match (v.menu.is_some(), v.shell) {
+        (true, _) => t!("A Выбрать   B Назад", "A Select   B Back", zh: "A 选择   B 返回"),
+        (false, true) => t!("A Играть   B Меню   Y Обновить", "A Play   B Menu   Y Refresh", zh: "A 开始游戏   B 菜单   Y 刷新"),
+        (false, false) => t!(
+            "A Играть   B Свернуть   Start Меню   Ctrl+Alt+G Вернуться",
+            "A Play   B Hide   Start Menu   Ctrl+Alt+G Back",
+            zh: "A 开始游戏   B 收起   Start 菜单   Ctrl+Alt+G 回来"
+        ),
+    };
     g.text(hints, rect(w * 3 / 5, bar, w * 2 / 5 - mx, h - bar), s(22), false, DIM, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
 
     let (top, bottom) = (s(160), bar - s(40));
@@ -629,11 +725,56 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View, covers: &mut Covers) -> (usize, 
         );
     }
     covers.trim(&used);
+    if let Some((items, sel)) = &v.menu {
+        draw_menu(&g, w, h, items, *sel, &s);
+    }
     (cols, rows)
 }
 
+fn item_label(i: Item) -> &'static str {
+    match i {
+        Item::Desktop => t!("Рабочий стол", "Desktop", zh: "回到桌面"),
+        Item::Boot(true) => t!("Запуск при входе: вкл.", "Start at sign-in: on", zh: "开机进入游戏库：开"),
+        Item::Boot(false) => t!("Запуск при входе: выкл.", "Start at sign-in: off", zh: "开机进入游戏库：关"),
+        Item::Restart => t!("Перезагрузка", "Restart", zh: "重启"),
+        Item::Shutdown => t!("Завершение работы", "Shut down", zh: "关机"),
+        Item::SignOut => t!("Выйти из системы", "Sign out", zh: "注销"),
+        Item::Close => t!("Закрыть библиотеку", "Close the library", zh: "关闭游戏库"),
+    }
+}
+
+/// The system menu: a panel in the middle, one row per entry, the selected row in the accent colour.
+fn draw_menu(g: &Gdi, w: i32, h: i32, items: &[Item], sel: usize, s: &dyn Fn(i32) -> i32) {
+    let (pw, row, pad) = (s(560), s(72), s(24));
+    let ph = pad * 2 + s(64) + row * items.len() as i32;
+    let (x, y) = ((w - pw) / 2, (h - ph) / 2);
+    g.round(rect(x, y, pw, ph), s(28), BAND, Some((rgb(52, 58, 74), s(2))));
+    g.text(
+        t!("Меню", "Menu", zh: "菜单"),
+        rect(x + pad * 2, y + pad, pw - pad * 4, s(56)),
+        s(30),
+        true,
+        DIM,
+        DT_LEFT | DT_SINGLELINE | DT_VCENTER,
+    );
+    for (i, &it) in items.iter().enumerate() {
+        let ry = y + pad + s(64) + row * i as i32;
+        if i == sel {
+            g.round(rect(x + pad, ry, pw - pad * 2, row - s(8)), s(20), ACCENT, None);
+        }
+        g.text(
+            item_label(it),
+            rect(x + pad * 2, ry, pw - pad * 4, row - s(8)),
+            s(28),
+            i == sel,
+            TEXT,
+            DT_LEFT | DT_SINGLELINE | DT_VCENTER,
+        );
+    }
+}
+
 /// One frame with sample games into a 32-bit BMP, without a window: CI checks the drawing with it.
-pub fn render_sample(out: &str, wpx: i32, hpx: i32) -> std::io::Result<()> {
+pub fn render_sample(out: &str, wpx: i32, hpx: i32, with_menu: bool) -> std::io::Result<()> {
     let names = [
         ("Black Myth: Wukong", Source::Steam),
         ("黑神话：悟空", Source::Steam),
@@ -676,7 +817,18 @@ pub fn render_sample(out: &str, wpx: i32, hpx: i32) -> std::io::Result<()> {
             return Err(std::io::Error::other("CreateDIBSection failed"));
         }
         let old = SelectObject(mem, bmp);
-        let view = View { games: &games, sel: 2, first_row: 0, status: "", game_mode: true, clock: "21:30".into(), now };
+        let menu = with_menu.then(|| (menu::items(true, true), 1));
+        let view = View {
+            games: &games,
+            sel: 2,
+            first_row: 0,
+            status: "",
+            game_mode: !with_menu,
+            clock: "21:30".into(),
+            now,
+            shell: with_menu,
+            menu,
+        };
         paint(mem, wpx, hpx, &view, &mut covers);
         GdiFlush();
         let px = std::slice::from_raw_parts(bits as *const u8, (wpx * hpx * 4) as usize);
