@@ -11,8 +11,10 @@ components, better frame times, while keeping the NT kernel, drivers, DirectX an
 - [METRICS.md](METRICS.md)：可量化指标；CI 结果和实体机结果分开
 - [ROADMAP.md](ROADMAP.md)：版本路线图和每项的验证程度
 
-**现状：** v0.7.0。测量工具 `rs-bench`（只读）和精简配置 `rs-tune`（服务部分，可一键还原）已完成，CI 验证过；
-还没有在实体机上测过效果。任何改动都不会自动应用到你的电脑，`rs-tune` 不加 `--yes` 只打印计划。
+**现状：** v0.7.0。测量工具 `rs-bench`（已实现，只读）、服务精简 `rs-tune`（**只是配置调整**，可一键还原）、
+反作弊前提检查 `rs-tune check`（已实现）都在 CI 上验证过功能；**精简收益和全部性能结论都还没在实体机上测**。
+组件替换、独占全屏和 4:3 拉伸、回放录制尚未实现，见 [ROADMAP.md](ROADMAP.md) 的现状表。
+任何改动都不会自动应用到你的电脑，`rs-tune` 不加 `--yes` 只打印计划。
 
 ## 测量：rs-bench（只读）
 
