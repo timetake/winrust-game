@@ -1,0 +1,5 @@
+//! The platform-free part of rs-game: parsing launcher data into a game list, and grid navigation.
+//! Everything here is plain Rust, so `cargo test` runs it on any OS.
+pub mod library;
+pub mod nav;
+pub mod vdf;

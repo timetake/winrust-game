@@ -1,0 +1,66 @@
+# Builds, lints and tests on Windows for every push and pull request, then smoke-runs the exe:
+# version, game scan (with a games.txt entry), one rendered frame in English and Chinese, and the idle memory of the UI.
+name: windows
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --release --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --release
+      - name: Build
+        run: cargo build --release
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path target\release\rs-game.exe).Path
+          function Run($argList, $out) {
+            $p = Start-Process $exe -ArgumentList $argList -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+            if ($p.ExitCode -ne 0) { Get-Content "$out.err"; throw "rs-game $argList exited with $($p.ExitCode)" }
+            Get-Content $out -Encoding utf8
+          }
+          $v = Run '--version' v.txt
+          if ($v -notmatch '^rs-game \d') { throw "bad --version output: $v" }
+
+          New-Item -ItemType Directory -Force C:\ProgramData\WinRust | Out-Null
+          Set-Content C:\ProgramData\WinRust\games.txt "# test`nNotepad | C:\Windows\System32\notepad.exe" -Encoding utf8
+          $list = Run '--list' list.txt
+          $list
+          if (-not ($list -match "^PC`tNotepad`tC:\\Windows\\System32\\notepad.exe$")) { throw 'games.txt entry missing from --list' }
+
+          $expected = 54 + 1920 * 1080 * 4
+          foreach ($lang in 'en', 'zh') {
+            Set-Content C:\ProgramData\WinRust\lang.txt $lang -NoNewline
+            Run @('--render', "frame-$lang.bmp") r.txt | Out-Null
+            $len = (Get-Item "frame-$lang.bmp").Length
+            if ($len -ne $expected) { throw "frame-$lang.bmp is $len bytes, expected $expected" }
+          }
+          Remove-Item C:\ProgramData\WinRust\lang.txt
+
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 4
+          $p.Refresh()
+          if ($p.HasExited) { throw "the library window exited by itself (code $($p.ExitCode))" }
+          $mb = [math]::Round($p.WorkingSet64 / 1MB, 1)
+          $priv = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
+          $cpu = [math]::Round($p.TotalProcessorTime.TotalMilliseconds)
+          Stop-Process $p
+          $size = [math]::Round((Get-Item $exe).Length / 1KB)
+          "| exe size | idle working set | private memory | CPU in first 4 s |`n|---|---|---|---|`n| $size KB | $mb MB | $priv MB | $cpu ms |" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rs-game
+          path: |
+            target/release/rs-game.exe
+            frame-*.bmp
