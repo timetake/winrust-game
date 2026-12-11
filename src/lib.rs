@@ -3,6 +3,7 @@
 pub mod library;
 pub mod menu;
 pub mod nav;
+pub mod quick;
 pub mod stats;
 pub mod vdf;
 pub mod watch;

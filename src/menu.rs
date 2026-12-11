@@ -2,6 +2,8 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
+    /// Volume in percent, and muted: left/right change it, A mutes.
+    Volume(u8, bool),
     /// Shell mode: start Explorer as the shell and step aside.
     Desktop,
     /// Boot straight into the library; the flag is whether it is on now.
@@ -13,8 +15,8 @@ pub enum Item {
     Close,
 }
 
-pub fn items(shell: bool, boot: bool) -> Vec<Item> {
-    let mut v = vec![];
+pub fn items(shell: bool, boot: bool, volume: Option<(u8, bool)>) -> Vec<Item> {
+    let mut v: Vec<Item> = volume.map(|(p, m)| Item::Volume(p, m)).into_iter().collect();
     if shell {
         v.push(Item::Desktop);
     }
@@ -42,9 +44,10 @@ mod tests {
 
     #[test]
     fn items_per_mode() {
-        assert_eq!(items(true, true), [Item::Desktop, Item::Boot(true), Item::Restart, Item::Shutdown, Item::SignOut]);
-        assert_eq!(items(false, false).last(), Some(&Item::Close));
-        assert!(!items(false, false).contains(&Item::Desktop));
+        assert_eq!(items(true, true, None), [Item::Desktop, Item::Boot(true), Item::Restart, Item::Shutdown, Item::SignOut]);
+        assert_eq!(items(false, false, Some((40, false)))[0], Item::Volume(40, false));
+        assert_eq!(items(false, false, None).last(), Some(&Item::Close));
+        assert!(!items(false, false, None).contains(&Item::Desktop));
     }
 
     #[test]

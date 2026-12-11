@@ -7,6 +7,8 @@
 extern crate winrust_common;
 
 #[cfg(windows)]
+mod audio;
+#[cfg(windows)]
 mod boot;
 #[cfg(windows)]
 mod covers;

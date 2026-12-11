@@ -16,6 +16,7 @@ use winrust_game::{
     library::{self, Game, Source},
     menu::{self, Item},
     nav::{self, Dir, Repeat},
+    quick,
     stats::{self, Play},
     watch::{Event, Watch},
 };
@@ -70,6 +71,7 @@ enum After {
 pub fn run(shell: bool) {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null(), windows_sys::Win32::System::Com::COINIT_APARTMENTTHREADED as u32);
         let class = w(CLASS);
         let existing = FindWindowW(class.as_ptr(), std::ptr::null());
         if !existing.is_null() {
@@ -137,6 +139,12 @@ unsafe fn front(h: HWND) {
         }
     }
     winrust_common::fg::force(h);
+}
+
+fn battery() -> Option<(u8, bool)> {
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut p: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+    (unsafe { GetSystemPowerStatus(&mut p) } != 0).then(|| quick::battery(p.ACLineStatus, p.BatteryFlag, p.BatteryLifePercent)).flatten()
 }
 
 fn unix_now() -> u64 {
@@ -212,6 +220,8 @@ impl App {
             return match vk {
                 VK_UP => self.menu_go(i, -1),
                 VK_DOWN => self.menu_go(i, 1),
+                VK_LEFT => self.volume(false),
+                VK_RIGHT => self.volume(true),
                 VK_RETURN | VK_SPACE => self.choose(),
                 VK_ESCAPE | VK_TAB => self.close_menu(),
                 _ => After::Nothing,
@@ -250,7 +260,9 @@ impl App {
             return match self.repeat.feed(p.dir, now, 400, 140) {
                 Some(Dir::Up) => self.menu_go(i, -1),
                 Some(Dir::Down) => self.menu_go(i, 1),
-                _ => After::Nothing,
+                Some(Dir::Left) => self.volume(false),
+                Some(Dir::Right) => self.volume(true),
+                None => After::Nothing,
             };
         }
         if p.pressed & pad::START != 0 || (self.shell && p.pressed & pad::B != 0) {
@@ -272,7 +284,19 @@ impl App {
     }
 
     fn menu_items(&self) -> Vec<Item> {
-        menu::items(self.shell, crate::boot::is_on())
+        let volume = crate::audio::get().map(|(l, m)| ((l * 100.0).round() as u8, m));
+        menu::items(self.shell, crate::boot::is_on(), volume)
+    }
+
+    /// Left/right on the volume row.
+    fn volume(&mut self, up: bool) -> After {
+        if let Some((level, _)) = crate::audio::get()
+            && matches!(self.menu.and_then(|i| self.menu_items().get(i).copied()), Some(Item::Volume(..)))
+        {
+            crate::audio::set(quick::volume_step(level, up));
+            return After::Repaint;
+        }
+        After::Nothing
     }
 
     fn open_menu(&mut self) -> After {
@@ -300,6 +324,10 @@ impl App {
             After::Nothing
         };
         match item {
+            Item::Volume(_, muted) => {
+                crate::audio::set_mute(!muted);
+                After::Repaint
+            }
             Item::Desktop => {
                 self.menu = None;
                 // Explorer started while no taskbar exists becomes the shell (and runs the startup programs)
@@ -404,6 +432,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         now: unix_now(),
                         shell: a.shell,
                         menu: a.menu.map(|i| (a.menu_items(), i)),
+                        battery: battery(),
                     };
                     let (cols, rows) = paint(mem, cw, ch, &view, &mut a.covers);
                     a.cols = cols;
@@ -481,6 +510,8 @@ pub struct View<'a> {
     pub now: u64,
     pub shell: bool,
     pub menu: Option<(Vec<Item>, usize)>,
+    /// (percent, charging) on a machine with a battery.
+    pub battery: Option<(u8, bool)>,
 }
 
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
@@ -636,10 +667,25 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View, covers: &mut Covers) -> (usize, 
     let mx = s(64);
     g.text("WinRust Game", rect(mx, s(30), w / 2, s(56)), s(40), true, TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
     g.text(&v.clock, rect(w / 2, s(30), w / 2 - mx, s(56)), s(36), false, TEXT, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+    // right to left after the clock: battery, game mode
+    let mut right = w - mx - s(130);
+    if let Some((pct, charging)) = v.battery {
+        let label = if charging { format!("{pct}% ⚡") } else { format!("{pct}%") };
+        right -= s(110);
+        g.text(
+            &label,
+            rect(right, s(30), s(100), s(56)),
+            s(26),
+            false,
+            if pct <= 15 && !charging { rgb(240, 100, 90) } else { DIM },
+            DT_RIGHT | DT_SINGLELINE | DT_VCENTER,
+        );
+    }
     if v.game_mode {
         let label = t!("Игровой режим", "Game mode", zh: "游戏模式");
-        g.round(rect(w - mx - s(330), s(40), s(200), s(38)), s(38), GREEN, None);
-        g.text(label, rect(w - mx - s(330), s(40), s(200), s(38)), s(22), true, BG, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+        right -= s(220);
+        g.round(rect(right, s(40), s(200), s(38)), s(38), GREEN, None);
+        g.text(label, rect(right, s(40), s(200), s(38)), s(22), true, BG, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
     }
 
     // the bottom bar: the selected game (or a status line) and the controls
@@ -737,8 +783,12 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View, covers: &mut Covers) -> (usize, 
     (cols, rows)
 }
 
-fn item_label(i: Item) -> &'static str {
-    match i {
+fn item_label(i: Item) -> String {
+    let s = match i {
+        Item::Volume(_, true) => return t!("Громкость: без звука", "Volume: muted", zh: "音量：静音").into(),
+        Item::Volume(p, false) => {
+            return tf!("Громкость: ‹ {}% ›", "Volume: ‹ {}% ›", ja: "音量: ‹ {}% ›", pt: "Volume: ‹ {}% ›", zh: "音量：‹ {}% ›", p);
+        }
         Item::Desktop => t!("Рабочий стол", "Desktop", zh: "回到桌面"),
         Item::Boot(true) => t!("Запуск при входе: вкл.", "Start at sign-in: on", zh: "开机进入游戏库：开"),
         Item::Boot(false) => t!("Запуск при входе: выкл.", "Start at sign-in: off", zh: "开机进入游戏库：关"),
@@ -746,7 +796,8 @@ fn item_label(i: Item) -> &'static str {
         Item::Shutdown => t!("Завершение работы", "Shut down", zh: "关机"),
         Item::SignOut => t!("Выйти из системы", "Sign out", zh: "注销"),
         Item::Close => t!("Закрыть библиотеку", "Close the library", zh: "关闭游戏库"),
-    }
+    };
+    s.into()
 }
 
 /// The system menu: a panel in the middle, one row per entry, the selected row in the accent colour.
@@ -769,7 +820,7 @@ fn draw_menu(g: &Gdi, w: i32, h: i32, items: &[Item], sel: usize, s: &dyn Fn(i32
             g.round(rect(x + pad, ry, pw - pad * 2, row - s(8)), s(20), ACCENT, None);
         }
         g.text(
-            item_label(it),
+            &item_label(it),
             rect(x + pad * 2, ry, pw - pad * 4, row - s(8)),
             s(28),
             i == sel,
@@ -823,7 +874,7 @@ pub fn render_sample(out: &str, wpx: i32, hpx: i32, with_menu: bool) -> std::io:
             return Err(std::io::Error::other("CreateDIBSection failed"));
         }
         let old = SelectObject(mem, bmp);
-        let menu = with_menu.then(|| (menu::items(true, true), 1));
+        let menu = with_menu.then(|| (menu::items(true, true, Some((40, false))), 0));
         let view = View {
             games: &games,
             sel: 2,
@@ -834,6 +885,7 @@ pub fn render_sample(out: &str, wpx: i32, hpx: i32, with_menu: bool) -> std::io:
             now,
             shell: with_menu,
             menu,
+            battery: Some((76, false)),
         };
         paint(mem, wpx, hpx, &view, &mut covers);
         GdiFlush();
