@@ -1,9 +1,11 @@
 # Builds, lints and tests on Windows for every push and pull request, then smoke-runs the exe:
 # version, game scan (with a games.txt entry), one rendered frame in English and Chinese, and the idle memory of the UI.
 name: windows
+# While the repository is private, Actions minutes are limited: run by hand or on a version tag only.
+# Day-to-day checks run in the dev container (cargo test + clippy for x86_64-pc-windows-gnu).
 on:
   push:
-  pull_request:
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -62,7 +64,7 @@ jobs:
           $size = [math]::Round((Get-Item $exe).Length / 1KB)
           "| exe size | idle working set | private memory | CPU in first 4 s |`n|---|---|---|---|`n| $size KB | $mb MB | $priv MB | $cpu ms |" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - name: Publish screenshots to the screens branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

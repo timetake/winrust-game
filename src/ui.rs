@@ -372,7 +372,12 @@ impl Gdi {
 
     fn text(&self, s: &str, rc: RECT, size: i32, bold: bool, color: COLORREF, fmt: DRAW_TEXT_FORMAT) {
         unsafe {
-            let face = w("Segoe UI");
+            // Segoe UI draws CJK through font linking, with narrow punctuation: use the language's own UI font there
+            let face = w(match winrust_common::lang() {
+                winrust_common::Lang::Zh => "Microsoft YaHei UI",
+                winrust_common::Lang::Ja => "Yu Gothic UI",
+                _ => "Segoe UI",
+            });
             let f = CreateFontW(
                 -size,
                 0,
