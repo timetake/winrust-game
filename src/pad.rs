@@ -32,13 +32,13 @@ impl Pad {
             self.next_probe = now_ms + 2000;
         }
         let (mut buttons, mut lx, mut ly) = (0u16, 0i16, 0i16);
-        for i in 0..4 {
-            if !self.connected[i] && !probe {
+        for (i, connected) in self.connected.iter_mut().enumerate() {
+            if !*connected && !probe {
                 continue;
             }
             let mut s: XINPUT_STATE = unsafe { std::mem::zeroed() };
-            self.connected[i] = unsafe { XInputGetState(i as u32, &mut s) } == 0;
-            if self.connected[i] {
+            *connected = unsafe { XInputGetState(i as u32, &mut s) } == 0;
+            if *connected {
                 buttons |= s.Gamepad.wButtons;
                 if s.Gamepad.sThumbLX.unsigned_abs() > lx.unsigned_abs() {
                     lx = s.Gamepad.sThumbLX;
