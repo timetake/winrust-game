@@ -147,6 +147,12 @@ fn now_ms(a: &App) -> u64 {
     a.start.elapsed().as_millis() as u64
 }
 
+/// Starts a program without waiting (`shutdown.exe /s /t 0`).
+fn run_program(exe: &str, args: &str, show: SHOW_WINDOW_CMD) {
+    let (open, exe, args) = (w("open"), w(exe), w(args));
+    unsafe { ShellExecuteW(std::ptr::null_mut(), open.as_ptr(), exe.as_ptr(), args.as_ptr(), std::ptr::null(), show) };
+}
+
 fn launch(g: &Game) -> bool {
     let target = w(&g.launch);
     let open = w("open");
@@ -290,15 +296,15 @@ impl App {
             return After::Nothing;
         };
         let shutdown = |a: &str| {
-            use std::os::windows::process::CommandExt;
-            let _ = std::process::Command::new("shutdown.exe").args([a, "/t", "0"]).creation_flags(0x0800_0000).spawn();
+            run_program("shutdown.exe", &format!("{a} /t 0"), SW_HIDE);
             After::Nothing
         };
         match item {
             Item::Desktop => {
                 self.menu = None;
-                if winrust_common::proc::shell_explorers().is_empty() {
-                    let _ = winrust_common::proc::start_shell_explorer();
+                // Explorer started while no taskbar exists becomes the shell (and runs the startup programs)
+                if unsafe { FindWindowW(w("Shell_TrayWnd").as_ptr(), std::ptr::null()) }.is_null() {
+                    run_program(r"C:\Windows\explorer.exe", "", SW_SHOWNORMAL);
                 }
                 After::Hide
             }
