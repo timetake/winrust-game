@@ -8,6 +8,7 @@
 - 新：最近玩过的排在最前面，其余按名称。Steam 游戏读 Steam 自己的游玩记录（localconfig.vdf），
   其他游戏由 rs-game 记录在 `%LOCALAPPDATA%\WinRust\game-stats.txt`（从启动到回到游戏库的时间）。
 - 新：底部栏显示上次玩的时间和总游玩时长。
+- 仓库已公开，Windows CI 恢复为每次推送都跑。CI：exe 294 KB，空闲工作集 17 MB、私有内存 2.6 MB。
 
 ## v0.1.0（2026-12-11）
 
