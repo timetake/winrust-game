@@ -42,6 +42,16 @@ jobs:
           $list
           if (-not ($list -match "^PC`tNotepad`tC:\\Windows\\System32\\notepad.exe$")) { throw 'games.txt entry missing from --list' }
 
+          # following a started game: a process running from a "game folder" is seen, and seen gone once it exits
+          $gd = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\Some Game"
+          Copy-Item C:\Windows\System32\ping.exe "$gd\game.exe"
+          $g = Start-Process "$gd\game.exe" -ArgumentList '-n 60 127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 1
+          $r = Run @('--running', "`"$gd`"") run1.txt
+          Stop-Process -Id $g.Id -Force; $g.WaitForExit()
+          $r2 = Run @('--running', "`"$gd`"") run2.txt
+          if ("$r" -ne 'yes' -or "$r2" -ne 'no') { throw "process follow: running=$r after exit=$r2" }
+
           # a cover picture for one sample game, so the frame exercises GDI+ decoding and the cropped, rounded tile
           Add-Type -AssemblyName System.Drawing
           New-Item -ItemType Directory -Force C:\ProgramData\WinRust\covers | Out-Null

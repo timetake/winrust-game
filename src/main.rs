@@ -13,6 +13,8 @@ mod mode;
 #[cfg(windows)]
 mod pad;
 #[cfg(windows)]
+mod procs;
+#[cfg(windows)]
 mod scan;
 #[cfg(windows)]
 mod ui;
@@ -26,6 +28,11 @@ fn main() {
             for g in scan::all() {
                 println!("{}\t{}\t{}", g.source.label(), g.name, g.launch);
             }
+        }
+        Some("--running") => {
+            // is any process running from this folder (what the library follows after a start)
+            let dir = args.get(1).map(|d| d.to_lowercase()).unwrap_or_default();
+            println!("{}", if procs::any_in(&dir) { "yes" } else { "no" });
         }
         Some("--render") => {
             let out = args.get(1).map_or("rs-game.bmp", String::as_str);

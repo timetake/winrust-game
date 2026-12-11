@@ -16,11 +16,13 @@ use winrust_game::{
     library::{self, Game, Source},
     nav::{self, Dir, Repeat},
     stats::{self, Play},
+    watch::{Event, Watch},
 };
 
 const CLASS: &str = "WinRustGame";
 const TIMER_PAD: usize = 1;
 const TIMER_CLOCK: usize = 2;
+const TIMER_WATCH: usize = 3;
 const HOTKEY_FRONT: i32 = 1;
 
 struct App {
@@ -36,8 +38,10 @@ struct App {
     start: Instant,
     covers: Covers,
     own: HashMap<String, Play>,
-    /// The game started from the library and when (unix seconds), until the library comes back to the front.
+    /// The game started from the library and when (unix seconds), until it ends or the library comes back.
     playing: Option<(String, u64)>,
+    /// Following the started game's install folder (lowercase), when it has one.
+    watch: Option<(Watch, String)>,
 }
 
 thread_local! {
@@ -81,6 +85,7 @@ pub fn run() {
                 covers: Covers::new(),
                 own: crate::scan::own_stats(),
                 playing: None,
+                watch: None,
             })
         });
         let inst = GetModuleHandleW(std::ptr::null());
@@ -170,6 +175,7 @@ impl App {
         if launch(g) {
             self.status = tf!("Запуск: {}", "Starting {}", ja: "{} を起動中", pt: "Iniciando {}", zh: "正在启动 {}", g.name);
             self.playing = Some((g.launch.clone(), unix_now()));
+            self.watch = g.dir.as_ref().map(|d| (Watch::new(now_ms(self)), d.to_lowercase()));
             self.mode.on();
             After::Hide
         } else {
@@ -224,8 +230,42 @@ impl App {
         }
     }
 
-    /// Back in front after a game: game mode off, the session counted, the game moved to the front of the list.
+    /// Every 2 s while a game is followed: when its last process is gone the session is over and the library returns.
+    fn watch_tick(&mut self) -> After {
+        let now = now_ms(self);
+        let Some((w, dir)) = &mut self.watch else {
+            return After::Nothing;
+        };
+        match w.feed(crate::procs::any_in(dir), now) {
+            Event::None => After::Nothing,
+            Event::GaveUp => {
+                self.watch = None; // the session then ends when the library is opened again
+                After::Nothing
+            }
+            Event::Ended => {
+                self.end_session();
+                After::Front
+            }
+        }
+    }
+
+    /// Back in front: unless the game still runs, the session ends.
     fn activated(&mut self) -> After {
+        if let Some((w, _)) = &self.watch
+            && w.running()
+        {
+            if let Some(g) = self.playing.as_ref().and_then(|(l, _)| self.games.iter().find(|g| &g.launch == l)) {
+                self.status = tf!("{} ещё запущена", "{} is still running", ja: "{} は実行中です", pt: "{} ainda está em execução", zh: "{} 仍在运行", g.name);
+            }
+            return After::Repaint;
+        }
+        self.end_session();
+        After::Repaint
+    }
+
+    /// Game mode off, the session counted, the game moved to the front of the list.
+    fn end_session(&mut self) {
+        self.watch = None;
         if self.mode.is_on() {
             self.mode.off();
             self.status.clear();
@@ -239,7 +279,6 @@ impl App {
             self.sel = self.games.iter().position(|g| g.launch == launch).unwrap_or(0);
             self.first_row = nav::scroll(0, self.sel, self.cols, self.rows_visible);
         }
-        After::Repaint
     }
 }
 
@@ -249,6 +288,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             WM_CREATE => {
                 SetTimer(h, TIMER_PAD, 16, None);
                 SetTimer(h, TIMER_CLOCK, 30_000, None);
+                SetTimer(h, TIMER_WATCH, 2_000, None);
                 RegisterHotKey(h, HOTKEY_FRONT, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'G' as u32);
                 return 0;
             }
@@ -294,6 +334,7 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 with(|a| a.tick(active)).unwrap_or(After::Nothing)
             }
             WM_TIMER if wp == TIMER_CLOCK => After::Repaint,
+            WM_TIMER if wp == TIMER_WATCH => with(App::watch_tick).unwrap_or(After::Nothing),
             WM_HOTKEY if wp as i32 == HOTKEY_FRONT => After::Front,
             WM_ACTIVATE => {
                 let on = (wp & 0xffff) as u32 != WA_INACTIVE;

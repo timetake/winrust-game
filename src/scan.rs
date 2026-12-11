@@ -157,7 +157,7 @@ fn steam() -> Vec<Game> {
         for e in dir.flatten() {
             let name = e.file_name().to_string_lossy().to_lowercase();
             if name.starts_with("appmanifest_") && name.ends_with(".acf") {
-                games.extend(fs::read_to_string(e.path()).ok().and_then(|t| library::steam_app(&t)));
+                games.extend(fs::read_to_string(e.path()).ok().and_then(|t| library::steam_app(&t, &lib.to_string_lossy())));
             }
         }
     }
@@ -182,7 +182,8 @@ fn gog() -> Vec<Game> {
             let k = format!(r"{KEY}\{id}");
             let name = reg_str(HKEY_LOCAL_MACHINE, &k, "gameName")?;
             let exe = reg_str(HKEY_LOCAL_MACHINE, &k, "exe").filter(|e| !e.is_empty())?;
-            Some(Game::new(name, Source::Gog, exe))
+            let dir = reg_str(HKEY_LOCAL_MACHINE, &k, "path").filter(|d| !d.is_empty());
+            Some(Game { dir, ..Game::new(name, Source::Gog, exe) })
         })
         .collect()
 }

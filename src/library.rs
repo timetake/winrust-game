@@ -33,11 +33,13 @@ pub struct Game {
     pub minutes: u32,
     /// Cover picture (portrait), when one was found.
     pub cover: Option<String>,
+    /// Install folder: the game runs while a process runs from here.
+    pub dir: Option<String>,
 }
 
 impl Game {
     pub fn new(name: String, source: Source, launch: String) -> Game {
-        Game { name, source, launch, steam_id: None, last_played: 0, minutes: 0, cover: None }
+        Game { name, source, launch, steam_id: None, last_played: 0, minutes: 0, cover: None, dir: None }
     }
 }
 
@@ -59,8 +61,9 @@ pub fn steam_libraries(libraryfolders: &str) -> Vec<String> {
 /// Steam's redistributables and runtimes: installed like games, never something to play.
 const STEAM_TOOLS: &[u32] = &[228980, 1070560, 1391110, 1628350, 1493710, 2180100, 1826330];
 
-/// One appmanifest_*.acf. Only fully installed games (StateFlags has bit 4); updating games keep the bit.
-pub fn steam_app(acf: &str) -> Option<Game> {
+/// One appmanifest_*.acf from the library at `library`. Only fully installed games (StateFlags has bit 4); updating
+/// games keep the bit.
+pub fn steam_app(acf: &str, library: &str) -> Option<Game> {
     let n = vdf::parse(acf);
     let a = n.get("AppState")?;
     let id: u32 = a.str("appid")?.parse().ok()?;
@@ -69,7 +72,8 @@ pub fn steam_app(acf: &str) -> Option<Game> {
         return None;
     }
     let name = a.str("name").filter(|s| !s.is_empty())?.to_owned();
-    Some(Game { steam_id: Some(id), ..Game::new(name, Source::Steam, format!("steam://rungameid/{id}")) })
+    let dir = a.str("installdir").filter(|d| !d.is_empty()).map(|d| format!("{}\\steamapps\\common\\{d}", library.trim_end_matches('\\')));
+    Some(Game { steam_id: Some(id), dir, ..Game::new(name, Source::Steam, format!("steam://rungameid/{id}")) })
 }
 
 /// One Epic Games Launcher manifest (`Manifests\*.item`, JSON).
@@ -86,7 +90,8 @@ pub fn epic_item(json: &str) -> Option<Game> {
         }
         _ => app,
     };
-    Some(Game::new(name, Source::Epic, format!("com.epicgames.launcher://apps/{id}?action=launch&silent=true")))
+    let dir = json_str(json, "InstallLocation").filter(|d| !d.is_empty());
+    Some(Game { dir, ..Game::new(name, Source::Epic, format!("com.epicgames.launcher://apps/{id}?action=launch&silent=true")) })
 }
 
 /// The user's own list, %ProgramData%\WinRust\games.txt: one `Name | C:\path\game.exe` per line, `#` starts a comment.
@@ -105,7 +110,13 @@ pub fn manual(text: &str) -> Vec<Game> {
                     (file.rsplit_once('.').map_or(file, |(s, _)| s).to_owned(), t.to_owned())
                 }
             };
-            (!name.is_empty() && !target.is_empty()).then_some(Game::new(name, Source::Manual, target))
+            (!name.is_empty() && !target.is_empty()).then(|| {
+                // a program's own folder; a URI, a shortcut or a Windows program (System32 always runs something) has none
+                let t = target.to_lowercase();
+                let own = t.ends_with(".exe") && !t.contains(r"\windows\");
+                let dir = own.then(|| target.rsplit_once(['\\', '/']).map(|(d, _)| d.to_owned())).flatten();
+                Game { dir, ..Game::new(name, Source::Manual, target) }
+            })
         })
         .collect()
 }
@@ -194,12 +205,13 @@ mod tests {
 
     #[test]
     fn steam_app_installed_only() {
-        let ok = "\"AppState\" { \"appid\" \"1245620\" \"name\" \"ELDEN RING\" \"StateFlags\" \"4\" }";
-        let g = steam_app(ok).unwrap();
+        let ok = "\"AppState\" { \"appid\" \"1245620\" \"name\" \"ELDEN RING\" \"StateFlags\" \"4\" \"installdir\" \"ELDEN RING\" }";
+        let g = steam_app(ok, "D:\\SteamLibrary\\").unwrap();
+        assert_eq!(g.dir.as_deref(), Some(r"D:\SteamLibrary\steamapps\common\ELDEN RING"));
         assert_eq!((g.name.as_str(), g.launch.as_str(), g.steam_id), ("ELDEN RING", "steam://rungameid/1245620", Some(1245620)));
-        assert!(steam_app("\"AppState\" { \"appid\" \"1\" \"name\" \"X\" \"StateFlags\" \"1026\" }").is_none());
+        assert!(steam_app("\"AppState\" { \"appid\" \"1\" \"name\" \"X\" \"StateFlags\" \"1026\" }", "C:").is_none());
         assert!(
-            steam_app("\"AppState\" { \"appid\" \"228980\" \"name\" \"Steamworks Common Redistributables\" \"StateFlags\" \"4\" }")
+            steam_app("\"AppState\" { \"appid\" \"228980\" \"name\" \"Steamworks Common Redistributables\" \"StateFlags\" \"4\" }", "C:")
                 .is_none()
         );
     }
@@ -210,16 +222,21 @@ mod tests {
             "CatalogNamespace": "ns1", "CatalogItemId": "item2", "InstallLocation": "C:\\Games\\Hades" }"#;
         let g = epic_item(j).unwrap();
         assert_eq!(g.name, "Hades é");
+        assert_eq!(g.dir.as_deref(), Some(r"C:\Games\Hades"));
         assert_eq!(g.launch, "com.epicgames.launcher://apps/ns1%3Aitem2%3AMin?action=launch&silent=true");
         assert!(epic_item(r#"{"bIsIncompleteInstall": true, "AppName": "A"}"#).is_none());
     }
 
     #[test]
     fn manual_lines() {
-        let g = manual("# mine\nMinecraft | \"C:\\Games\\MC\\mc.exe\"\n\nD:\\Emu\\retroarch.exe\n | nothing\n");
-        assert_eq!(g.len(), 2);
+        let g = manual(
+            "# mine\nMinecraft | \"C:\\Games\\MC\\mc.exe\"\n\nD:\\Emu\\retroarch.exe\n | nothing\nPad | C:\\Windows\\System32\\joy.cpl.exe\n",
+        );
+        assert_eq!(g.len(), 3);
+        assert_eq!(g[2].dir, None);
         assert_eq!((g[0].name.as_str(), g[0].launch.as_str()), ("Minecraft", r"C:\Games\MC\mc.exe"));
         assert_eq!((g[1].name.as_str(), g[1].launch.as_str()), ("retroarch", r"D:\Emu\retroarch.exe"));
+        assert_eq!(g[1].dir.as_deref(), Some(r"D:\Emu"));
     }
 
     #[test]

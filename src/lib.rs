@@ -4,3 +4,4 @@ pub mod library;
 pub mod nav;
 pub mod stats;
 pub mod vdf;
+pub mod watch;
