@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write # the screens branch
+
 jobs:
   build:
     runs-on: windows-latest
@@ -58,6 +61,25 @@ jobs:
           Stop-Process $p
           $size = [math]::Round((Get-Item $exe).Length / 1KB)
           "| exe size | idle working set | private memory | CPU in first 4 s |`n|---|---|---|---|`n| $size KB | $mb MB | $priv MB | $cpu ms |" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Publish screenshots to the screens branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory screens | Out-Null
+          foreach ($l in 'en', 'zh') {
+            $img = [System.Drawing.Image]::FromFile("$pwd\frame-$l.bmp")
+            $img.Save("$pwd\screens\frame-$l.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $img.Dispose()
+          }
+          Set-Location screens
+          git init -q -b screens
+          git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screens for $env:GITHUB_SHA"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" screens
       - uses: actions/upload-artifact@v4
         with:
           name: rs-game
