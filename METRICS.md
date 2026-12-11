@@ -1,0 +1,68 @@
+# 指标 / Metrics
+
+所有数字都标来源：**CI**（GitHub Actions `windows-latest`，Windows Server 虚拟机，无独立显卡，只证明功能）或
+**实体机**（写明 CPU、GPU、内存、Windows 版本和驱动版本）。只有实体机结果能用来说“变快了”。
+
+## 1. 空闲系统（登录后静置 10 分钟，再采样 60 秒；`rs-bench idle 60`）
+
+| 指标 | 怎么测 | 目标（相对本机基线，待实测） |
+|---|---|---|
+| 进程数 | GetPerformanceInfo | ≤ 基线的 60% |
+| 线程数 | GetPerformanceInfo | ≤ 基线的 70% |
+| 句柄数 | GetPerformanceInfo | ≤ 基线的 70% |
+| 已提交内存（commit） | GetPerformanceInfo | ≤ 基线的 70% |
+| 已用物理内存 | 总内存 − 可用 | ≤ 基线的 70% |
+| 运行中的服务数 | 服务管理器枚举 | ≤ 基线的 70% |
+| 空闲 CPU | GetSystemTimes，60 秒平均 | ≤ 0.5%，且不高于基线 |
+| DPC + 中断时间 | 每核 DPC/中断时间，60 秒平均 | 不高于基线 |
+| 开机到桌面 | 系统诊断日志 BootTime（需管理员） | 不慢于基线 |
+
+## 2. 游戏帧时间（PresentMon 采集 CSV，`rs-bench frames <csv>` 统计）
+
+同一游戏、同一场景、同一画质，每种配置至少 3 次、每次 ≥ 60 秒。
+
+| 指标 | 定义 |
+|---|---|
+| 平均 FPS | 1000 / 平均帧时间 |
+| 1% Low FPS | 最慢 1% 帧的平均帧时间换算成 FPS |
+| 0.1% Low FPS | 最慢 0.1% 帧同上 |
+| P99 帧时间 | 第 99 百分位帧时间（ms） |
+| 帧时间标准差 | 越小越稳 |
+| 卡顿帧数 | 帧时间 > 2 × 中位数 的帧数 |
+| 显示延迟 / 输入延迟 | PresentMon 的 DisplayLatency / InputLatency（如果 CSV 里有） |
+
+目标：平均 FPS 不下降；**1% / 0.1% Low 和 P99 帧时间改善超过噪声**（差异 > 2 倍标准差）才算优化成功。
+后台有负载（下载、浏览器）时也测一遍，这是精简最可能体现差别的场景。
+
+## 3. 切换体验
+
+| 指标 | 怎么测 | 目标 |
+|---|---|---|
+| 独占全屏 Alt+Tab 到桌面的时间 | 脚本发送 Alt+Tab，记录到桌面窗口拿到前台的时间 | 待基线 |
+| Alt+Tab 时是否切换显示模式 | 统计 WM_DISPLAYCHANGE 次数 | 桌面已是游戏分辨率时为 0 |
+| 4:3 拉伸切换时间 | ChangeDisplaySettingsEx 前后计时 | 待基线 |
+
+## 4. 回放录制（录制开 vs 关）
+
+| 指标 | 目标 |
+|---|---|
+| 平均 FPS 下降 | ≤ 3% |
+| 1% Low 下降 | ≤ 5% |
+| 录制进程 CPU | ≤ 1 个逻辑核的 5% |
+| 录制进程内存 | ≤ 150 MB（30 秒缓冲） |
+| 保存回放耗时 | ≤ 2 秒 |
+
+对照：Xbox Game Bar 录制、显卡厂商录制（NVIDIA/AMD），同一机器同一场景。
+
+## 5. 兼容性（每次发布前，实体机，通过/不通过）
+
+- Vanguard 预检（Vanguard Pre-Check）通过，Valorant 能进对局
+- msinfo32：基于虚拟化的安全“正在运行”，内存完整性开，Secure Boot 开，TPM 2.0 就绪
+- DirectX 诊断无错误；显卡、音频、手柄、网络正常
+- Windows 更新能检查和安装；设置、应用商店能打开
+- 中文输入法正常
+- `rs-tune restore` 之后，服务启动类型和注册表与应用前一致（用 rs-bench 的快照对比）
+
+## 6. 结果存放
+
+`bench/results/<日期>-<机器标签>-<ci|physical>.json`，路线图和 CHANGELOG 只引用实体机结果作为性能结论。

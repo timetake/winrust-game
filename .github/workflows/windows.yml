@@ -1,5 +1,6 @@
 # Builds, lints and tests on Windows for every push and pull request, then smoke-runs the exe:
-# version, game scan (with a games.txt entry), one rendered frame in English and Chinese, and the idle memory of the UI.
+# version, game scan (with a games.txt entry), one rendered frame in English and Chinese, and the idle memory of the UI;
+# then rs-bench once on the VM (a check that the tool works; CI numbers are never performance results).
 name: windows
 on:
   push:
@@ -95,6 +96,37 @@ jobs:
           Stop-Process $p
           $size = [math]::Round((Get-Item $exe).Length / 1KB)
           "| exe size | idle working set | private memory | CPU in first 4 s |`n|---|---|---|---|`n| $size KB | $mb MB | $priv MB | $cpu ms |" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: rs-bench (functional check on the CI VM, not a performance result)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $b = (Resolve-Path target\release\rs-bench.exe).Path
+          & $b idle 10 --env ci --label "ci $env:GITHUB_SHA" --out ci-idle.json
+          if ($LASTEXITCODE) { throw "rs-bench idle exited with $LASTEXITCODE" }
+          $j = Get-Content ci-idle.json -Raw | ConvertFrom-Json
+          foreach ($k in 'processes', 'threads', 'handles', 'services_running', 'commit_mb', 'ram_used_mb', 'cpus') {
+            if (-not ($j.$k -gt 0)) { throw "rs-bench idle: $k is $($j.$k)" }
+          }
+          if ($j.top_working_set.Count -lt 5) { throw 'rs-bench idle: too few processes in top_working_set' }
+
+          # frame statistics on a known PresentMon-style file: 990 frames of 10 ms and 10 of 40 ms
+          $rows = @('Application,ProcessID,MsBetweenPresents') + (1..990 | ForEach-Object { 'game.exe,1,10' }) + (1..10 | ForEach-Object { 'game.exe,1,40' })
+          Set-Content pm.csv $rows -Encoding utf8
+          & $b frames pm.csv --app game.exe --out frames.json
+          $f = Get-Content frames.json -Raw | ConvertFrom-Json
+          if ($f.frames -ne 1000 -or $f.low1_fps -ne 25 -or $f.stutters -ne 10) { throw "rs-bench frames: $($f | ConvertTo-Json -Compress)" }
+          & $b diff ci-idle.json ci-idle.json
+
+          $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '
+          @"
+
+          ### rs-bench on the CI VM (Windows Server, no GPU): proves the tool runs, not a performance result
+          | processes | threads | handles | services | commit | RAM used | CPU busy | DPC | ISR |
+          |---|---|---|---|---|---|---|---|---|
+          | $($j.processes) | $($j.threads) | $($j.handles) | $($j.services_running) | $($j.commit_mb) MB | $($j.ram_used_mb) MB | $($j.cpu_busy_pct)% | $($j.dpc_pct)% | $($j.isr_pct)% |
+
+          OS $($j.os), $($j.cpus) CPUs. Largest: $top
+          "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - name: Publish screenshots to the screens branch
         if: github.ref == 'refs/heads/main'
         shell: pwsh
@@ -119,4 +151,6 @@ jobs:
           name: rs-game
           path: |
             target/release/rs-game.exe
+            target/release/rs-bench.exe
             frame-*.bmp
+            ci-idle.json

@@ -1,12 +1,29 @@
 # WinRust Game
 
-基于 [WinRust](https://github.com/Lemxy/WinRust) 的轻量化 Windows 游戏系统：一个全屏、手柄可操作的游戏库（`rs-game.exe`），
-开游戏时自动进入游戏模式，用完自动恢复。纯 Rust + Win32/GDI，不用 .NET、Electron 或浏览器内核。
+基于 [WinRust](https://github.com/Lemxy/WinRust) 的轻量化 Windows 游戏环境：精简系统后台、用 Rust 和原生 API 替换高占用组件、
+优化帧时间和输入延迟，同时保留 Windows NT 内核、原生驱动、DirectX 和反作弊（如 Valorant Vanguard）兼容，
+正常桌面照常可用，能和现有 Windows 11 共存并完整恢复。
 
-A lightweight, console-style game shell for Windows built on WinRust's shared crate: full-screen library, XInput
-controller, game mode while a game runs. Plain Rust and Win32/GDI.
+A lightweight, game-tuned Windows environment on WinRust: fewer background processes, Rust/Win32 replacements for heavy
+components, better frame times, while keeping the NT kernel, drivers, DirectX and anti-cheat compatibility.
 
-## 现在能做什么（v0.5.0）
+- [ARCHITECTURE.md](ARCHITECTURE.md)：架构、硬约束（反作弊）、共存与恢复方式
+- [METRICS.md](METRICS.md)：可量化指标；CI 结果和实体机结果分开
+- [ROADMAP.md](ROADMAP.md)：版本路线图和每项的验证程度
+
+**现状：** v0.6.0 测量工具 `rs-bench` 已完成（只读，不改系统）；精简和调优功能还没有，任何改动都不会自动应用到你的电脑。
+
+## 测量：rs-bench（只读）
+
+```
+rs-bench idle 60 --env physical --label "原版 Win11" --out base.json     空闲 60 秒后的系统快照
+rs-bench frames capture.csv --app VALORANT-Win64-Shipping.exe          PresentMon 录到的帧时间统计
+rs-bench diff base.json tuned.json                                     两次结果逐项对比
+```
+
+实体机测法（开机 5 分钟后、不开其他程序、同一电源计划，每种配置测 3 次）见 [METRICS.md](METRICS.md)。
+
+## 附属功能：游戏库 rs-game（v0.1–v0.5，已暂停开发）
 
 - **游戏库**：自动找到 Steam（所有库文件夹）、Epic、GOG 已安装的游戏；其他游戏写进
   `%ProgramData%\WinRust\games.txt`，一行一个：`名称 | C:\路径\game.exe`。

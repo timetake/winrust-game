@@ -1,5 +1,21 @@
 # 版本记录 / Changelog
 
+## v0.6.0（2026-12-11）
+
+方向调整：项目重心改为“基于 WinRust 的轻量、为游戏调优的 Windows 环境”。游戏库（v0.1–v0.5）保留，暂停开发。
+新的架构、硬约束（不碰反作弊依赖的 VBS/HVCI、安全启动、TPM、IOMMU）、指标和路线图见
+[ARCHITECTURE.md](ARCHITECTURE.md)、[METRICS.md](METRICS.md)、[ROADMAP.md](ROADMAP.md)。
+
+- 新：`rs-bench`，只读的测量工具，不改系统任何设置。
+  - `rs-bench idle [秒] --env ci|physical --label 说明 --out 文件`：空闲快照，写 JSON。进程、线程、句柄数，
+    svchost 个数、运行中的服务数和名单、提交内存、已用内存、内核非分页池、空闲时 CPU 占用、DPC 和中断占比、
+    工作集最大的 15 个进程、系统版本。不记录计算机名。
+  - `rs-bench frames <PresentMon.csv> --app 游戏.exe`：帧时间统计，平均 FPS、1% Low、0.1% Low（最慢那部分帧的平均）、
+    P50、P99、标准差、卡顿帧（超过中位数 2 倍）。支持 PresentMon 1.x 的 MsBetweenPresents 和 2.x 的 FrameTime。
+  - `rs-bench diff 前.json 后.json`：两次结果逐项对比，给出变化百分比。
+- CI 在 Windows Server 虚拟机上跑一次 `rs-bench idle`，并用已知数据校验帧统计。这只证明工具能用，
+  不算性能结果；性能结果只认实体机，每种配置至少 3 次。
+
 ## v0.5.0（2026-12-11）
 
 - 新：菜单第一行是音量：左右键 / 摇杆左右每次调 5%，A 静音或取消静音（Core Audio，直接调 COM，不加依赖）。

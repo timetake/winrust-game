@@ -1,0 +1,257 @@
+//! rs-bench: read-only measurements for the game environment. It changes nothing on the machine.
+//!
+//! `rs-bench idle [seconds] [--env ci|physical] [--label text] [--out file]`  system snapshot as JSON
+//! `rs-bench frames <presentmon.csv> [--app game.exe] [--out file]`            frame-time statistics as JSON
+//! `rs-bench diff <before.json> <after.json>`                                  change of every shared number
+
+use winrust_game::bench::{diff, frame_stats, js, presentmon_frames};
+
+fn opt(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+}
+
+fn emit(json: &str, args: &[String]) {
+    match opt(args, "--out") {
+        Some(p) => std::fs::write(&p, format!("{json}\n")).unwrap_or_else(|e| fail(&format!("{p}: {e}"))),
+        None => println!("{json}"),
+    }
+}
+
+fn fail(msg: &str) -> ! {
+    eprintln!("rs-bench: {msg}");
+    std::process::exit(1)
+}
+
+fn read(p: &str) -> String {
+    std::fs::read_to_string(p).unwrap_or_else(|e| fail(&format!("{p}: {e}")))
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("--version") => println!("rs-bench {}", env!("CARGO_PKG_VERSION")),
+        #[cfg(windows)]
+        Some("idle") => {
+            let secs = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(30u64);
+            let env = opt(&args, "--env").unwrap_or_else(|| "unknown".into());
+            emit(&sys::idle(secs, &env, &opt(&args, "--label").unwrap_or_default()), &args);
+        }
+        Some("frames") => {
+            let path = args.get(1).unwrap_or_else(|| fail("frames needs a PresentMon CSV"));
+            let app = opt(&args, "--app");
+            let ms = presentmon_frames(&read(path), app.as_deref()).unwrap_or_else(|e| fail(&e));
+            let s = frame_stats(&ms).unwrap_or_else(|| fail("fewer than 10 frames"));
+            let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
+            emit(
+                &format!(
+                    "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"frames\",\n  \"file\": {},\n  \"app\": {},\n  \"frames\": {},\n  \"avg_fps\": {:.1},\n  \"low1_fps\": {:.1},\n  \"low01_fps\": {:.1},\n  \"p50_ms\": {:.2},\n  \"p99_ms\": {:.2},\n  \"stdev_ms\": {:.2},\n  \"stutters\": {}\n}}",
+                    env!("CARGO_PKG_VERSION"),
+                    js(name),
+                    js(app.as_deref().unwrap_or("")),
+                    s.frames,
+                    s.avg_fps,
+                    s.low1_fps,
+                    s.low01_fps,
+                    s.p50_ms,
+                    s.p99_ms,
+                    s.stdev_ms,
+                    s.stutters
+                ),
+                &args,
+            );
+        }
+        Some("diff") if args.len() >= 3 => {
+            println!("{:<22}{:>12}{:>12}{:>10}", "metric", "before", "after", "change");
+            for (k, a, b, pct) in diff(&read(&args[1]), &read(&args[2])) {
+                println!("{k:<22}{a:>12.2}{b:>12.2}{pct:>+9.1}%");
+            }
+        }
+        _ => {
+            eprintln!("usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b>")
+        }
+    }
+}
+
+#[cfg(windows)]
+mod sys {
+    use std::ptr::null;
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::ProcessStatus::{
+        GetPerformanceInfo, K32GetProcessMemoryInfo, PERFORMANCE_INFORMATION, PROCESS_MEMORY_COUNTERS,
+    };
+    use windows_sys::Win32::System::Services::*;
+    use windows_sys::Win32::System::SystemInformation::GetTickCount64;
+    use windows_sys::Win32::System::Threading::{GetSystemTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    use winrust_game::bench::js;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct CpuTimes {
+        idle: i64,
+        kernel: i64,
+        user: i64,
+        dpc: i64,
+        interrupt: i64,
+        interrupts: u32,
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtQuerySystemInformation(class: u32, info: *mut core::ffi::c_void, len: u32, ret: *mut u32) -> i32;
+    }
+
+    /// Sum over all logical processors of SystemProcessorPerformanceInformation (class 8).
+    fn cpu() -> (CpuTimes, usize) {
+        let mut v = vec![CpuTimes::default(); 256];
+        let mut got = 0u32;
+        let size = (v.len() * size_of::<CpuTimes>()) as u32;
+        unsafe { NtQuerySystemInformation(8, v.as_mut_ptr().cast(), size, &mut got) };
+        let n = got as usize / size_of::<CpuTimes>();
+        let mut t = CpuTimes::default();
+        for c in &v[..n] {
+            t.idle += c.idle;
+            t.kernel += c.kernel;
+            t.user += c.user;
+            t.dpc += c.dpc;
+            t.interrupt += c.interrupt;
+        }
+        (t, n)
+    }
+
+    fn ft(f: FILETIME) -> i64 {
+        ((f.dwHighDateTime as i64) << 32) | f.dwLowDateTime as i64
+    }
+
+    fn system_times() -> (i64, i64) {
+        let (mut i, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
+        unsafe { GetSystemTimes(&mut i, &mut k, &mut u) };
+        (ft(i), ft(k) + ft(u)) // kernel time includes idle
+    }
+
+    fn running_services() -> Vec<String> {
+        let mut out = vec![];
+        unsafe {
+            let scm = OpenSCManagerW(null(), null(), SC_MANAGER_ENUMERATE_SERVICE);
+            if scm.is_null() {
+                return out;
+            }
+            let mut buf = vec![0u8; 256 * 1024];
+            let (mut need, mut count, mut resume) = (0u32, 0u32, 0u32);
+            let ok = EnumServicesStatusExW(
+                scm,
+                SC_ENUM_PROCESS_INFO,
+                SERVICE_WIN32,
+                SERVICE_ACTIVE,
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+                &mut need,
+                &mut count,
+                &mut resume,
+                null(),
+            );
+            if ok != 0 {
+                let items = std::slice::from_raw_parts(buf.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>(), count as usize);
+                for s in items {
+                    let p = s.lpServiceName;
+                    let len = (0..).take_while(|&i| *p.add(i) != 0).count();
+                    out.push(String::from_utf16_lossy(std::slice::from_raw_parts(p, len)));
+                }
+            }
+            CloseServiceHandle(scm);
+        }
+        out.sort_by_key(|s| s.to_lowercase());
+        out
+    }
+
+    fn working_set(pid: u32) -> Option<usize> {
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let mut c = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+            let ok = K32GetProcessMemoryInfo(h, &mut c, c.cb) != 0;
+            CloseHandle(h);
+            ok.then_some(c.WorkingSetSize)
+        }
+    }
+
+    fn os_build() -> String {
+        let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+        let b = reg_str(key, "CurrentBuildNumber").unwrap_or_default();
+        let ubr = reg_dword(key, "UBR").map(|u| format!(".{u}")).unwrap_or_default();
+        format!("{}{b}{ubr}", reg_str(key, "DisplayVersion").map(|d| d + " ").unwrap_or_default())
+    }
+
+    fn reg_str(key: &str, name: &str) -> Option<String> {
+        use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+        let (k, n) = (w(key), w(name));
+        let mut buf = [0u16; 256];
+        let mut len = (buf.len() * 2) as u32;
+        let r = unsafe {
+            RegGetValueW(HKEY_LOCAL_MACHINE, k.as_ptr(), n.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut len)
+        };
+        (r == 0).then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]))
+    }
+
+    fn reg_dword(key: &str, name: &str) -> Option<u32> {
+        use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
+        let (k, n) = (w(key), w(name));
+        let (mut v, mut len) = (0u32, 4u32);
+        let r = unsafe {
+            RegGetValueW(HKEY_LOCAL_MACHINE, k.as_ptr(), n.as_ptr(), RRF_RT_REG_DWORD, null_mut(), (&mut v as *mut u32).cast(), &mut len)
+        };
+        (r == 0).then_some(v)
+    }
+
+    use std::ptr::null_mut;
+    fn w(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain([0]).collect()
+    }
+
+    /// Watch the idle machine for `secs` seconds, then describe it.
+    pub fn idle(secs: u64, env: &str, label: &str) -> String {
+        let (c0, cpus) = cpu();
+        let (i0, t0) = system_times();
+        std::thread::sleep(std::time::Duration::from_secs(secs));
+        let (c1, _) = cpu();
+        let (i1, t1) = system_times();
+        let total = (t1 - t0).max(1) as f64;
+        let busy = 100.0 * (1.0 - (i1 - i0) as f64 / total);
+        let ctotal = ((c1.kernel + c1.user) - (c0.kernel + c0.user)).max(1) as f64;
+        let dpc = 100.0 * (c1.dpc - c0.dpc) as f64 / ctotal;
+        let isr = 100.0 * (c1.interrupt - c0.interrupt) as f64 / ctotal;
+
+        let mut p = PERFORMANCE_INFORMATION { cb: size_of::<PERFORMANCE_INFORMATION>() as u32, ..Default::default() };
+        unsafe { GetPerformanceInfo(&mut p, p.cb) };
+        let mb = |pages: usize| pages * p.PageSize / (1 << 20);
+
+        let procs = winrust_common::proc::list();
+        let svchost = procs.iter().filter(|(_, n)| n.eq_ignore_ascii_case("svchost.exe")).count();
+        let mut top: Vec<(String, usize)> = procs.iter().filter_map(|(pid, n)| Some((n.clone(), working_set(*pid)?))).collect();
+        top.sort_by_key(|t| std::cmp::Reverse(t.1));
+        let top: Vec<String> =
+            top.iter().take(15).map(|(n, ws)| format!("    {{\"name\": {}, \"ws_mb\": {:.1}}}", js(n), *ws as f64 / 1048576.0)).collect();
+        let svcs = running_services();
+        let names: Vec<String> = svcs.iter().map(|s| js(s)).collect();
+
+        format!(
+            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
+            env!("CARGO_PKG_VERSION"),
+            js(env),
+            js(label),
+            js(&os_build()),
+            mb(p.PhysicalTotal),
+            p.ProcessCount,
+            p.ThreadCount,
+            p.HandleCount,
+            svcs.len(),
+            mb(p.CommitTotal),
+            mb(p.PhysicalTotal - p.PhysicalAvailable),
+            mb(p.KernelNonpaged),
+            unsafe { GetTickCount64() } / 1000,
+            top.join(",\n"),
+            names.join(", "),
+        )
+    }
+}
