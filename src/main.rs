@@ -7,6 +7,8 @@
 extern crate winrust_common;
 
 #[cfg(windows)]
+mod covers;
+#[cfg(windows)]
 mod mode;
 #[cfg(windows)]
 mod pad;

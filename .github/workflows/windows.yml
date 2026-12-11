@@ -44,6 +44,19 @@ jobs:
           $list
           if (-not ($list -match "^PC`tNotepad`tC:\\Windows\\System32\\notepad.exe$")) { throw 'games.txt entry missing from --list' }
 
+          # a cover picture for one sample game, so the frame exercises GDI+ decoding and the cropped, rounded tile
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force C:\ProgramData\WinRust\covers | Out-Null
+          $bmp = New-Object System.Drawing.Bitmap 600, 900
+          $gr = [System.Drawing.Graphics]::FromImage($bmp)
+          $rect = New-Object System.Drawing.Rectangle 0, 0, 600, 900
+          $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, ([System.Drawing.Color]::DarkRed), ([System.Drawing.Color]::Orange), 90
+          $gr.FillRectangle($brush, $rect)
+          $gr.DrawString('HADES', (New-Object System.Drawing.Font 'Segoe UI', 96, ([System.Drawing.FontStyle]::Bold)), [System.Drawing.Brushes]::White, 40, 620)
+          $gr.Dispose()
+          $bmp.Save('C:\ProgramData\WinRust\covers\Hades.png', [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp.Dispose()
+
           $expected = 54 + 1920 * 1080 * 4
           foreach ($lang in 'en', 'zh') {
             Set-Content C:\ProgramData\WinRust\lang.txt $lang -NoNewline

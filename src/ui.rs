@@ -1,7 +1,11 @@
 //! The full-screen library window: a grid of game tiles, driven by keyboard or controller, drawn with plain GDI into
 //! one back buffer per frame. Nothing animates, so it repaints only on input or once a minute for the clock.
-use crate::{mode::GameMode, pad, scan::w};
-use std::{cell::RefCell, time::Instant};
+use crate::{covers::Covers, mode::GameMode, pad, scan::w};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
@@ -9,8 +13,9 @@ use windows_sys::Win32::{
     UI::{HiDpi::*, Input::KeyboardAndMouse::*, Shell::ShellExecuteW, WindowsAndMessaging::*},
 };
 use winrust_game::{
-    library::{Game, Source},
+    library::{self, Game, Source},
     nav::{self, Dir, Repeat},
+    stats::{self, Play},
 };
 
 const CLASS: &str = "WinRustGame";
@@ -29,6 +34,10 @@ struct App {
     repeat: Repeat,
     status: String,
     start: Instant,
+    covers: Covers,
+    own: HashMap<String, Play>,
+    /// The game started from the library and when (unix seconds), until the library comes back to the front.
+    playing: Option<(String, u64)>,
 }
 
 thread_local! {
@@ -69,6 +78,9 @@ pub fn run() {
                 repeat: Repeat::new(),
                 status: String::new(),
                 start: Instant::now(),
+                covers: Covers::new(),
+                own: crate::scan::own_stats(),
+                playing: None,
             })
         });
         let inst = GetModuleHandleW(std::ptr::null());
@@ -114,6 +126,10 @@ unsafe fn front(h: HWND) {
     winrust_common::fg::force(h);
 }
 
+fn unix_now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
 fn now_ms(a: &App) -> u64 {
     a.start.elapsed().as_millis() as u64
 }
@@ -153,6 +169,7 @@ impl App {
         };
         if launch(g) {
             self.status = tf!("Запуск: {}", "Starting {}", ja: "{} を起動中", pt: "Iniciando {}", zh: "正在启动 {}", g.name);
+            self.playing = Some((g.launch.clone(), unix_now()));
             self.mode.on();
             After::Hide
         } else {
@@ -207,10 +224,20 @@ impl App {
         }
     }
 
+    /// Back in front after a game: game mode off, the session counted, the game moved to the front of the list.
     fn activated(&mut self) -> After {
         if self.mode.is_on() {
             self.mode.off();
             self.status.clear();
+        }
+        if let Some((launch, start)) = self.playing.take()
+            && let Some(i) = self.games.iter().position(|g| g.launch == launch)
+        {
+            stats::record(&mut self.own, &mut self.games[i], start, unix_now());
+            crate::scan::save_stats(&self.own);
+            library::order(&mut self.games);
+            self.sel = self.games.iter().position(|g| g.launch == launch).unwrap_or(0);
+            self.first_row = nav::scroll(0, self.sel, self.cols, self.rows_visible);
         }
         After::Repaint
     }
@@ -243,8 +270,9 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         status: &a.status,
                         game_mode: a.mode.is_on(),
                         clock: clock(),
+                        now: unix_now(),
                     };
-                    let (cols, rows) = paint(mem, cw, ch, &view);
+                    let (cols, rows) = paint(mem, cw, ch, &view, &mut a.covers);
                     a.cols = cols;
                     a.rows_visible = rows;
                     let fr = nav::scroll(a.first_row, a.sel, cols, rows);
@@ -313,6 +341,7 @@ pub struct View<'a> {
     pub status: &'a str,
     pub game_mode: bool,
     pub clock: String,
+    pub now: u64,
 }
 
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
@@ -370,6 +399,32 @@ impl Gdi {
         }
     }
 
+    /// A bitmap of exactly `rc`'s size, with rounded corners.
+    fn picture(&self, bmp: HBITMAP, rc: RECT, r: i32) {
+        unsafe {
+            let src = CreateCompatibleDC(self.dc);
+            let old = SelectObject(src, bmp);
+            let rgn = CreateRoundRectRgn(rc.left, rc.top, rc.right + 1, rc.bottom + 1, r, r);
+            SelectClipRgn(self.dc, rgn);
+            BitBlt(self.dc, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, src, 0, 0, SRCCOPY);
+            SelectClipRgn(self.dc, std::ptr::null_mut());
+            DeleteObject(rgn);
+            SelectObject(src, old);
+            DeleteDC(src);
+        }
+    }
+
+    fn outline(&self, rc: RECT, r: i32, c: COLORREF, width: i32) {
+        unsafe {
+            let p = CreatePen(PS_SOLID, width, c);
+            let (ob, op) = (SelectObject(self.dc, GetStockObject(NULL_BRUSH)), SelectObject(self.dc, p));
+            RoundRect(self.dc, rc.left, rc.top, rc.right, rc.bottom, r, r);
+            SelectObject(self.dc, ob);
+            SelectObject(self.dc, op);
+            DeleteObject(p);
+        }
+    }
+
     fn text(&self, s: &str, rc: RECT, size: i32, bold: bool, color: COLORREF, fmt: DRAW_TEXT_FORMAT) {
         unsafe {
             // Segoe UI draws CJK through font linking, with narrow punctuation: use the language's own UI font there
@@ -411,7 +466,30 @@ fn rect(x: i32, y: i32, w: i32, h: i32) -> RECT {
 }
 
 /// Draws one frame; returns the grid's (columns, visible rows) for navigation.
-pub fn paint(dc: HDC, w: i32, h: i32, v: &View) -> (usize, usize) {
+/// "3 hours ago · 12.5 h played" for the bottom bar; empty for a game never played.
+fn history(g: &Game, now: u64) -> String {
+    if g.last_played == 0 {
+        return String::new();
+    }
+    let ago = now.saturating_sub(g.last_played);
+    let when = match ago {
+        0..3600 => t!("только что", "just now", zh: "刚刚").to_owned(),
+        3600..86400 => tf!("{} ч назад", "{} h ago", ja: "{} 時間前", pt: "há {} h", zh: "{} 小时前", ago / 3600),
+        _ => tf!("{} дн. назад", "{} d ago", ja: "{} 日前", pt: "há {} d", zh: "{} 天前", ago / 86400),
+    };
+    let played = match g.minutes {
+        0 => String::new(),
+        m @ 1..60 => {
+            tf!("  ·  {} мин", "  ·  {} min played", ja: "  ·  {} 分プレイ", pt: "  ·  {} min jogados", zh: "  ·  玩了 {} 分钟", m)
+        }
+        m => {
+            tf!("  ·  {:.1} ч", "  ·  {:.1} h played", ja: "  ·  {:.1} 時間プレイ", pt: "  ·  {:.1} h jogadas", zh: "  ·  玩了 {:.1} 小时", m as f32 / 60.0)
+        }
+    };
+    tf!("  ·  {}{}", "  ·  {}{}", ja: "  ·  {}{}", pt: "  ·  {}{}", zh: "  ·  上次 {}{}", when, played)
+}
+
+pub fn paint(dc: HDC, w: i32, h: i32, v: &View, covers: &mut Covers) -> (usize, usize) {
     let g = Gdi { dc };
     let s = |px: i32| (px as i64 * h as i64 / 1080).max(1) as i32;
     g.fill(0, 0, w, h, BG);
@@ -431,15 +509,15 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View) -> (usize, usize) {
     let left = if !v.status.is_empty() {
         v.status.to_owned()
     } else {
-        v.games.get(v.sel).map_or(String::new(), |g| format!("{}  ·  {}", g.name, g.source.label()))
+        v.games.get(v.sel).map_or(String::new(), |g| format!("{}  ·  {}{}", g.name, g.source.label(), history(g, v.now)))
     };
-    g.text(&left, rect(mx, bar, w / 2, h - bar), s(26), true, TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    g.text(&left, rect(mx, bar, w * 3 / 5 - mx, h - bar), s(26), true, TEXT, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     let hints = t!(
         "A Играть   B Свернуть   Y Обновить   Ctrl+Alt+G Вернуться",
         "A Play   B Hide   Y Refresh   Ctrl+Alt+G Back",
         zh: "A 开始游戏   B 收起   Y 刷新   Ctrl+Alt+G 回来"
     );
-    g.text(hints, rect(w / 2, bar, w / 2 - mx, h - bar), s(22), false, DIM, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+    g.text(hints, rect(w * 3 / 5, bar, w * 2 / 5 - mx, h - bar), s(22), false, DIM, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
 
     let (top, bottom) = (s(160), bar - s(40));
     if v.games.is_empty() {
@@ -462,6 +540,7 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View) -> (usize, usize) {
     let rows = (((bottom - top + gap) / (th + gap)).max(1)) as usize;
     let first = nav::scroll(v.first_row, v.sel, cols, rows);
     let x0 = (w - (cols as i32 * tw + (cols as i32 - 1) * gap)) / 2;
+    let mut used = vec![];
     for (i, game) in v.games.iter().enumerate().skip(first * cols).take(cols * rows) {
         let (r, c) = ((i / cols - first) as i32, (i % cols) as i32);
         let (mut x, mut y, mut tw2, mut th2) = (x0 + c * (tw + gap), top + r * (th + gap), tw, th);
@@ -470,7 +549,19 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View) -> (usize, usize) {
             let grow = s(10);
             (x, y, tw2, th2) = (x - grow, y - grow, tw + 2 * grow, th + 2 * grow);
         }
-        g.round(rect(x, y, tw2, th2), s(22), tile_color(&game.name), selected.then(|| (ACCENT, s(6))));
+        let cover = game.cover.as_deref().and_then(|p| {
+            used.push((p.to_owned(), tw2, th2));
+            covers.get(p, tw2, th2)
+        });
+        match cover {
+            Some(bmp) => {
+                g.picture(bmp, rect(x, y, tw2, th2), s(22));
+                if selected {
+                    g.outline(rect(x, y, tw2, th2), s(22), ACCENT, s(6));
+                }
+            }
+            None => g.round(rect(x, y, tw2, th2), s(22), tile_color(&game.name), selected.then(|| (ACCENT, s(6)))),
+        }
         // source badge
         g.round(rect(x + s(14), y + s(14), s(78), s(30)), s(14), BG, None);
         g.text(
@@ -481,6 +572,9 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View) -> (usize, usize) {
             if selected { ACCENT } else { DIM },
             DT_CENTER | DT_SINGLELINE | DT_VCENTER,
         );
+        if cover.is_some() {
+            continue; // the art carries the title; the bottom bar names the selected game
+        }
         // initial, large, as a stand-in for cover art
         let initial: String = game.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
         g.text(&initial, rect(x, y + th2 / 5, tw2, th2 / 3), s(110), true, rgb(255, 255, 255), DT_CENTER | DT_SINGLELINE | DT_VCENTER);
@@ -493,6 +587,7 @@ pub fn paint(dc: HDC, w: i32, h: i32, v: &View) -> (usize, usize) {
             DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS,
         );
     }
+    covers.trim(&used);
     (cols, rows)
 }
 
@@ -510,7 +605,18 @@ pub fn render_sample(out: &str, wpx: i32, hpx: i32) -> std::io::Result<()> {
         ("Fortnite", Source::Epic),
         ("RetroArch", Source::Manual),
     ];
-    let games: Vec<Game> = names.iter().map(|&(n, s)| Game { name: n.into(), source: s, launch: n.into(), steam_id: None }).collect();
+    let now = unix_now();
+    let games: Vec<Game> = names
+        .iter()
+        .enumerate()
+        .map(|(i, &(n, s))| {
+            let mut g = Game::new(n.into(), s, n.into());
+            g.cover = crate::scan::cover(&g, None).map(|p| p.to_string_lossy().into_owned());
+            (g.last_played, g.minutes) = if i == 2 { (now - 3 * 3600, 750) } else { (0, 0) };
+            g
+        })
+        .collect();
+    let mut covers = Covers::new();
     unsafe {
         let mem = CreateCompatibleDC(std::ptr::null_mut());
         let mut bi: BITMAPINFO = std::mem::zeroed();
@@ -529,8 +635,8 @@ pub fn render_sample(out: &str, wpx: i32, hpx: i32) -> std::io::Result<()> {
             return Err(std::io::Error::other("CreateDIBSection failed"));
         }
         let old = SelectObject(mem, bmp);
-        let view = View { games: &games, sel: 2, first_row: 0, status: "", game_mode: true, clock: "21:30".into() };
-        paint(mem, wpx, hpx, &view);
+        let view = View { games: &games, sel: 2, first_row: 0, status: "", game_mode: true, clock: "21:30".into(), now };
+        paint(mem, wpx, hpx, &view, &mut covers);
         GdiFlush();
         let px = std::slice::from_raw_parts(bits as *const u8, (wpx * hpx * 4) as usize);
         let mut f = Vec::with_capacity(54 + px.len());

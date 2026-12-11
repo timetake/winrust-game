@@ -28,6 +28,17 @@ pub struct Game {
     pub launch: String,
     /// Steam app id, for cover art in Steam's library cache.
     pub steam_id: Option<u32>,
+    /// Unix seconds of the last start (0: never), and minutes played; from Steam or rs-game's own stats.
+    pub last_played: u64,
+    pub minutes: u32,
+    /// Cover picture (portrait), when one was found.
+    pub cover: Option<String>,
+}
+
+impl Game {
+    pub fn new(name: String, source: Source, launch: String) -> Game {
+        Game { name, source, launch, steam_id: None, last_played: 0, minutes: 0, cover: None }
+    }
 }
 
 /// Library folders listed in Steam's libraryfolders.vdf (each holds a `steamapps` folder).
@@ -58,7 +69,7 @@ pub fn steam_app(acf: &str) -> Option<Game> {
         return None;
     }
     let name = a.str("name").filter(|s| !s.is_empty())?.to_owned();
-    Some(Game { name, source: Source::Steam, launch: format!("steam://rungameid/{id}"), steam_id: Some(id) })
+    Some(Game { steam_id: Some(id), ..Game::new(name, Source::Steam, format!("steam://rungameid/{id}")) })
 }
 
 /// One Epic Games Launcher manifest (`Manifests\*.item`, JSON).
@@ -75,12 +86,7 @@ pub fn epic_item(json: &str) -> Option<Game> {
         }
         _ => app,
     };
-    Some(Game {
-        name,
-        source: Source::Epic,
-        launch: format!("com.epicgames.launcher://apps/{id}?action=launch&silent=true"),
-        steam_id: None,
-    })
+    Some(Game::new(name, Source::Epic, format!("com.epicgames.launcher://apps/{id}?action=launch&silent=true")))
 }
 
 /// The user's own list, %ProgramData%\WinRust\games.txt: one `Name | C:\path\game.exe` per line, `#` starts a comment.
@@ -99,17 +105,32 @@ pub fn manual(text: &str) -> Vec<Game> {
                     (file.rsplit_once('.').map_or(file, |(s, _)| s).to_owned(), t.to_owned())
                 }
             };
-            (!name.is_empty() && !target.is_empty()).then_some(Game { name, source: Source::Manual, launch: target, steam_id: None })
+            (!name.is_empty() && !target.is_empty()).then_some(Game::new(name, Source::Manual, target))
         })
         .collect()
 }
 
-/// One list: by name (case-insensitive), the same launch target only once (the first source wins).
+/// One list, the same launch target only once (the first source wins), in library order (see [`order`]).
 pub fn merge(mut games: Vec<Game>) -> Vec<Game> {
     let mut seen = std::collections::HashSet::new();
     games.retain(|g| seen.insert(g.launch.to_lowercase()));
-    games.sort_by_cached_key(|g| g.name.to_lowercase());
+    order(&mut games);
     games
+}
+
+/// Played games first, most recent first; then the rest by name (case-insensitive).
+pub fn order(games: &mut [Game]) {
+    games.sort_by_cached_key(|g| (std::cmp::Reverse(g.last_played), g.name.to_lowercase()));
+}
+
+/// Cover file name for a game in the user's covers folder: the name without characters Windows refuses in file names.
+pub fn cover_stem(name: &str) -> String {
+    name.chars()
+        .filter(|c| !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') && !c.is_control())
+        .collect::<String>()
+        .trim()
+        .trim_end_matches('.')
+        .to_owned()
 }
 
 /// The string value of `"key": "..."` at any depth (the manifests are flat enough for this).
@@ -203,8 +224,15 @@ mod tests {
 
     #[test]
     fn merge_sorts_and_dedups() {
-        let g = |n: &str, l: &str| Game { name: n.into(), source: Source::Manual, launch: l.into(), steam_id: None };
-        let m = merge(vec![g("b", "x"), g("A", "y"), g("c", "X")]);
-        assert_eq!(m.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["A", "b"]);
+        let g = |n: &str, l: &str, t: u64| Game { last_played: t, ..Game::new(n.into(), Source::Manual, l.into()) };
+        let m = merge(vec![g("b", "x", 0), g("A", "y", 0), g("c", "X", 0), g("z", "p", 5), g("y", "q", 9)]);
+        assert_eq!(m.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["y", "z", "A", "b"]);
+    }
+
+    #[test]
+    fn cover_stems() {
+        assert_eq!(cover_stem("The Witcher 3: Wild Hunt"), "The Witcher 3 Wild Hunt");
+        assert_eq!(cover_stem("黑神话：悟空"), "黑神话：悟空");
+        assert_eq!(cover_stem("What? *Really*."), "What Really");
     }
 }

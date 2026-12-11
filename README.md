@@ -6,10 +6,12 @@
 A lightweight, console-style game shell for Windows built on WinRust's shared crate: full-screen library, XInput
 controller, game mode while a game runs. Plain Rust and Win32/GDI.
 
-## 现在能做什么（v0.1.0）
+## 现在能做什么（v0.2.0）
 
 - **游戏库**：自动找到 Steam（所有库文件夹）、Epic、GOG 已安装的游戏；其他游戏写进
   `%ProgramData%\WinRust\games.txt`，一行一个：`名称 | C:\路径\game.exe`。
+- **封面和记录**：Steam 游戏自动显示封面，其他游戏可把 `名称.jpg/png` 放进 `%ProgramData%\WinRust\covers`；
+  最近玩过的排最前，底部显示上次玩的时间和总时长。
 - **操作**：方向键 / 手柄十字键或左摇杆选游戏，Enter / A 开始，Esc / B 收起，F5 / Y 刷新；
   `Ctrl+Alt+G` 或手柄 Back+Start 随时把游戏库叫回前台。
 - **游戏模式**：开游戏时打开 WinRust 的 “Game” 配置（后台吃 CPU 的程序进效率模式，见 `winrust-common::eco`）

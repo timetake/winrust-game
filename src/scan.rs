@@ -1,24 +1,86 @@
 //! Where each launcher keeps its list of installed games, read straight from its files and registry keys.
-use std::{collections::HashSet, fs, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+};
 use windows_sys::Win32::{
     Foundation::ERROR_SUCCESS,
     System::Registry::{
         HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
     },
 };
-use winrust_game::library::{self, Game, Source};
+use winrust_game::{
+    library::{self, Game, Source},
+    stats::{self, Play},
+};
 
 pub fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-/// Every installed game, sorted by name.
+/// Every installed game with its play history and cover, in library order.
 pub fn all() -> Vec<Game> {
     let mut v = steam();
     v.extend(epic());
     v.extend(gog());
     v.extend(manual());
+    let root = steam_root();
+    stats::apply(&mut v, &root.as_deref().map(steam_history).unwrap_or_default(), &own_stats());
+    for g in &mut v {
+        g.cover = cover(g, root.as_deref()).map(|p| p.to_string_lossy().into_owned());
+    }
     library::merge(v)
+}
+
+/// rs-game's own play history (per user).
+pub fn stats_file() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map_or_else(program_data, PathBuf::from).join(r"WinRust\game-stats.txt")
+}
+
+pub fn own_stats() -> HashMap<String, Play> {
+    fs::read_to_string(stats_file()).map(|t| stats::parse(&t)).unwrap_or_default()
+}
+
+pub fn save_stats(s: &HashMap<String, Play>) {
+    let f = stats_file();
+    if let Some(d) = f.parent() {
+        let _ = fs::create_dir_all(d);
+    }
+    let _ = fs::write(f, stats::write(s));
+}
+
+/// Steam's history from the most recently used account's localconfig.vdf.
+fn steam_history(root: &Path) -> HashMap<u32, Play> {
+    let Ok(users) = fs::read_dir(root.join("userdata")) else { return HashMap::new() };
+    let newest = users
+        .flatten()
+        .map(|u| u.path().join(r"config\localconfig.vdf"))
+        .filter_map(|p| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .max_by_key(|(t, _)| *t);
+    newest.and_then(|(_, p)| fs::read_to_string(p).ok()).map(|t| stats::steam_localconfig(&t)).unwrap_or_default()
+}
+
+/// The user's own picture in %ProgramData%\WinRust\covers (`<game name>.jpg` or `.png`), else Steam's library art.
+pub fn cover(g: &Game, steam: Option<&Path>) -> Option<PathBuf> {
+    let dir = program_data().join(r"WinRust\covers");
+    let stem = library::cover_stem(&g.name);
+    if let Some(p) = ["jpg", "png"].iter().map(|e| dir.join(format!("{stem}.{e}"))).find(|p| p.is_file()) {
+        return Some(p);
+    }
+    let (id, root) = (g.steam_id?, steam?);
+    let cache = root.join(r"appcache\librarycache");
+    let flat = cache.join(format!("{id}_library_600x900.jpg"));
+    if flat.is_file() {
+        return Some(flat);
+    }
+    // newer Steam: librarycache\<id>\library_600x900.jpg, sometimes one hashed folder deeper
+    let folder = cache.join(id.to_string());
+    let direct = folder.join("library_600x900.jpg");
+    if direct.is_file() {
+        return Some(direct);
+    }
+    fs::read_dir(folder).ok()?.flatten().map(|e| e.path().join("library_600x900.jpg")).find(|p| p.is_file())
 }
 
 pub fn program_data() -> PathBuf {
@@ -120,7 +182,7 @@ fn gog() -> Vec<Game> {
             let k = format!(r"{KEY}\{id}");
             let name = reg_str(HKEY_LOCAL_MACHINE, &k, "gameName")?;
             let exe = reg_str(HKEY_LOCAL_MACHINE, &k, "exe").filter(|e| !e.is_empty())?;
-            Some(Game { name, source: Source::Gog, launch: exe, steam_id: None })
+            Some(Game::new(name, Source::Gog, exe))
         })
         .collect()
 }
