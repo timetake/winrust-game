@@ -1,6 +1,6 @@
 [package]
 name = "winrust-game"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Lightweight, game-tuned Windows environment on WinRust: measurement, reversible tuning, game library"
@@ -13,6 +13,11 @@ test = false
 [[bin]]
 name = "rs-bench"
 path = "src/bin/rs_bench.rs"
+test = false
+
+[[bin]]
+name = "rs-tune"
+path = "src/bin/rs_tune.rs"
 test = false
 
 [target.'cfg(windows)'.dependencies]
@@ -31,6 +36,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Services",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_System_TpmBaseServices",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Input_XboxController",

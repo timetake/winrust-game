@@ -11,7 +11,8 @@ components, better frame times, while keeping the NT kernel, drivers, DirectX an
 - [METRICS.md](METRICS.md)：可量化指标；CI 结果和实体机结果分开
 - [ROADMAP.md](ROADMAP.md)：版本路线图和每项的验证程度
 
-**现状：** v0.6.0 测量工具 `rs-bench` 已完成（只读，不改系统）；精简和调优功能还没有，任何改动都不会自动应用到你的电脑。
+**现状：** v0.7.0。测量工具 `rs-bench`（只读）和精简配置 `rs-tune`（服务部分，可一键还原）已完成，CI 验证过；
+还没有在实体机上测过效果。任何改动都不会自动应用到你的电脑，`rs-tune` 不加 `--yes` 只打印计划。
 
 ## 测量：rs-bench（只读）
 
@@ -19,6 +20,15 @@ components, better frame times, while keeping the NT kernel, drivers, DirectX an
 rs-bench idle 60 --env physical --label "原版 Win11" --out base.json     空闲 60 秒后的系统快照
 rs-bench frames capture.csv --app VALORANT-Win64-Shipping.exe          PresentMon 录到的帧时间统计
 rs-bench diff base.json tuned.json                                     两次结果逐项对比
+```
+
+## 精简：rs-tune（可还原）
+
+```
+rs-tune check                      反作弊前提：安全启动、HVCI、VBS、TPM 2.0、测试签名、内核调试
+rs-tune list recommended           本机在这一级会改哪些服务，每项的原因和代价（只读）
+rs-tune apply recommended          只打印计划；加 --yes（管理员）才改，改前先记日志，重启后生效
+rs-tune restore                    按日志全部恢复
 ```
 
 实体机测法（开机 5 分钟后、不开其他程序、同一电源计划，每种配置测 3 次）见 [METRICS.md](METRICS.md)。

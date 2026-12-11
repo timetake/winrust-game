@@ -1,6 +1,7 @@
 # Builds, lints and tests on Windows for every push and pull request, then smoke-runs the exe:
 # version, game scan (with a games.txt entry), one rendered frame in English and Chinese, and the idle memory of the UI;
-# then rs-bench once on the VM (a check that the tool works; CI numbers are never performance results).
+# then rs-bench once on the VM and an rs-tune apply/restore round trip (checks that the tools work; CI numbers are never
+# performance results).
 name: windows
 on:
   push:
@@ -127,6 +128,39 @@ jobs:
 
           OS $($j.os), $($j.cpus) CPUs. Largest: $top
           "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: rs-tune (apply and restore on the CI VM; every service's start mode must come back)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = (Resolve-Path target\release\rs-tune.exe).Path
+          function Modes { (Get-Service | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.StartType)" }) -join "`n" }
+          $before = Modes
+          $g0 = & $t check
+          $g0
+          & $t list aggressive
+          & $t apply aggressive
+          if ((Modes) -ne $before) { throw 'apply without --yes changed a service' }
+
+          & $t apply aggressive --yes
+          if ($LASTEXITCODE) { throw "rs-tune apply exited with $LASTEXITCODE" }
+          $changed = Compare-Object ($before -split "`n") ((Modes) -split "`n") | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject
+          "changed: $($changed -join ', ')"
+          if ($changed.Count -lt 3) { throw 'rs-tune apply changed fewer than 3 services' }
+          if ((& $t check | Select-Object -First 1) -ne ($g0 | Select-Object -First 1)) { throw 'anti-cheat prerequisites changed after apply' }
+          & $t check | Out-Null
+          if ($LASTEXITCODE) { throw 'rs-tune check reports a problem after apply' }
+
+          & $t restore
+          if ($LASTEXITCODE) { throw "rs-tune restore exited with $LASTEXITCODE" }
+          $diff = Compare-Object ($before -split "`n") ((Modes) -split "`n")
+          if ($diff) { $diff | Format-Table | Out-String | Write-Host; throw 'start modes differ after restore' }
+          if (Test-Path "$env:ProgramFiles\WinRust\journal\game-tune.txt") { throw 'journal left behind after restore' }
+
+          @"
+
+          ### rs-tune on the CI VM: apply then restore (functional check only)
+          aggressive tier changed $($changed.Count) services; after restore all $(($before -split "`n").Count) services have their original start mode. Anti-cheat check: ``$($g0 | Select-Object -First 1)``
+          "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - name: Publish screenshots to the screens branch
         if: github.ref == 'refs/heads/main'
         shell: pwsh
@@ -152,5 +186,6 @@ jobs:
           path: |
             target/release/rs-game.exe
             target/release/rs-bench.exe
+            target/release/rs-tune.exe
             frame-*.bmp
             ci-idle.json

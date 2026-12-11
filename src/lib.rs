@@ -6,5 +6,6 @@ pub mod menu;
 pub mod nav;
 pub mod quick;
 pub mod stats;
+pub mod tune;
 pub mod vdf;
 pub mod watch;
