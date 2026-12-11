@@ -136,7 +136,21 @@ jobs:
           function Modes { (Get-Service | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.StartType)" }) -join "`n" }
           $before = Modes
           $g0 = & $t check
+          $c0 = $LASTEXITCODE
           $g0
+          # cross-check rs-tune's reading against Windows' own tools
+          $line = $g0 | Select-Object -First 1
+          $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard
+          $want = @{
+            hvci = [bool]($dg.SecurityServicesRunning -contains 2)
+            vbs = [bool]($dg.VirtualizationBasedSecurityStatus -eq 2)
+            test_signing = [bool]((bcdedit /enum '{current}') -match 'testsigning\s+Yes')
+          }
+          "Windows says: hvci=$($want.hvci) vbs=$($want.vbs) test_signing=$($want.test_signing)"
+          foreach ($k in $want.Keys) {
+            $got = $line -match "$k=on"
+            if ($got -ne $want[$k]) { throw "rs-tune check reads $k=$got, Windows says $($want[$k])" }
+          }
           & $t list aggressive
           & $t apply aggressive
           if ((Modes) -ne $before) { throw 'apply without --yes changed a service' }
@@ -148,7 +162,7 @@ jobs:
           if ($changed.Count -lt 3) { throw 'rs-tune apply changed fewer than 3 services' }
           if ((& $t check | Select-Object -First 1) -ne ($g0 | Select-Object -First 1)) { throw 'anti-cheat prerequisites changed after apply' }
           & $t check | Out-Null
-          if ($LASTEXITCODE) { throw 'rs-tune check reports a problem after apply' }
+          if ($LASTEXITCODE -ne $c0) { throw 'rs-tune check reports a new problem after apply' }
 
           & $t restore
           if ($LASTEXITCODE) { throw "rs-tune restore exited with $LASTEXITCODE" }
