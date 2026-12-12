@@ -227,8 +227,9 @@ mod win {
                     }
                     let (device, ctx) = (device.ok_or_else(|| fail("no device"))?, ctx.ok_or_else(|| fail("no context"))?);
                     let mut manager = None;
+                    // the encoder reads the frames from its own threads
+                    let _ = device.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
                     if video {
-                        let _ = device.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
                         let mut token = 0;
                         MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
                         manager.as_ref().ok_or_else(|| fail("no device manager"))?.ResetDevice(&device, token)?;
@@ -314,14 +315,15 @@ mod win {
                 if ex.GetTransformForStream(0, i, None, &mut t).is_err() {
                     break;
                 }
-                let name = t.and_then(|t| t.GetAttributes().ok()).and_then(|a| {
-                    let (mut p, mut n) = (PWSTR::null(), 0);
-                    a.GetAllocatedString(&MFT_FRIENDLY_NAME_Attribute, &mut p, &mut n).ok()?;
-                    let s = p.to_string().ok();
+                let Some(a) = t.and_then(|t| t.GetAttributes().ok()) else { continue };
+                let (mut p, mut n) = (PWSTR::null(), 0);
+                let mut name = String::from("?");
+                if a.GetAllocatedString(&MFT_FRIENDLY_NAME_Attribute, &mut p, &mut n).is_ok() {
+                    name = p.to_string().unwrap_or_default();
                     CoTaskMemFree(Some(p.0 as _));
-                    s
-                });
-                names.push(name.unwrap_or_else(|| "?".into()));
+                }
+                let hw = a.GetStringLength(&MFT_ENUM_HARDWARE_URL_Attribute).is_ok();
+                names.push(format!("{name} ({})", if hw { "hardware" } else { "software" }));
             }
         }
         names.join(" -> ")
@@ -637,7 +639,12 @@ mod win {
                     last_tex = Some(next_tex);
                     next_tex = (next_tex + 1) % POOL;
                 }
-                Err(err) => eprintln!("rs-replay: frame: {err}"),
+                Err(err) => {
+                    // the device is gone (driver reset, GPU switch): start capture and the segment again
+                    eprintln!("rs-replay: frame: {err}");
+                    finish(&mut enc);
+                    cap = None;
+                }
             }
         }
 
