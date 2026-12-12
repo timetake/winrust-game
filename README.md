@@ -11,7 +11,7 @@ components, better frame times, while keeping the NT kernel, drivers, DirectX an
 - [METRICS.md](METRICS.md)：可量化指标；CI 结果和实体机结果分开
 - [ROADMAP.md](ROADMAP.md)：版本路线图和每项的验证程度
 
-**现状：** v0.13.0。测量工具 `rs-bench`（已实现，只读）、精简 `rs-tune`（服务、计划任务、后台策略；**只是配置调整**，可一键还原，见 [docs/trim2.md](docs/trim2.md)）、
+**现状：** v0.13.0。实体机测试清单（按顺序、每项一条命令还原）：[docs/physical-tests.md](docs/physical-tests.md)。测量工具 `rs-bench`（已实现，只读）、精简 `rs-tune`（服务、计划任务、后台策略；**只是配置调整**，可一键还原，见 [docs/trim2.md](docs/trim2.md)）、
 反作弊前提检查 `rs-tune check`（已实现）都在 CI 上验证过功能；**精简收益和全部性能结论都还没在实体机上测**。
 4:3 拉伸 `rs-display`（已实现，待实体机验证，步骤见 [docs/display-test.md](docs/display-test.md)）。
 外壳替换（WinRust 部件，切换和还原在 CI 上验证过，收益待实体机，见 [docs/shell-swap.md](docs/shell-swap.md)）。

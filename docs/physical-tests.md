@@ -1,0 +1,22 @@
+# 实体机测试清单（按顺序做）
+
+CI 只能证明能编译、能切换、能还原，**不能证明性能变好**。下面这些只能在你的电脑上测。
+每项单独做，做完就还原，互不影响。工具都从 GitHub Actions 最新一次成功运行里取：
+`rs-game` artifact 里有 rs-bench、rs-tune、rs-display、rs-session、rs-replay；WinRust 部件按 [shell-swap.md](shell-swap.md) 构建。
+都不碰 Vanguard、VBS、内存完整性、安全启动。
+
+| # | 测什么 | 大约 | 要准备 | 记下哪些数 | 一条命令还原 | 详细步骤 |
+|---|---|---|---|---|---|---|
+| 1 | 4:3 拉伸（无黑边）+ Alt+Tab | 20 分钟 | 手机能录 120–240 帧；Valorant 设成 1280x960 全屏 | Alt+Tab 切出和切回各 5 次：主屏黑屏多少毫秒、副屏有没有闪/卡；画面是不是拉满没黑边 | `rs-display restore` | [display-test.md](display-test.md) |
+| 2 | 外壳替换（WinRust 部件） | 20 分钟 | 关掉其他程序 | 替换前后各重新登录一次跑 `rs-bench idle`：内存、进程数、线程数、CPU | `WinRust.exe rollback --yes` | [shell-swap.md](shell-swap.md) |
+| 3 | 游戏会话 rs-session | 30 分钟 | 安装 PresentMon；训练场固定路线 60 秒 | 不开 3 次、开 3 次：平均 FPS、1% Low、帧时间；`rs-bench diff` 的结果 | `rs-session restore`（只在会话没正常结束时需要） | [session.md](session.md) |
+| 4 | 回放 rs-replay | 30 分钟 | 同 3；耳机或音箱 | 是否 `(hardware)` 编码；开/不开录制的 FPS 和 1% Low；30 秒和 5 分钟保存耗时；声音是否对得上；5 分钟内内存是不是一直涨 | `rs-replay stop` | [replay.md](replay.md) |
+| 5 | 任务管理器/设置换成 rtaskmgr、rust-settings | 15 分钟 | 进一局 Valorant | 游戏里 Ctrl+Shift+Esc 弹出多久、有没有掉帧；Vanguard 是否报错；两者内存 | `plugin-launcher uninstall rtaskmgr-win32 --yes` 和 `plugin-launcher uninstall rust-settings --yes` | [components.md](components.md) |
+| 6 | 精简 rs-tune（服务、计划任务、后台） | 30 分钟（含 3 次重启） | 管理员终端 | 重启后 `rs-bench idle`：不改 / `apply recommended --yes` / `restore` 三次比较 | `rs-tune restore` | [trim2.md](trim2.md) |
+
+## 顺序和注意
+
+- 第 1 项最重要：Alt+Tab 主屏黑屏时间和副屏不闪是验收标准，以你的录屏为准。
+- 3、4 用同一条训练场路线，数字才能比。
+- 同时用了 rs-tune 和 WinRust 部件时，反着还原：先 `WinRust.exe rollback --yes`，再 `rs-tune restore`。
+- 有任何一项不对，把那一项“记下哪些数”那一列的结果和终端输出发给我就行。
