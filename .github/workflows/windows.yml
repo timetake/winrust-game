@@ -209,6 +209,7 @@ jobs:
           Copy-Item "$env:SystemRoot\System32\PING.EXE" "$env:RUNNER_TEMP\game.exe"
           # a CPU hog: PowerShell spinning one core
           $hog = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', 'while ($true) {}' -PassThru -WindowStyle Hidden
+          $before = "$($hog.PriorityClass)" # the runner starts processes below normal
           $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--all', '--verbose' -PassThru -NoNewWindow -RedirectStandardOutput session.txt -RedirectStandardError session.err
           Start-Sleep 3
           $t = [Diagnostics.Stopwatch]::StartNew()
@@ -226,18 +227,19 @@ jobs:
           if ($s.ExitCode) { throw "rs-session exited with $($s.ExitCode)" }
           if ($during -ne 'Idle') { throw "the hog was $during during the game, not Idle" }
           if (-not $saved) { throw 'no state file during the session' }
-          if ($after -ne 'Normal') { throw "the hog is $after after the game, not Normal" }
+          if ($after -ne $before) { throw "the hog is $after after the game, was $before" }
           if (Test-Path $state) { throw 'state file left after the session' }
           if (-not (Select-String -Quiet 'lean-shell skipped' session.txt)) { throw 'lean-shell should be skipped while Explorer is the shell' }
 
           # restore after a session that did not end: an entry for the hog, set to Idle by hand
+          $old = [int]$hog.PriorityClass
           $hog.PriorityClass = 'Idle'
           New-Item -ItemType Directory -Force (Split-Path $state) | Out-Null
-          Set-Content $state "eco $($hog.Id) $($hog.StartTime.ToFileTimeUtc()) 32" -Encoding ascii
+          Set-Content $state "eco $($hog.Id) $($hog.StartTime.ToFileTimeUtc()) $old" -Encoding ascii
           & $rs restore
           if ($LASTEXITCODE) { throw "rs-session restore exited with $LASTEXITCODE" }
           $hog.Refresh()
-          if ("$($hog.PriorityClass)" -ne 'Normal' -or (Test-Path $state)) { throw "restore: hog $($hog.PriorityClass), state file left: $(Test-Path $state)" }
+          if ("$($hog.PriorityClass)" -ne $before -or (Test-Path $state)) { throw "restore: hog $($hog.PriorityClass), state file left: $(Test-Path $state)" }
           Stop-Process $hog -Force
           @"
 
