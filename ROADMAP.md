@@ -24,7 +24,7 @@
 | `rs-tune` 服务精简 v0.7 | 配置 | CI（应用→还原后全部服务一致） | 三级服务启动方式 + 日志还原；**精简收益：待实体机** |
 | `rs-tune check` 反作弊前提检查 v0.7 | 已实现 | CI（与 Win32_DeviceGuard、bcdedit 交叉核对） | 安全启动、HVCI、VBS、TPM 2.0、测试签名、内核调试 |
 | `rs-display` 4:3 拉伸、Alt+Tab v0.8 | 已实现 | CI（切换和还原） | 只改主屏桌面分辨率，显卡拉伸，显示器信号不变；**拉伸、黑屏时长、副屏不闪：待实体机**，步骤见 [docs/display-test.md](docs/display-test.md) |
-| 外壳替换 v0.9 | 已实现（WinRust 部件） | CI（切换、还原后全部一致） | explorer 158 MB → WinRust 四件 73 MB；开始菜单和搜索宿主（约 230 MB）还会被拉起，v0.9.1 处理；**重新登录后的效果、Vanguard：待实体机**，见 [docs/shell-swap.md](docs/shell-swap.md) |
+| 外壳替换 v0.9 | 已实现（WinRust 部件） | CI（切换、还原后全部一致） | explorer 158 MB → WinRust 四件 73 MB；开始菜单和搜索宿主（约 230 MB）由 ShellAppRuntime 拉起，结束三者后外壳 118 MB，放进 v0.10 游戏会话；**重新登录后的效果、Vanguard：待实体机**，见 [docs/shell-swap.md](docs/shell-swap.md) |
 | 回放录制 | 未开始 | — | — |
 | 游戏库 rs-game v0.1–v0.5 | 已实现 | CI；待实体机 | 附属功能，已暂停 |
 
@@ -34,7 +34,7 @@
 |---|---|---|---|---|
 | v0.8.0 | C | **显示模式原型** `rs-display`：列出显示模式；用 CCD（`SetDisplayConfig`）把桌面切到 4:3 分辨率并设为全屏拉伸（`DISPLAYCONFIG_SCALING_STRETCHED`，写入 Windows 的显示数据库，游戏用同一分辨率独占全屏时沿用）；`restore` 回到原模式。验证独占全屏下 Alt+Tab 是否不再切模式、4:3 是否拉伸。不用强制无边框代替 | 已实现 | 拉伸是否生效（截屏比例）、Alt+Tab 黑屏时间、模式切换次数；NVIDIA/AMD/Intel 各至少一台 |
 | v0.9.0 | B | **组件替换 1：外壳**。接入 WinRust 的 topbar / rust-explorer / rust-search，替换 explorer 任务栏、StartMenuExperienceHost、SearchHost 的常驻部分；能一键回到原版外壳 | 已实现（WinRust 部件） | 空闲进程数、内存（CI 虚拟机上这三个原版组件合计约 400 MB 工作集，仅供参考） |
-| v0.10.0 | C | **游戏会话**：游戏运行时压后台（WinRust eco 的 EcoQoS）、游戏进程优先级和电源计划、清备用内存（WinRust mem）、按游戏开关全屏优化。每项可单独开关做 A/B，收益测不出的去掉 | 已实现 + 配置 | 1%/0.1% Low、P99 帧时间，空载和有后台负载两种 |
+| v0.10.0 | C | **游戏会话**：进游戏时结束 ShellAppRuntime、开始菜单和搜索宿主，退出时拉回（CI 上外壳 368→118 MB）；游戏运行时压后台（WinRust eco 的 EcoQoS）、游戏进程优先级和电源计划、清备用内存（WinRust mem）、按游戏开关全屏优化。每项可单独开关做 A/B，收益测不出的去掉 | 已实现 + 配置 | 1%/0.1% Low、P99 帧时间，空载和有后台负载两种 |
 | v0.11.0 | C | **回放录制** `rs-replay`：Windows Graphics Capture（不注入游戏）→ 显卡硬件编码（Media Foundation：NVENC/AMF/QSV）→ 编码后的片段写进磁盘环形缓冲（内存占用不随时长增长），热键保存最近 **30 秒到 5 分钟**（可设置）为 MP4，含系统声音 | 已实现 | 开/关录制的 FPS、1% Low、CPU、内存、保存耗时；对照 Game Bar 和显卡厂商录制 |
 | v0.12.0 | A | **精简 2**：计划任务、后台应用、开机自启，同样分级、记日志、可还原；每项写明来源 | 配置 | 空闲进程、线程、内存、CPU 唤醒 |
 | v0.13.0 | B | **组件替换 2**：按实测，替换仍偏重的组件（候选：设置里的后台宿主、通知和小组件相关进程、任务管理器用 WinRust rtaskmgr）；输入法、安全中心、更新保留 | 已实现 | 进程数、内存 |

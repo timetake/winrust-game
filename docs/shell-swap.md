@@ -46,7 +46,11 @@ svchost 拆分阈值，这些也记在它的日志里一并还原。
 - **StartMenuExperienceHost（127 MB）和 SearchHost（104 MB）还在**：它们是登录时启动的，explorer 结束后不跟着走；
   手动结束后 20 秒内又被拉起来。两个都是由 DcomLaunch 服务按应用激活（`-ServerName:...`）启动的，这条路径不经过
   IFEO，所以 SearchHost 的 IFEO 拦截挡不住（运行 48950107728）。这两个合计约 230 MB，是外壳里最大的一块；
-  下一步（v0.9.1）找出是哪个程序在请求激活，再做可还原的处理。
+  请求激活的是 ShellAppRuntime：rs-shell 在 Explorer 结束后特意启动它，让商店应用（计算器、Xbox 等）没有 Explorer
+  也能打开。CI 运行 48950892568 里把 ShellAppRuntime 和这两个宿主一起结束，30 秒内都没有再起来，外壳工作集从
+  原版 397.7 MB 降到 117.9 MB，内存占用比原版少约 180 MB。
+- 代价是这段时间商店应用打不开，所以**不做成常驻**：放进 v0.10 的游戏会话，进游戏时结束这三个进程，退出游戏时重新
+  启动 ShellAppRuntime（开始菜单和搜索会随之回来）。
 - 进程总数在 CI 上反而多了，其中有 Windows 更新的 TiWorker、TrustedInstaller、MoUsoCoreWorker 等和本次无关的进程；
   虚拟机上的总数只作参考。
 
