@@ -142,6 +142,12 @@ jobs:
               "$k\$n=$((Get-ItemProperty "HKLM:\SOFTWARE\Policies\$k" -Name $n -ErrorAction SilentlyContinue).$n)"
             }) -join "`n"
           }
+          # the runner image ships these already disabled: turn three on first so apply has something to disable and restore
+          # has something to bring back
+          foreach ($x in '\Microsoft\Windows\Autochk\|Proxy', '\Microsoft\Windows\Customer Experience Improvement Program\|Consolidator', '\Microsoft\Windows\Maintenance\|WinSAT') {
+            $tp, $tn = $x -split '\|'
+            Enable-ScheduledTask -TaskPath $tp -TaskName $tn | Out-Null
+          }
           $before = Modes
           $tasks0 = TaskStates
           $pols0 = Pols
