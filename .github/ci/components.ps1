@@ -17,7 +17,7 @@ function WinRust([string[]]$a) {
 function Procs($name) { @(Get-Process $name -ErrorAction SilentlyContinue) }
 
 # start: scriptblock that opens the component; name: its process name
-function Measure($label, $name, [scriptblock]$start) {
+function Gauge($label, $name, [scriptblock]$start) {
   Procs $name | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep 1
   $t = [Diagnostics.Stopwatch]::StartNew()
@@ -53,23 +53,23 @@ $results = @()
 
 # Task Manager
 if ((Get-ItemProperty $ifeo -ErrorAction SilentlyContinue).Debugger) { throw 'taskmgr.exe already has a Debugger before the test' }
-$results += Measure 'Task Manager (stock)' 'Taskmgr' { Start-Process taskmgr.exe }
+$results += Gauge 'Task Manager (stock)' 'Taskmgr' { Start-Process taskmgr.exe }
 WinRust @('install', 'rtaskmgr-win32', '--yes')
 $dbg = (Get-ItemProperty $ifeo -ErrorAction SilentlyContinue).Debugger
 if ($dbg -notmatch 'rtaskmgr') { throw "taskmgr.exe Debugger after install: $dbg" }
 # launching taskmgr.exe is what Ctrl+Shift+Esc does; Windows runs the replacement instead
-$results += Measure 'Task Manager (rtaskmgr-win32)' 'rtaskmgr-win32' { Start-Process taskmgr.exe }
+$results += Gauge 'Task Manager (rtaskmgr-win32)' 'rtaskmgr-win32' { Start-Process taskmgr.exe }
 WinRust @('uninstall', 'rtaskmgr-win32', '--yes')
 if ((Get-ItemProperty $ifeo -ErrorAction SilentlyContinue).Debugger) { throw 'taskmgr.exe Debugger left after uninstall' }
 if (Get-ScheduledTask -TaskName rtaskmgr -ErrorAction SilentlyContinue) { throw 'rtaskmgr task left after uninstall' }
 if (Test-Path "$env:ProgramFiles\rtaskmgr\rtaskmgr-win32.exe") { throw 'rtaskmgr-win32.exe left after uninstall' }
 
 # Settings
-$results += Measure 'Settings (stock)' 'SystemSettings' { Start-Process 'ms-settings:' }
+$results += Gauge 'Settings (stock)' 'SystemSettings' { Start-Process 'ms-settings:' }
 WinRust @('install', 'rust-settings', '--yes')
 $st = "$env:ProgramFiles\rust-settings\rust-settings.exe"
 if (-not (Test-Path $st)) { throw 'rust-settings.exe missing after install' }
-$results += Measure 'Settings (rust-settings)' 'rust-settings' { Start-Process $st }
+$results += Gauge 'Settings (rust-settings)' 'rust-settings' { Start-Process $st }
 WinRust @('uninstall', 'rust-settings', '--yes')
 if (Test-Path $st) { throw 'rust-settings.exe left after uninstall' }
 
