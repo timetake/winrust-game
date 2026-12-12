@@ -6,6 +6,7 @@
 //!   --eco         background programs that keep over half a core busy get efficiency mode (EcoQoS + idle priority),
 //!                 as Windows' own efficiency mode does; never the game, anti-cheat, sound or voice chat
 //!   --standby     empties the standby list when free memory runs low (as ISLC does); needs administrator rights
+//!   --verbose     every 5 s, the three busiest background programs
 //! `rs-session restore`  undoes what a session that did not end normally left behind
 //!
 //! Each change is written to %LOCALAPPDATA%\WinRust\session.txt as it is made and the file is deleted at the end.
@@ -143,7 +144,7 @@ mod win {
             }
             Some("run") if args.len() >= 2 && !args[1].starts_with("--") => {
                 let (lean, eco, standby) = (flag("--lean-shell"), flag("--eco"), flag("--standby"));
-                run(&args[1], lean, eco, standby)
+                run(&args[1], lean, eco, standby, args.iter().any(|a| a == "--verbose"))
             }
             _ => {
                 eprintln!("usage: rs-session run <game.exe> [--lean-shell] [--eco] [--standby] [--all] | restore");
@@ -152,7 +153,7 @@ mod win {
         }
     }
 
-    fn run(game: &str, lean: bool, eco: bool, standby: bool) -> i32 {
+    fn run(game: &str, lean: bool, eco: bool, standby: bool, verbose: bool) -> i32 {
         unsafe { SetConsoleCtrlHandler(Some(on_ctrl), 1) };
         let mut s = State::parse(&std::fs::read_to_string(state_file()).unwrap_or_default());
         if !s.is_empty() {
@@ -211,6 +212,7 @@ mod win {
                     save(&s);
                 }
                 let mut seen = std::collections::HashMap::new();
+                let mut busiest: Vec<(u64, String)> = vec![];
                 for (pid, name) in proc::list() {
                     if pid <= 4 || pid == me || pid == fg || keep(&name) || name.eq_ignore_ascii_case(game) {
                         continue;
@@ -218,6 +220,9 @@ mod win {
                     let Some(h) = open(pid) else { continue }; // protected, or another user's
                     if let Some((born, used)) = times(h) {
                         seen.insert(pid, used);
+                        if let Some(&was) = cpu.get(&pid) {
+                            busiest.push((used.saturating_sub(was), name.clone()));
+                        }
                         let busy = cpu.get(&pid).is_some_and(|&was| hog(used.saturating_sub(was), (TICK * ECO_EVERY).as_millis() as u64));
                         if busy && !s.eco.iter().any(|e| e.0 == pid) {
                             let prio = unsafe { GetPriorityClass(h) };
@@ -231,6 +236,12 @@ mod win {
                         }
                     }
                     unsafe { CloseHandle(h) };
+                }
+                if verbose && !busiest.is_empty() {
+                    busiest.sort_by_key(|b| std::cmp::Reverse(b.0));
+                    let top: Vec<String> =
+                        busiest.iter().take(3).map(|(d, n)| format!("{n} {:.0}%", *d as f64 / (ECO_EVERY as f64 * 100_000.0))).collect();
+                    println!("{}: busiest {}", secs(start), top.join(", "));
                 }
                 let before = s.eco.len();
                 s.eco.retain(|e| seen.contains_key(&e.0)); // exited

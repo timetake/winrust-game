@@ -207,15 +207,16 @@ jobs:
           $rs = (Resolve-Path target\release\rs-session.exe).Path
           $state = "$env:LOCALAPPDATA\WinRust\session.txt"
           Copy-Item "$env:SystemRoot\System32\PING.EXE" "$env:RUNNER_TEMP\game.exe"
-          # a CPU hog: cmd spinning one core
-          $hog = Start-Process cmd -ArgumentList '/c', 'for /l %i in (0,0,1) do rem' -PassThru -WindowStyle Hidden
-          $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--all' -PassThru -NoNewWindow -RedirectStandardOutput session.txt -RedirectStandardError session.err
+          # a CPU hog: PowerShell spinning one core
+          $hog = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', 'while ($true) {}' -PassThru -WindowStyle Hidden
+          $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--all', '--verbose' -PassThru -NoNewWindow -RedirectStandardOutput session.txt -RedirectStandardError session.err
           Start-Sleep 3
           $t = [Diagnostics.Stopwatch]::StartNew()
           $g = Start-Process "$env:RUNNER_TEMP\game.exe" -ArgumentList '-n', '25', '127.0.0.1' -PassThru -WindowStyle Hidden
           Start-Sleep 15
           $hog.Refresh()
           $during = "$($hog.PriorityClass)"
+          "hog CPU so far: $([math]::Round($hog.TotalProcessorTime.TotalSeconds, 1)) s"
           $saved = Test-Path $state
           $g.WaitForExit()
           if (-not $s.WaitForExit(30000)) { Get-Content session.txt; throw 'rs-session did not end after the game' }
