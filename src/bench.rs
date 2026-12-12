@@ -98,12 +98,13 @@ pub fn js(s: &str) -> String {
     o
 }
 
-/// Processes that make up the desktop shell: the stock Windows 11 ones and WinRust's replacements.
+/// Processes that make up the desktop shell and search: the stock Windows 11 ones and WinRust's replacements.
 /// sihost, dwm and ctfmon are left out: they run with either shell.
-pub const SHELL: [&str; 11] = [
+pub const SHELL: [&str; 14] = [
     "explorer.exe",
     "StartMenuExperienceHost.exe",
     "SearchHost.exe",
+    "SearchIndexer.exe",
     "ShellExperienceHost.exe",
     "TextInputHost.exe",
     "Widgets.exe",
@@ -112,6 +113,8 @@ pub const SHELL: [&str; 11] = [
     "rs-shell.exe",
     "rust-explorer.exe",
     "reshell.exe",
+    "rs.exe",
+    "rs-launcher.exe",
 ];
 
 pub fn is_shell(exe: &str) -> bool {
