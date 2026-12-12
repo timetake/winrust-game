@@ -11,10 +11,11 @@ components, better frame times, while keeping the NT kernel, drivers, DirectX an
 - [METRICS.md](METRICS.md)：可量化指标；CI 结果和实体机结果分开
 - [ROADMAP.md](ROADMAP.md)：版本路线图和每项的验证程度
 
-**现状：** v0.9.0。测量工具 `rs-bench`（已实现，只读）、服务精简 `rs-tune`（**只是配置调整**，可一键还原）、
+**现状：** v0.10.0。测量工具 `rs-bench`（已实现，只读）、服务精简 `rs-tune`（**只是配置调整**，可一键还原）、
 反作弊前提检查 `rs-tune check`（已实现）都在 CI 上验证过功能；**精简收益和全部性能结论都还没在实体机上测**。
 4:3 拉伸 `rs-display`（已实现，待实体机验证，步骤见 [docs/display-test.md](docs/display-test.md)）。
 外壳替换（WinRust 部件，切换和还原在 CI 上验证过，收益待实体机，见 [docs/shell-swap.md](docs/shell-swap.md)）。
+游戏会话 `rs-session`（已实现，收益待实体机，见 [docs/session.md](docs/session.md)）。
 回放录制尚未实现，见 [ROADMAP.md](ROADMAP.md) 的现状表。
 任何改动都不会自动应用到你的电脑，`rs-tune` 不加 `--yes` 只打印计划。
 
@@ -52,6 +53,15 @@ WinRust.exe rollback --yes                          全部还原
 ```
 
 可选再加 `rust-search` 换掉 Windows Search。改了什么、怎么救急、CI 数据见 [docs/shell-swap.md](docs/shell-swap.md)。
+
+## 游戏会话：rs-session
+
+```
+rs-session run VALORANT-Win64-Shipping.exe --all    游戏期间收起外壳、后台降速、内存紧张时清备用列表，退出就改回
+rs-session restore                                  上次会话没正常结束时改回
+```
+
+每项可以单独开关，用来做 A/B，见 [docs/session.md](docs/session.md)。
 
 ## 附属功能：游戏库 rs-game（v0.1–v0.5，已暂停开发）
 

@@ -1,0 +1,39 @@
+# 游戏会话 rs-session（v0.10）
+
+游戏运行期间临时改几样东西，游戏一退出就改回去。不改游戏进程本身，不碰反作弊，不留下任何重启后还在的设置。
+
+```
+rs-session run VALORANT-Win64-Shipping.exe --all      等游戏启动，开会话；游戏退出就收尾，然后结束
+rs-session run <游戏.exe> --lean-shell --eco          只开其中几项（做 A/B 时一项一项开）
+rs-session restore                                    上次会话没正常结束（被强关、断电）时，把它留下的改动改回去
+```
+
+| 选项 | 做什么 | 依据 | 类型 |
+|---|---|---|---|
+| `--lean-shell` | 结束 ShellAppRuntime、开始菜单宿主、搜索宿主；游戏退出后重新启动 ShellAppRuntime，另外两个随它回来 | 用 WinRust 外壳时它们没人用；CI 上外壳 368 → 114 MB。Explorer 还是外壳时自动跳过（Explorer 会马上把它们拉起来） | 已实现 |
+| `--eco` | 每 5 秒找后台里平均占用超过半个核的程序，给它效率模式（EcoQoS + 空闲优先级），游戏退出或它被切到前台就恢复原优先级 | 和 Windows 任务管理器的“效率模式”同一个接口；规则照 WinRust 的游戏模式。永不处理：游戏本身、Vanguard / EAC / BattlEye / FACEIT、声音、显卡驱动、Discord、OBS 等 | 已实现 |
+| `--standby` | 空闲内存低于 max(512 MB, 内存 5%) 且备用列表超过 1 GB 时清空备用列表，最多每分钟一次。需要管理员 | 和 ISLC 的做法一样（WinRust 的 mem 模块）。只在内存紧张时才有用，16 GB 以上、后台不多的电脑多半一次都不会触发 | 已实现 |
+| `--verbose` | 每 5 秒打印后台最忙的 3 个程序 | 排查用 | — |
+
+每一项改动在做之前先写进 `%LOCALAPPDATA%\WinRust\session.txt`，正常结束时删除。
+
+## CI 结果（虚拟机，只证明功能）
+
+- `--eco`：一个占满一个核的后台 PowerShell 在会话开始 5 秒后进入效率模式，游戏退出后回到原优先级；
+  手工留下的会话文件 `restore` 能改回。
+- `--lean-shell`（WinRust 外壳下）：游戏运行期间三个进程都没有再出现，外壳工作集 114 MB；游戏退出后 ShellAppRuntime 立即回来。
+- 帧时间、1% Low：虚拟机没有显卡，**测不了，必须实体机**。
+
+## 实体机 A/B（待做）
+
+准备：[PresentMon](https://github.com/GameTechDev/PresentMon) 命令行版，Valorant 训练场同一条路线（或同一张自定义地图），画质、分辨率、帧率上限都固定。
+
+1. 开机 5 分钟后，后台照平时打游戏的样子开着（浏览器、Discord 等），不要特意关。
+2. **A（关）**：不开 rs-session，进训练场，`PresentMon --process_name VALORANT-Win64-Shipping.exe --timed 60 --output_file a1.csv`，同一条路线跑 60 秒。重复 3 次（a1、a2、a3）。
+3. **B（开）**：先 `rs-session run VALORANT-Win64-Shipping.exe --all --verbose`，再进游戏，同样录 3 次（b1、b2、b3）。
+4. 每个文件 `rs-bench frames a1.csv --app VALORANT-Win64-Shipping.exe --out a1.json`，再 `rs-bench diff a1.json b1.json`。
+5. 判定：平均 FPS 不降；1% Low、0.1% Low、P99 帧时间的差异要大于 3 次之间的波动才算有用。哪一项测不出差别就从默认里去掉。
+6. 再加一组“有后台负载”：一边下载大文件或开着视频网页，一边重复 A/B，后台降速最可能在这里看出差别。
+7. Vanguard：会话开着打一局匹配，确认没有被踢、没有报错。
+
+把 `rs-session` 的输出和 json 发回来，我来整理结果。

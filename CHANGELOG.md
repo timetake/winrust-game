@@ -1,5 +1,15 @@
 # 版本记录 / Changelog
 
+## v0.10.0（2026-12-12）
+
+- 新：`rs-session`，游戏会话。**已实现；帧时间收益待实体机。** 等游戏启动后开始，游戏退出就全部改回：
+  - `--lean-shell`：用 WinRust 外壳时，游戏期间结束 ShellAppRuntime、开始菜单宿主、搜索宿主（CI 上外壳 368 → 114 MB），
+    退出后重新启动 ShellAppRuntime。v0.9 查明是 ShellAppRuntime 在不停拉起另外两个。
+  - `--eco`：后台占用超过半个核的程序进入效率模式（EcoQoS + 空闲优先级），反作弊、声音、语音、录制软件永不处理。
+  - `--standby`：内存紧张时清空备用列表（需要管理员）。
+  - 每项改动先记进会话文件，`rs-session restore` 能在异常退出后改回。用法和实体机 A/B 测法见 [docs/session.md](docs/session.md)。
+- CI：后台降速（假游戏 + 占满一个核的程序）、收起外壳、`restore` 都有自动检查。
+
 ## v0.9.0（2026-12-12）
 
 - 新：外壳替换，用 WinRust 的 topbar、rust-explorer、rs-shell、reshell 换掉 explorer.exe，可选 rust-search 换掉
