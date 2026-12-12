@@ -43,6 +43,7 @@ function Wait($what, [scriptblock]$ok, $secs) {
 
 if ((Count explorer) -lt 1) { throw 'no explorer.exe before the swap' }
 $s0 = State
+$names0 = Get-Process | ForEach-Object Name
 $b0 = Bench 'stock shell' shell-before.json
 
 WinRust @('install', 'rust-search', 'topbar', 'rust-explorer', '--yes')
@@ -50,7 +51,17 @@ if ((Count topbar) -lt 1) { throw 'topbar.exe is not running after install' }
 $ended = Wait 'Explorer ended' { (Count explorer) -eq 0 } 90
 $mode = if ($null -ne $ended) { 'Explorer ended (full replacement)' } else { "Explorer still running ($(Count explorer) explorer.exe): overlay only" }
 Write-Host $mode
+Start-Sleep 40 # let rs.exe finish its first index and the installer's helpers exit
+$names1 = Get-Process | ForEach-Object Name
 $b1 = Bench "winrust shell: $mode" shell-winrust.json
+
+# StartMenuExperienceHost and SearchHost were started at this sign-in and keep running after Explorer ends.
+# At the next sign-in Explorer does not start them (and SearchHost is blocked), which the VM cannot show; ending them
+# here and checking they stay gone is the closest it gets. Labelled as such.
+Stop-Process -Name StartMenuExperienceHost, SearchHost -Force -ErrorAction SilentlyContinue
+Start-Sleep 20
+$back2 = @(Get-Process StartMenuExperienceHost, SearchHost -ErrorAction SilentlyContinue | ForEach-Object Name)
+$b1b = Bench 'winrust shell, leftover stock shell processes ended' shell-winrust-clean.json
 
 WinRust @('rollback', '--yes')
 $back = Wait 'Explorer back' { (Count explorer) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90
@@ -67,7 +78,10 @@ $bad += Compare-Object $a $b | ForEach-Object { "service $($_.InputObject) ($($_
 if ($bad) { $bad; throw "rollback left $($bad.Count) difference(s)" }
 Write-Host "rollback: services ($($a.Count)), Winlogon, rs-overlay task, SearchHost block and folder handler all as before"
 
-& $bench diff shell-before.json shell-winrust.json
+& $bench diff shell-before.json shell-winrust-clean.json
+$added = (Compare-Object $names0 $names1 | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject | Sort-Object) -join ', '
+$gone = (Compare-Object $names0 $names1 | Where-Object SideIndicator -eq '<=' | ForEach-Object InputObject | Sort-Object) -join ', '
+$restarted = if ($back2) { "came back: $($back2 -join ', ')" } else { 'stayed gone' }
 function Row($n, $j) { "| $n | $($j.shell_procs) | $($j.shell_ws_mb) MB | $($j.processes) | $($j.threads) | $($j.ram_used_mb) MB | $($j.commit_mb) MB | $($j.cpu_busy_pct)% |" }
 @"
 
@@ -77,8 +91,12 @@ $mode. Rollback put back every service start mode, Winlogon, the rs-overlay task
 |---|---|---|---|---|---|---|---|
 $(Row 'stock shell' $b0)
 $(Row 'WinRust shell' $b1)
+$(Row 'WinRust shell, leftovers ended*' $b1b)
 $(Row 'after rollback' $b2)
 
 Stock: $(($b0.shell | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', ').
+\* StartMenuExperienceHost and SearchHost ended by hand ($restarted), standing in for the next sign-in.
+Processes added with WinRust: $added. Gone: $gone.
+
 WinRust: $(($b1.shell | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', ').
 "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
