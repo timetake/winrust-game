@@ -1,0 +1,86 @@
+# rs-replay on the CI VM: records the screen while something moves on it, saves 30 s and 5 min replays and checks
+# the files (length, frames, key frames), then stops it and checks the segment folder is gone.
+# The VM has no GPU encoder (Media Foundation's software H.264 encoder runs instead), so CPU and memory here are not a
+# performance result; they only show the numbers are collected. Real numbers come from docs/replay.md on a PC.
+$ErrorActionPreference = 'Stop'
+$exe = (Resolve-Path target\release\rs-replay.exe).Path
+$dir = "$env:RUNNER_TEMP\replays"
+$ring = "$env:LOCALAPPDATA\WinRust\replay"
+
+& $exe save 2>$null
+if ($LASTEXITCODE -ne 1) { throw "save without rs-replay running: exit $LASTEXITCODE" }
+
+# something that moves: a console window writing a line about every 16 ms
+$anim = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', 'while ($true) { Write-Host (Get-Random) (Get-Date -Format o); Start-Sleep -Milliseconds 16 }' -PassThru
+
+function Probe($file) {
+  $o = & $exe probe $file
+  if ($LASTEXITCODE) { throw "probe $file failed" }
+  Write-Host "probe: $o"
+  $h = @{}
+  foreach ($kv in ($o -split ' ')) { $k, $v = $kv -split '='; $h[$k] = $v }
+  $h
+}
+
+function Test-Len($len, [int]$secs, [int]$wait) {
+  $log = "replay-$len.txt"
+  $p = Start-Process $exe -ArgumentList 'run', '--len', $len, '--dir', "`"$dir`"" -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  $t0 = Get-Date
+  Start-Sleep 5
+  & $exe run --len 30s 2>$null
+  if ($LASTEXITCODE -ne 2) { throw "a second rs-replay was not refused (exit $LASTEXITCODE)" }
+  Start-Sleep ($wait - 5)
+  $p.Refresh()
+  if ($p.HasExited) { Get-Content $log, "$log.err"; throw "rs-replay ended early with $($p.ExitCode)" }
+  $r = [ordered]@{ len = $len }
+  $r.ws_mb = [math]::Round($p.WorkingSet64 / 1MB, 1)
+  $r.peak_ws_mb = [math]::Round($p.PeakWorkingSet64 / 1MB, 1)
+  $r.private_mb = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
+  $r.threads = $p.Threads.Count
+  $r.cpu_pct = [math]::Round($p.TotalProcessorTime.TotalSeconds / ((Get-Date) - $t0).TotalSeconds / [Environment]::ProcessorCount * 100, 1)
+  $segs = @(Get-ChildItem $ring -Filter 'seg-*.mp4')
+  $r.ring_files = $segs.Count
+  $r.ring_mb = [math]::Round(($segs | Measure-Object Length -Sum).Sum / 1MB, 1)
+  $keep = [math]::Ceiling($secs / 10) + 1
+  if ($segs.Count -gt $keep + 1) { throw "$($segs.Count) segment files kept, at most $($keep + 1) expected" }
+
+  $s = & $exe save
+  if ($LASTEXITCODE) { Get-Content $log, "$log.err"; throw 'save failed' }
+  Write-Host "save: $s"
+  if ("$s" -notmatch '^(.+\.mp4) \((\d+) ms\)$') { throw "unexpected save output: $s" }
+  $file = $Matches[1]
+  $r.save_ms = [int]$Matches[2]
+  $r.file_mb = [math]::Round((Get-Item $file).Length / 1MB, 1)
+  $pr = Probe $file
+  $r.seconds = [double]$pr.seconds
+  $r.frames = [int]$pr.frames
+  $r.keyframes = [int]$pr.keyframes
+  $r.size = $pr.size
+
+  & $exe stop
+  if ($LASTEXITCODE) { throw 'stop failed' }
+  if (-not $p.WaitForExit(60000)) { throw 'rs-replay did not stop' }
+  Get-Content $log, "$log.err"
+  if ($p.ExitCode -ne 0) { throw "rs-replay exited with $($p.ExitCode)" }
+  if (Test-Path $ring) { throw 'segment folder left behind' }
+  # the save starts at the last key frame at or before "len seconds ago", so it may run up to one segment longer
+  if ($r.seconds -lt $secs - 1 -or $r.seconds -gt $secs + 11) { throw "saved $($r.seconds) s for a $secs s replay" }
+  if ($r.frames -lt $secs) { throw "only $($r.frames) frames" }
+  if ($r.keyframes -lt 1) { throw 'no key frame' }
+  $r
+}
+
+$results = @()
+try {
+  $results += Test-Len '30s' 30 45
+  $results += Test-Len '5m' 300 320
+} finally {
+  Stop-Process -Id $anim.Id -Force -ErrorAction SilentlyContinue
+}
+$results | ForEach-Object { [pscustomobject]$_ } | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+$results | ConvertTo-Json | Set-Content replay-ci.json
+
+$md = "### rs-replay on the CI VM (software encoder, not a performance result)`n`n"
+$md += "| length | saved s | frames | key frames | size | save ms | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
+foreach ($r in $results) { $md += "| $($r.len) | $($r.seconds) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
+Add-Content $env:GITHUB_STEP_SUMMARY $md

@@ -1,7 +1,8 @@
 # Builds, lints and tests on Windows for every push and pull request, then smoke-runs the exe:
 # version, game scan (with a games.txt entry), one rendered frame in English and Chinese, and the idle memory of the UI;
 # then rs-bench once on the VM and an rs-tune apply/restore round trip (checks that the tools work; CI numbers are never
-# performance results). The shell job swaps Explorer for WinRust's shell and rolls it back, measuring each state.
+# performance results). The shell job swaps Explorer for WinRust's shell and rolls it back, measuring each state;
+# the replay job records the screen with rs-replay and checks saved 30 s and 5 min replays.
 name: windows
 on:
   push:
@@ -275,6 +276,7 @@ jobs:
             target/release/rs-tune.exe
             target/release/rs-display.exe
             target/release/rs-session.exe
+            target/release/rs-replay.exe
             frame-*.bmp
             ci-idle.json
 
@@ -307,3 +309,21 @@ jobs:
         with:
           name: shell
           path: shell-*.json
+
+  replay:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Build rs-replay
+        run: cargo build --release --bin rs-replay
+      - name: Record, save 30 s and 5 min, check the files (CI VM, not a performance result)
+        shell: pwsh
+        timeout-minutes: 15
+        run: .github\ci\replay.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replay
+          path: replay-*
