@@ -11,11 +11,12 @@ components, better frame times, while keeping the NT kernel, drivers, DirectX an
 - [METRICS.md](METRICS.md)：可量化指标；CI 结果和实体机结果分开
 - [ROADMAP.md](ROADMAP.md)：版本路线图和每项的验证程度
 
-**现状：** v0.12.0。测量工具 `rs-bench`（已实现，只读）、精简 `rs-tune`（服务、计划任务、后台策略；**只是配置调整**，可一键还原，见 [docs/trim2.md](docs/trim2.md)）、
+**现状：** v0.13.0。测量工具 `rs-bench`（已实现，只读）、精简 `rs-tune`（服务、计划任务、后台策略；**只是配置调整**，可一键还原，见 [docs/trim2.md](docs/trim2.md)）、
 反作弊前提检查 `rs-tune check`（已实现）都在 CI 上验证过功能；**精简收益和全部性能结论都还没在实体机上测**。
 4:3 拉伸 `rs-display`（已实现，待实体机验证，步骤见 [docs/display-test.md](docs/display-test.md)）。
 外壳替换（WinRust 部件，切换和还原在 CI 上验证过，收益待实体机，见 [docs/shell-swap.md](docs/shell-swap.md)）。
 游戏会话 `rs-session`（已实现，收益待实体机，见 [docs/session.md](docs/session.md)）。
+任务管理器和设置换成 WinRust 的 rtaskmgr-win32、rust-settings（CI 上内存约 1/4，见 [docs/components.md](docs/components.md)）。
 回放录制 `rs-replay`（已实现，画面和系统声音，30 秒到 5 分钟可设置，显卡编码待实体机，见 [docs/replay.md](docs/replay.md)）。
 任何改动都不会自动应用到你的电脑，`rs-tune` 不加 `--yes` 只打印计划。
 

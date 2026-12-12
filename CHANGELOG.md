@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## v0.13.0（2026-12-12）
+
+- 组件替换 2：任务管理器用 WinRust 的 **rtaskmgr-win32**，设置用 **rust-settings**。**已实现（WinRust 的插件）；游戏内和 Vanguard 待实体机。**
+  见 [docs/components.md](docs/components.md)。
+- CI 新增对比：系统任务管理器 117.8 MB 工作集、27 线程、3.5 秒出窗口，rtaskmgr 33.6 MB、10 线程、81 毫秒；
+  系统设置 119.4 MB（不含 ApplicationFrameHost），rust-settings 26.8 MB。卸载后 Debugger 值、计划任务、文件都清干净。
+
 ## v0.12.0（2026-12-12）
 
 - `rs-tune` 精简第二轮。**只是配置调整，可还原；收益待实体机。** 来源和每项代价见 [docs/trim2.md](docs/trim2.md)。
