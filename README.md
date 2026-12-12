@@ -11,9 +11,10 @@ components, better frame times, while keeping the NT kernel, drivers, DirectX an
 - [METRICS.md](METRICS.md)：可量化指标；CI 结果和实体机结果分开
 - [ROADMAP.md](ROADMAP.md)：版本路线图和每项的验证程度
 
-**现状：** v0.7.0。测量工具 `rs-bench`（已实现，只读）、服务精简 `rs-tune`（**只是配置调整**，可一键还原）、
+**现状：** v0.8.0。测量工具 `rs-bench`（已实现，只读）、服务精简 `rs-tune`（**只是配置调整**，可一键还原）、
 反作弊前提检查 `rs-tune check`（已实现）都在 CI 上验证过功能；**精简收益和全部性能结论都还没在实体机上测**。
-组件替换、独占全屏和 4:3 拉伸、回放录制尚未实现，见 [ROADMAP.md](ROADMAP.md) 的现状表。
+4:3 拉伸 `rs-display`（已实现，待实体机验证，步骤见 [docs/display-test.md](docs/display-test.md)）。
+组件替换、回放录制尚未实现，见 [ROADMAP.md](ROADMAP.md) 的现状表。
 任何改动都不会自动应用到你的电脑，`rs-tune` 不加 `--yes` 只打印计划。
 
 ## 测量：rs-bench（只读）
@@ -31,6 +32,13 @@ rs-tune check                      反作弊前提：安全启动、HVCI、VBS�
 rs-tune list recommended           本机在这一级会改哪些服务，每项的原因和代价（只读）
 rs-tune apply recommended          只打印计划；加 --yes（管理员）才改，改前先记日志，重启后生效
 rs-tune restore                    按日志全部恢复
+```
+
+## 4:3 拉伸：rs-display
+
+```
+rs-display set 1280x960            主屏桌面改成 1280x960 由显卡拉满，显示器信号和副屏都不变
+rs-display restore                 回到原来的显示配置（重启也会自动回到原样）
 ```
 
 实体机测法（开机 5 分钟后、不开其他程序、同一电源计划，每种配置测 3 次）见 [METRICS.md](METRICS.md)。

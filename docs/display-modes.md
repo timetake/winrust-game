@@ -12,10 +12,16 @@
   `scaling` 字段：`DISPLAYCONFIG_SCALING_IDENTITY / CENTERED / STRETCHED / ASPECTRATIOCENTEREDMAX`，
   设置时可写入 Windows 的显示数据库（`SDC_SAVE_TO_DATABASE`），按“显示器 + 模式”保存。
 
+## 副屏不能闪
+
+Alt+Tab 或切分辨率时副屏闪烁、卡顿，是因为模式切换时整个显示拓扑被重新设置。v0.8 的做法：显示器信号（目标模式）一律不动，
+只改主屏的源模式（桌面大小）和缩放方式，其他屏只挪桌面位置。`rs-display set` 改完后逐块屏比较信号，变了就报 `SIGNAL CHANGED`。
+不写显示数据库（不带 `SDC_SAVE_TO_DATABASE`），出问题时重启或重新插拔即恢复。
+
 ## 方案（全部用原生 API，不注入游戏）
 
 1. 开游戏前：`QueryDisplayConfig` 记下当前路径和模式；`SetDisplayConfig` 把源模式改成游戏的 4:3 分辨率、目标保持原生分辨率和刷新率，
-   `scaling = STRETCHED`，带 `SDC_SAVE_TO_DATABASE`。
+   `scaling = STRETCHED`（v0.8 实现，不写数据库）。
 2. 游戏用同一分辨率进入独占全屏：模式不变，沿用数据库里的拉伸设置（**待验证：各家驱动是否沿用**）。
 3. Alt+Tab：桌面和游戏模式一致，**预期不再切模式**（待验证）。
 4. 游戏退出（v0.3 已有进程跟踪）：恢复第 1 步记下的配置。
@@ -33,5 +39,6 @@
 
 ## 计划
 
-v0.8.0 做 `rs-display`：`modes`（列出）、`set 1280x960 stretch`、`restore`，先手动用，验证上表后再接到游戏启动流程里自动切换。
+v0.8.0 已做 `rs-display`：`status`、`modes`、`set 1280x960`、`restore`，先手动用；按 [display-test.md](display-test.md) 在实体机上验证上表后，
+再接到游戏启动流程里自动切换和恢复。
 CI 虚拟机只有基本显示适配器，只能验证接口调用和还原，**拉伸效果和 Alt+Tab 必须实体机测**。
