@@ -12,7 +12,9 @@ function Bench($label, $out) {
   Get-Content $out -Raw | ConvertFrom-Json
 }
 function WinRust([string[]]$a) {
-  $p = Start-Process $wr -ArgumentList $a -Wait -PassThru
+  # not -Wait: that also waits for the processes the installer starts (topbar, rs-shell), which never exit
+  $p = Start-Process $wr -ArgumentList $a -PassThru
+  if (-not $p.WaitForExit(300000)) { throw "plugin-launcher $a still running after 5 min" }
   Get-Content "$env:ProgramData\plugin-launcher\install.log" -Tail 25 -ErrorAction SilentlyContinue
   if ($p.ExitCode) { throw "plugin-launcher $a exited with $($p.ExitCode)" }
 }

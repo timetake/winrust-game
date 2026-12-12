@@ -252,6 +252,7 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File winrust\scripts\build-all.ps1
       - name: Shell swap and rollback (CI VM, not a performance result)
         shell: pwsh
+        timeout-minutes: 15
         run: .github\ci\shell.ps1
       - uses: actions/upload-artifact@v4
         if: always()
