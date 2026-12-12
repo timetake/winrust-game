@@ -1,5 +1,15 @@
 # 版本记录 / Changelog
 
+## v0.9.0（2026-12-12）
+
+- 新：外壳替换，用 WinRust 的 topbar、rust-explorer、rs-shell、reshell 换掉 explorer.exe，可选 rust-search 换掉
+  Windows Search。**已实现（WinRust 部件）；收益待实体机。** 切换和还原用 WinRust 自带安装程序，不另写一套。
+  用法和还原见 [docs/shell-swap.md](docs/shell-swap.md)。
+- CI 新增 shell 任务：编译固定版本的 WinRust，原版 → 替换 → 还原，每步用 rs-bench 测，并核对还原后服务、Winlogon、
+  登录任务、搜索拦截、文件夹打开方式全部一致。CI 结果：explorer 157.6 MB 换成 73.2 MB；开始菜单和搜索宿主（约 230 MB）
+  结束后会被重新拉起，留到 v0.9.1。
+- `rs-bench idle` 新增 `shell_procs`、`shell_ws_mb`、`shell`（外壳和搜索相关进程各自的工作集）。
+
 ## v0.8.0（2026-12-12）
 
 - 新：`rs-display`，4:3 拉伸全屏（无黑边）和更快的 Alt+Tab。**已实现，原生代码；效果待实体机验证。**

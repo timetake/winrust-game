@@ -61,6 +61,11 @@ $b1 = Bench "winrust shell: $mode" shell-winrust.json
 Stop-Process -Name StartMenuExperienceHost, SearchHost -Force -ErrorAction SilentlyContinue
 Start-Sleep 20
 $back2 = @(Get-Process StartMenuExperienceHost, SearchHost -ErrorAction SilentlyContinue | ForEach-Object Name)
+# who started them again (for the next step: keep them from coming back)
+Get-CimInstance Win32_Process -Filter "Name='SearchHost.exe' OR Name='StartMenuExperienceHost.exe'" | ForEach-Object {
+  $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ParentProcessId)" -ErrorAction SilentlyContinue
+  Write-Host "respawned $($_.Name) pid $($_.ProcessId) by $($parent.Name) ($($parent.CommandLine)): $($_.CommandLine)"
+}
 $b1b = Bench 'winrust shell, leftover stock shell processes ended' shell-winrust-clean.json
 
 WinRust @('rollback', '--yes')

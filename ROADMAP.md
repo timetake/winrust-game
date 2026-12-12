@@ -24,7 +24,7 @@
 | `rs-tune` 服务精简 v0.7 | 配置 | CI（应用→还原后全部服务一致） | 三级服务启动方式 + 日志还原；**精简收益：待实体机** |
 | `rs-tune check` 反作弊前提检查 v0.7 | 已实现 | CI（与 Win32_DeviceGuard、bcdedit 交叉核对） | 安全启动、HVCI、VBS、TPM 2.0、测试签名、内核调试 |
 | `rs-display` 4:3 拉伸、Alt+Tab v0.8 | 已实现 | CI（切换和还原） | 只改主屏桌面分辨率，显卡拉伸，显示器信号不变；**拉伸、黑屏时长、副屏不闪：待实体机**，步骤见 [docs/display-test.md](docs/display-test.md) |
-| 组件替换 | 未开始 | — | 先接入 WinRust 已有的外壳、开始菜单、搜索替代件，再测 |
+| 外壳替换 v0.9 | 已实现（WinRust 部件） | CI（切换、还原后全部一致） | explorer 158 MB → WinRust 四件 73 MB；开始菜单和搜索宿主（约 230 MB）还会被拉起，v0.9.1 处理；**重新登录后的效果、Vanguard：待实体机**，见 [docs/shell-swap.md](docs/shell-swap.md) |
 | 回放录制 | 未开始 | — | — |
 | 游戏库 rs-game v0.1–v0.5 | 已实现 | CI；待实体机 | 附属功能，已暂停 |
 
