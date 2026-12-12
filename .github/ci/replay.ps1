@@ -78,7 +78,8 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if ($r.seconds -lt $secs - 1 -or $r.seconds -gt $secs + 11) { throw "saved $($r.seconds) s for a $secs s replay" }
   if ($r.frames -lt $secs) { throw "only $($r.frames) frames" }
   if ($r.keyframes -lt 1) { throw 'no key frame' }
-  if ([math]::Abs($r.audio_s - $r.seconds) -gt 1) { throw "sound track $($r.audio_s) s, video $($r.seconds) s" }
+  if ($sound -ne 'off' -and [math]::Abs($r.audio_s - $r.seconds) -gt 1) { throw "sound track $($r.audio_s) s, video $($r.seconds) s" }
+  if ($sound -eq 'off' -and $r.audio_s -ne 0) { throw 'sound track with --sound off' }
   if ($sound -eq 'tone' -and ($r.audio_peak -lt 0.3 -or $r.audio_peak -gt 0.7)) { throw "test tone peak $($r.audio_peak), 0.49 expected" }
   $r
 }
