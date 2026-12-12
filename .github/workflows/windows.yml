@@ -129,13 +129,22 @@ jobs:
 
           OS $($j.os), $($j.cpus) CPUs. Largest: $top
           "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-      - name: rs-tune (apply and restore on the CI VM; every service's start mode must come back)
+      - name: rs-tune (apply and restore on the CI VM; every service start mode, task state and policy must come back)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $t = (Resolve-Path target\release\rs-tune.exe).Path
           function Modes { (Get-Service | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.StartType)" }) -join "`n" }
+          function TaskStates { (Get-ScheduledTask | Sort-Object TaskPath, TaskName | ForEach-Object { "$($_.TaskPath)$($_.TaskName)=$($_.State -ne 'Disabled')" }) -join "`n" }
+          function Pols {
+            ('Microsoft\Edge|StartupBoostEnabled', 'Microsoft\Edge|BackgroundModeEnabled', 'Microsoft\Dsh|AllowNewsAndInterests' | ForEach-Object {
+              $k, $n = $_ -split '\|'
+              "$k\$n=$((Get-ItemProperty "HKLM:\SOFTWARE\Policies\$k" -Name $n -ErrorAction SilentlyContinue).$n)"
+            }) -join "`n"
+          }
           $before = Modes
+          $tasks0 = TaskStates
+          $pols0 = Pols
           $g0 = & $t check
           $c0 = $LASTEXITCODE
           $g0
@@ -153,14 +162,25 @@ jobs:
             if ($got -ne $want[$k]) { throw "rs-tune check reads $k=$got, Windows says $($want[$k])" }
           }
           & $t list aggressive
+          & $t startup
+          if ($LASTEXITCODE) { throw "rs-tune startup exited with $LASTEXITCODE" }
           & $t apply aggressive
           if ((Modes) -ne $before) { throw 'apply without --yes changed a service' }
+          if ((TaskStates) -ne $tasks0) { throw 'apply without --yes changed a task' }
+          if ((Pols) -ne $pols0) { throw 'apply without --yes set a policy' }
 
           & $t apply aggressive --yes
           if ($LASTEXITCODE) { throw "rs-tune apply exited with $LASTEXITCODE" }
           $changed = Compare-Object ($before -split "`n") ((Modes) -split "`n") | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject
           "changed: $($changed -join ', ')"
           if ($changed.Count -lt 3) { throw 'rs-tune apply changed fewer than 3 services' }
+          $offTasks = Compare-Object ($tasks0 -split "`n") ((TaskStates) -split "`n") | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject
+          "tasks disabled: $($offTasks -join ', ')"
+          if ($offTasks | Where-Object { $_ -notmatch '=False$' }) { throw 'apply enabled a task' }
+          if ($offTasks.Count -lt 3) { throw 'rs-tune apply disabled fewer than 3 tasks' }
+          $polsSet = Pols
+          "policies: $($polsSet -replace "`n", ', ')"
+          if (($polsSet -split "`n") | Where-Object { $_ -notmatch '=0$' }) { throw 'a policy was not set to 0' }
           if ((& $t check | Select-Object -First 1) -ne ($g0 | Select-Object -First 1)) { throw 'anti-cheat prerequisites changed after apply' }
           & $t check | Out-Null
           if ($LASTEXITCODE -ne $c0) { throw 'rs-tune check reports a new problem after apply' }
@@ -169,12 +189,17 @@ jobs:
           if ($LASTEXITCODE) { throw "rs-tune restore exited with $LASTEXITCODE" }
           $diff = Compare-Object ($before -split "`n") ((Modes) -split "`n")
           if ($diff) { $diff | Format-Table | Out-String | Write-Host; throw 'start modes differ after restore' }
-          if (Test-Path "$env:ProgramFiles\WinRust\journal\game-tune.txt") { throw 'journal left behind after restore' }
+          $tdiff = Compare-Object ($tasks0 -split "`n") ((TaskStates) -split "`n")
+          if ($tdiff) { $tdiff | Format-Table | Out-String | Write-Host; throw 'task states differ after restore' }
+          if ((Pols) -ne $pols0) { Pols; throw 'policies differ after restore' }
+          foreach ($f in 'game-tune.txt', 'game-tune-tasks.txt') {
+            if (Test-Path "$env:ProgramFiles\WinRust\journal\$f") { throw "$f left behind after restore" }
+          }
 
           @"
 
           ### rs-tune on the CI VM: apply then restore (functional check only)
-          aggressive tier changed $($changed.Count) services; after restore all $(($before -split "`n").Count) services have their original start mode. Anti-cheat check: ``$($g0 | Select-Object -First 1)``
+          aggressive tier changed $($changed.Count) services, disabled $($offTasks.Count) scheduled tasks and set 3 policies; after restore all $(($before -split "`n").Count) services, all $(($tasks0 -split "`n").Count) tasks and the policies are as before. Anti-cheat check: ``$($g0 | Select-Object -First 1)``
           "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - name: rs-display (set a 4:3 desktop and restore on the CI VM; stretching and Alt+Tab need a real GPU and monitor)
         shell: pwsh

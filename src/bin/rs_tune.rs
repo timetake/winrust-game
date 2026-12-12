@@ -1,11 +1,14 @@
 //! rs-tune: the reversible trimming profile. Nothing changes without `--yes`, and `restore` puts every change back.
 //!
 //! `rs-tune list [safe|recommended|aggressive]`     what the tier would change on this machine (read-only)
-//! `rs-tune apply <tier> [--yes]`                   without --yes only prints the plan; with it (as admin) changes start modes
-//! `rs-tune restore`                                puts back every recorded start mode, newest first
+//! `rs-tune apply <tier> [--yes]`                   without --yes only prints the plan; with it (as admin) changes service
+//!                                                  start modes, disables scheduled tasks and sets policy values
+//! `rs-tune restore`                                puts back every recorded change, newest first
 //! `rs-tune check`                                  anti-cheat prerequisites; exit code 1 when one is broken or was lost
+//! `rs-tune startup`                                what starts with Windows and whether it is on (read-only)
 //!
-//! Every change is written to a journal (WinRust's format, in Program Files so only an admin can edit it) before it is made.
+//! Every change is written to a journal (services and policies in WinRust's format, tasks in their own file; in Program
+//! Files so only an admin can edit it) before it is made.
 
 #[cfg(windows)]
 fn main() {
@@ -23,8 +26,10 @@ mod win {
     use std::io::Write;
     use std::path::PathBuf;
     use winrust_common::journal::{Entry, parse_all};
-    use winrust_common::svc;
-    use winrust_game::tune::{Guard, KEEP, SERVICES, Tier, plan};
+    use winrust_common::{reg, svc};
+    use winrust_game::tune::{
+        Guard, KEEP, KEEP_TASKS, POLICIES, SERVICES, TASKS, Tier, parse_tasks, plan, plan_policies, plan_tasks, startup_on, task_line,
+    };
 
     fn dir() -> PathBuf {
         PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into())).join(r"WinRust\journal")
@@ -32,12 +37,111 @@ mod win {
     fn journal() -> PathBuf {
         dir().join("game-tune.txt")
     }
+    fn task_journal() -> PathBuf {
+        dir().join("game-tune-tasks.txt")
+    }
     fn baseline() -> PathBuf {
         dir().join("game-tune-guard.txt")
     }
 
     fn current(name: &str) -> Option<String> {
         svc::start_mode(name).map(str::to_owned)
+    }
+
+    /// A policy's current DWORD; Some(u32::MAX) stands for "set, but not a DWORD" (never planned over: see `policy_ok`).
+    fn policy(key: &str, name: &str) -> Option<u32> {
+        reg::get_dword(key, name).or_else(|| reg::exists(key, Some(name)).then_some(u32::MAX))
+    }
+
+    /// Task Scheduler through COM: enabled state and on/off for tasks by full path.
+    mod tasks {
+        use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+        use windows::Win32::System::TaskScheduler::{IRegisteredTask, ITaskService, TaskScheduler};
+        use windows::Win32::System::Variant::VARIANT;
+        use windows::core::BSTR;
+
+        pub struct Tasks(ITaskService);
+
+        impl Tasks {
+            pub fn open() -> Option<Tasks> {
+                unsafe {
+                    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                    let s: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER).ok()?;
+                    let v = VARIANT::default();
+                    s.Connect(&v, &v, &v, &v).ok()?;
+                    Some(Tasks(s))
+                }
+            }
+            fn get(&self, path: &str) -> Option<IRegisteredTask> {
+                let (folder, name) = path.rsplit_once('\\')?;
+                let folder = if folder.is_empty() { "\\" } else { folder };
+                unsafe { self.0.GetFolder(&BSTR::from(folder)).and_then(|f| f.GetTask(&BSTR::from(name))).ok() }
+            }
+            /// None when the task does not exist on this machine.
+            pub fn enabled(&self, path: &str) -> Option<bool> {
+                self.get(path).and_then(|t| unsafe { t.Enabled() }.ok()).map(|v| v.as_bool())
+            }
+            pub fn set(&self, path: &str, on: bool) -> bool {
+                self.get(path).is_some_and(|t| unsafe { t.SetEnabled(if on { VARIANT_TRUE } else { VARIANT_FALSE }) }.is_ok())
+            }
+        }
+    }
+    use tasks::Tasks;
+
+    fn task_entries() -> Result<Vec<String>, String> {
+        match fs::read_to_string(task_journal()) {
+            Ok(t) => parse_tasks(&t).map_err(|l| format!("{}: bad line {l}", task_journal().display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+            Err(e) => Err(format!("{}: {e}", task_journal().display())),
+        }
+    }
+
+    fn record_task(path: &str) -> Result<(), String> {
+        if task_entries()?.iter().any(|p| p.eq_ignore_ascii_case(path)) {
+            return Ok(());
+        }
+        let line = task_line(path).ok_or("cannot record the task")?;
+        fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(task_journal())
+            .map_err(|e| format!("{}: {e}", task_journal().display()))?;
+        writeln!(f, "{line}").and_then(|_| f.sync_all()).map_err(|e| e.to_string())
+    }
+
+    /// Startup entries: (where, name, command, on). Run keys and the two Startup folders, with Task Manager's on/off.
+    fn startup() -> Vec<(String, String, String, bool)> {
+        const RUN: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+        const OK: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+        let mut out = vec![];
+        for (root, run, approved) in [
+            ("HKCU", RUN.to_owned(), "Run"),
+            ("HKLM", RUN.to_owned(), "Run"),
+            ("HKLM", RUN.replace("SOFTWARE", r"SOFTWARE\WOW6432Node"), "Run32"),
+        ] {
+            let ok = reg::values(&format!(r"{root}\{OK}\{approved}"));
+            for (name, ty, data) in reg::values(&format!(r"{root}\{run}")) {
+                let cmd = reg::text(ty, &data).unwrap_or_default();
+                let a = ok.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(&name)).map(|(_, _, b)| b.as_slice());
+                out.push((format!(r"{root}\Run"), name, cmd, startup_on(a)));
+            }
+        }
+        for (root, base) in [("HKCU", std::env::var("APPDATA")), ("HKLM", std::env::var("ProgramData"))] {
+            let Ok(base) = base else { continue };
+            let folder = PathBuf::from(base).join(r"Microsoft\Windows\Start Menu\Programs\Startup");
+            let ok = reg::values(&format!(r"{root}\{OK}\StartupFolder"));
+            for e in fs::read_dir(&folder).into_iter().flatten().flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.eq_ignore_ascii_case("desktop.ini") {
+                    continue;
+                }
+                let a = ok.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(&name)).map(|(_, _, b)| b.as_slice());
+                out.push((format!("{root} Startup folder"), name, e.path().display().to_string(), startup_on(a)));
+            }
+        }
+        out
     }
 
     fn entries() -> Result<Vec<Entry>, String> {
@@ -137,13 +241,43 @@ mod win {
                     );
                 }
                 println!("\n* = would change. never touched: {}", KEEP.iter().map(|k| k.0).collect::<Vec<_>>().join(", "));
+                let ts = Tasks::open();
+                let todo_t = ts.as_ref().map(|ts| plan_tasks(t, |p| ts.enabled(p))).unwrap_or_default();
+                println!("\nscheduled tasks ({} would be disabled):", todo_t.len());
+                for x in TASKS.iter().filter(|x| x.tier <= t) {
+                    let now = match ts.as_ref().and_then(|ts| ts.enabled(x.path)) {
+                        Some(true) => "enabled",
+                        Some(false) => "disabled",
+                        None => "(none)",
+                    };
+                    let mark = if todo_t.iter().any(|y| y.path == x.path) { "*" } else { " " };
+                    println!("{mark} {:<9} [{}] {}  {}；代价：{}", now, x.tier.name(), x.path, x.why, x.cost);
+                }
+                println!("never touched: {}", KEEP_TASKS.iter().map(|k| k.0).collect::<Vec<_>>().join(", "));
+                let todo_p = plan_policies(t, policy);
+                println!("\npolicies ({} would be set):", todo_p.len());
+                for p in POLICIES.iter().filter(|p| p.tier <= t) {
+                    let mark = if todo_p.iter().any(|y| y.name == p.name) { "*" } else { " " };
+                    let now = policy(p.key, p.name).map_or("(not set)".to_owned(), |v| v.to_string());
+                    println!("{mark} {}\\{} {now} -> {} [{}] {}；代价：{}", p.key, p.name, p.value, p.tier.name(), p.why, p.cost);
+                }
             }
             Some("apply") => {
                 let t = tier(args, 1, None)?;
                 let todo = plan(t, current);
+                let ts = Tasks::open().ok_or("cannot open Task Scheduler")?;
+                let todo_t = plan_tasks(t, |p| ts.enabled(p));
+                // a policy value set to something that is not a DWORD is left alone (the journal could not restore it)
+                let todo_p: Vec<_> = plan_policies(t, policy).into_iter().filter(|p| policy(p.key, p.name) != Some(u32::MAX)).collect();
                 if !args.iter().any(|a| a == "--yes") {
                     for (s, from) in &todo {
                         println!("would set {} {from} -> {}", s.name, s.to);
+                    }
+                    for x in &todo_t {
+                        println!("would disable task {}", x.path);
+                    }
+                    for p in &todo_p {
+                        println!("would set policy {}\\{} = {}", p.key, p.name, p.value);
                     }
                     println!("dry run: nothing changed. Run `rs-tune apply {} --yes` as administrator to apply.", t.name());
                     return Ok(0);
@@ -162,20 +296,66 @@ mod win {
                         failed.push(s.name);
                     }
                 }
+                let mut failed: Vec<String> = failed.into_iter().map(str::to_owned).collect();
+                for x in &todo_t {
+                    record_task(x.path)?;
+                    if ts.set(x.path, false) {
+                        println!("disabled task {}", x.path);
+                    } else {
+                        failed.push(x.path.to_owned());
+                    }
+                }
+                for p in &todo_p {
+                    let old = reg::get_dword(p.key, p.name).map(|v| ("REG_DWORD".to_owned(), v.to_string()));
+                    record(Entry::Reg { key: p.key.into(), name: p.name.into(), old })?;
+                    if reg::set_dword(p.key, p.name, p.value) {
+                        println!("set policy {}\\{} = {}", p.key, p.name, p.value);
+                    } else {
+                        failed.push(p.name.to_owned());
+                    }
+                }
+                let n = todo.len() + todo_t.len() + todo_p.len() - failed.len();
                 if !failed.is_empty() {
                     println!("could not change (run as administrator?): {}", failed.join(", "));
                 }
-                println!("{} change(s) recorded in {}; undo: rs-tune restore", todo.len() - failed.len(), journal().display());
+                println!("{n} change(s) recorded in {}; undo: rs-tune restore", dir().display());
                 return Ok(i32::from(!failed.is_empty()));
             }
             Some("restore") => {
                 let mut failed = vec![];
                 for e in entries()?.iter().rev() {
-                    if let Entry::Svc { name, mode } = e {
-                        if svc::start_mode(name).is_none() || svc::set_start(name, mode) {
-                            println!("restored {name} -> {mode}");
+                    match e {
+                        Entry::Svc { name, mode } => {
+                            if svc::start_mode(name).is_none() || svc::set_start(name, mode) {
+                                println!("restored {name} -> {mode}");
+                            } else {
+                                failed.push(name.clone());
+                            }
+                        }
+                        Entry::Reg { key, name, old: None } => {
+                            if reg::delete_value(key, name) {
+                                println!("removed policy {key}\\{name}");
+                            } else {
+                                failed.push(name.clone());
+                            }
+                        }
+                        Entry::Reg { key, name, old: Some((_, d)) } => {
+                            if d.parse().is_ok_and(|v| reg::set_dword(key, name, v)) {
+                                println!("restored policy {key}\\{name} = {d}");
+                            } else {
+                                failed.push(name.clone());
+                            }
+                        }
+                    }
+                }
+                let recorded = task_entries()?;
+                if !recorded.is_empty() {
+                    let ts = Tasks::open().ok_or("cannot open Task Scheduler")?;
+                    for p in recorded.iter().rev() {
+                        if ts.enabled(p).is_none() || ts.set(p, true) {
+                            println!("enabled task {p}");
                         } else {
-                            failed.push(name.clone());
+                            failed.push(p.clone());
                         }
                     }
                 }
@@ -186,12 +366,24 @@ mod win {
                     ));
                 }
                 let _ = fs::remove_file(journal());
+                let _ = fs::remove_file(task_journal());
                 let _ = fs::remove_file(baseline());
                 println!("everything restored");
             }
             Some("check") => return Ok(check()),
+            Some("startup") => {
+                let all = startup();
+                println!(
+                    "{} startup entries, {} on (turn one off in Task Manager > Startup apps; rs-tune leaves them to you)\n",
+                    all.len(),
+                    all.iter().filter(|e| e.3).count()
+                );
+                for (at, name, cmd, on) in &all {
+                    println!("{:<3} {:<22} {:<28} {cmd}", if *on { "on" } else { "off" }, at, name);
+                }
+            }
             _ => {
-                eprintln!("usage: rs-tune list [tier] | apply <safe|recommended|aggressive> [--yes] | restore | check");
+                eprintln!("usage: rs-tune list [tier] | apply <safe|recommended|aggressive> [--yes] | restore | check | startup");
                 return Ok(2);
             }
         }

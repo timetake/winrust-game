@@ -37,7 +37,8 @@ test = false
 
 [target.'cfg(windows)'.dependencies]
 # WinRust's shared crate: UI language (t!), the Game profile's EcoQoS loop, process helpers. Pinned to a reviewed commit.
-# COM interfaces windows-sys does not have: Desktop Duplication (DXGI), Direct3D 11, Media Foundation, WASAPI (rs-replay).
+# COM interfaces windows-sys does not have: Desktop Duplication (DXGI), Direct3D 11, Media Foundation, WASAPI (rs-replay),
+# Task Scheduler (rs-tune).
 windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
@@ -49,7 +50,9 @@ windows = { version = "0.101", features = [
     "Win32_Media_MediaFoundation",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_Ole",
     "Win32_System_Performance",
+    "Win32_System_TaskScheduler",
     "Win32_System_Variant",
 ] }
 winrust-common = { git = "https://github.com/Lemxy/WinRust", rev = "c46def6e53f3c747c3c514b2b401f93291d2b04e" }

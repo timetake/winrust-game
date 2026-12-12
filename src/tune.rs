@@ -67,6 +67,136 @@ pub const SERVICES: &[Svc] = &[
     s("WbioSrvc", Aggressive, "demand", "Windows Hello 生物识别", "指纹或人脸登录第一次会慢"),
 ];
 
+/// A scheduled task `rs-tune` turns off (disabled, not deleted), at or below its tier. Path as Task Scheduler shows it.
+pub struct Task {
+    pub path: &'static str,
+    pub tier: Tier,
+    pub why: &'static str,
+    pub cost: &'static str,
+}
+
+const fn t(path: &'static str, tier: Tier, why: &'static str, cost: &'static str) -> Task {
+    Task { path, tier, why, cost }
+}
+
+/// Sources for every line: docs/trim2.md. Telemetry and data collection first; nothing that maintains the disk, the TPM,
+/// updates, security, restore points or game saves (`KEEP_TASKS`).
+pub const TASKS: &[Task] = &[
+    t(
+        r"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser",
+        Safe,
+        "兼容性遥测（CompatTelRunner），空闲时大量读盘和占 CPU",
+        "无",
+    ),
+    t(r"\Microsoft\Windows\Application Experience\ProgramDataUpdater", Safe, "程序清单遥测", "无"),
+    t(r"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator", Safe, "客户体验改善计划：汇总并上传使用数据", "无"),
+    t(r"\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip", Safe, "客户体验改善计划：USB 数据", "无"),
+    t(r"\Microsoft\Windows\Autochk\Proxy", Safe, "上传 autochk 统计数据", "无"),
+    t(r"\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector", Safe, "把磁盘和系统信息报告给微软", "无"),
+    t(r"\Microsoft\Windows\Feedback\Siuf\DmClient", Safe, "反馈中心数据上传", "无"),
+    t(r"\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload", Safe, "反馈中心场景下载", "无"),
+    t(r"\Microsoft\Windows\Maps\MapsToastTask", Safe, "地图通知", "无"),
+    t(r"\Microsoft\Windows\Maps\MapsUpdateTask", Safe, "离线地图更新", "离线地图不自动更新"),
+    t(r"\Microsoft\Windows\Windows Error Reporting\QueueReporting", Recommended, "处理排队的错误报告并上传", "崩溃报告不再自动发给微软"),
+    t(r"\Microsoft\Windows\Diagnosis\RecommendedTroubleshootingScanner", Recommended, "后台检查推荐的疑难解答", "不再自动推荐疑难解答"),
+    t(
+        r"\Microsoft\Windows\Application Experience\StartupAppTask",
+        Recommended,
+        "扫描开机自启项，太多时弹通知",
+        "没有“开机启动项太多”的提示",
+    ),
+    t(
+        r"\Microsoft\Windows\Power Efficiency Diagnostics\AnalyzeSystem",
+        Recommended,
+        "空闲时分析耗电",
+        "无（台式机）；笔记本少一个耗电报告",
+    ),
+    t(r"\Microsoft\Windows\Maintenance\WinSAT", Aggressive, "空闲维护时跑一遍显卡和磁盘评分", "Windows 体验指数不再更新"),
+];
+
+/// Task folders `rs-tune` never touches, with the reason. A task under one of them in `TASKS` is a bug.
+pub const KEEP_TASKS: &[(&str, &str)] = &[
+    (r"\Microsoft\Windows\Defrag\", "SSD TRIM / defrag"),
+    (r"\Microsoft\Windows\TPM\", "anti-cheat (TPM)"),
+    (r"\Microsoft\Windows\WindowsUpdate\", "Windows Update"),
+    (r"\Microsoft\Windows\UpdateOrchestrator\", "Windows Update"),
+    (r"\Microsoft\Windows\InstallService\", "Windows Update, Store"),
+    (r"\Microsoft\Windows\Windows Defender\", "security"),
+    (r"\Microsoft\Windows\SystemRestore\", "restore points"),
+    (r"\Microsoft\Windows\Time Synchronization\", "clock (sign-in, anti-cheat)"),
+    (r"\Microsoft\Windows\XblGameSave\", "Xbox game saves"),
+    (r"\Microsoft\XblGameSave\", "Xbox game saves"),
+    (r"\Microsoft\Windows\Plug and Play\", "devices"),
+    (r"\Microsoft\Windows\Shell\", "desktop"),
+];
+
+/// A documented policy value `rs-tune` sets (REG_DWORD). Sources: docs/trim2.md.
+pub struct Policy {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub value: u32,
+    pub tier: Tier,
+    pub why: &'static str,
+    pub cost: &'static str,
+}
+
+pub const POLICIES: &[Policy] = &[
+    Policy {
+        key: r"HKLM\SOFTWARE\Policies\Microsoft\Edge",
+        name: "StartupBoostEnabled",
+        value: 0,
+        tier: Recommended,
+        why: "Edge 开机和空闲时预先启动进程",
+        cost: "Edge 第一次打开慢一点；Edge 设置里会显示“由你的组织管理”",
+    },
+    Policy {
+        key: r"HKLM\SOFTWARE\Policies\Microsoft\Edge",
+        name: "BackgroundModeEnabled",
+        value: 0,
+        tier: Recommended,
+        why: "关掉 Edge 后它的进程仍在后台运行",
+        cost: "关掉 Edge 后扩展不再在后台运行；同样显示“由你的组织管理”",
+    },
+    Policy {
+        key: r"HKLM\SOFTWARE\Policies\Microsoft\Dsh",
+        name: "AllowNewsAndInterests",
+        value: 0,
+        tier: Recommended,
+        why: "小组件面板和它的后台进程（Widgets、WidgetService）",
+        cost: "任务栏没有小组件",
+    },
+];
+
+/// Scheduled tasks the tier would disable: those that exist and are enabled now (`enabled` = None when missing).
+pub fn plan_tasks(tier: Tier, enabled: impl Fn(&str) -> Option<bool>) -> Vec<&'static Task> {
+    TASKS.iter().filter(|x| x.tier <= tier && enabled(x.path) == Some(true)).collect()
+}
+
+/// Policies the tier would set: those whose current value (None = not set) differs from the target.
+pub fn plan_policies(tier: Tier, current: impl Fn(&str, &str) -> Option<u32>) -> Vec<&'static Policy> {
+    POLICIES.iter().filter(|p| p.tier <= tier && current(p.key, p.name) != Some(p.value)).collect()
+}
+
+/// The task journal: one `task|<path>` line per task rs-tune disabled (it was enabled; restore enables it again).
+pub fn task_line(path: &str) -> Option<String> {
+    (!path.contains(['\r', '\n', '|'])).then(|| format!("task|{path}"))
+}
+
+/// Every recorded task path, oldest first; Err(line number) for a malformed line.
+pub fn parse_tasks(text: &str) -> Result<Vec<String>, usize> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty())
+        .map(|(i, l)| l.trim_end_matches('\r').strip_prefix("task|").filter(|p| p.starts_with('\\')).map(str::to_owned).ok_or(i + 1))
+        .collect()
+}
+
+/// Task Manager's on/off for a startup entry, from its StartupApproved value (missing = on). The first byte is even when
+/// the entry is on (02, 06) and odd when the user turned it off (03, 07).
+pub fn startup_on(approved: Option<&[u8]>) -> bool {
+    approved.and_then(|b| b.first()).is_none_or(|b| b & 1 == 0)
+}
+
 /// Services the tool never changes, with the reason. Any service on this list in `SERVICES` is a bug.
 pub const KEEP: &[(&str, &str)] = &[
     ("vgc", "Riot Vanguard"),
@@ -247,6 +377,37 @@ mod tests {
         assert_eq!(plan(Safe, cur)[0].1, "auto");
         assert_eq!(Tier::parse("recommended"), Some(Recommended));
         assert_eq!(Tier::parse("max"), None);
+    }
+
+    #[test]
+    fn tasks_and_policies() {
+        for x in TASKS {
+            assert!(x.path.starts_with(r"\Microsoft\Windows\"), "{}", x.path);
+            for (k, why) in KEEP_TASKS {
+                assert!(!x.path.to_lowercase().starts_with(&k.to_lowercase()), "{} is kept ({why})", x.path);
+            }
+            assert_eq!(parse_tasks(&task_line(x.path).unwrap()), Ok(vec![x.path.to_owned()]));
+        }
+        let on = |p: &str| match p {
+            r"\Microsoft\Windows\Autochk\Proxy" => Some(true),
+            r"\Microsoft\Windows\Maps\MapsToastTask" => Some(false), // already off: untouched
+            r"\Microsoft\Windows\Maintenance\WinSAT" => Some(true),
+            _ => None,
+        };
+        let names = |t| plan_tasks(t, on).iter().map(|x| x.path).collect::<Vec<_>>();
+        assert_eq!(names(Safe), [r"\Microsoft\Windows\Autochk\Proxy"]);
+        assert_eq!(names(Aggressive).len(), 2);
+        let cur = |_: &str, n: &str| (n == "StartupBoostEnabled").then_some(0);
+        assert!(plan_policies(Safe, cur).is_empty());
+        assert_eq!(
+            plan_policies(Recommended, cur).iter().map(|p| p.name).collect::<Vec<_>>(),
+            ["BackgroundModeEnabled", "AllowNewsAndInterests"]
+        );
+        assert_eq!(parse_tasks("task|\\A\\B\r\n\ntask|\\C\n"), Ok(vec![r"\A\B".to_owned(), r"\C".to_owned()]));
+        assert_eq!(parse_tasks("task|\\A\nsvc|x|auto\n"), Err(2));
+        assert_eq!(task_line("\\a|b"), None);
+        assert!(startup_on(None) && startup_on(Some(&[2, 0])) && startup_on(Some(&[6])));
+        assert!(!startup_on(Some(&[3, 0])) && !startup_on(Some(&[7])));
     }
 
     #[test]
