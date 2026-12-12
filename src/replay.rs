@@ -94,6 +94,58 @@ fn key(k: &str) -> Option<u32> {
     }
 }
 
+/// Sample rate of the replay's sound (AAC takes 44.1 or 48 kHz; Windows mixes at 48 kHz by default).
+pub const AUDIO_RATE: u32 = 48_000;
+
+/// Interleaved samples of `channels` channels -> interleaved stereo: front left and right; mono is doubled.
+pub fn to_stereo(samples: &[f32], channels: usize) -> Vec<f32> {
+    if channels == 2 {
+        return samples.to_vec();
+    }
+    let mut out = Vec::with_capacity(samples.len() / channels.max(1) * 2);
+    for f in samples.chunks_exact(channels.max(1)) {
+        out.extend([f[0], if channels == 1 { f[0] } else { f[1] }]);
+    }
+    out
+}
+
+/// Stereo float at any rate -> 16-bit stereo at `AUDIO_RATE`, by linear interpolation that carries over between calls.
+pub struct Resampler {
+    step: f64,
+    pos: f64,
+    prev: [f32; 2],
+}
+
+impl Resampler {
+    pub fn new(rate: u32) -> Self {
+        Resampler { step: f64::from(rate) / f64::from(AUDIO_RATE), pos: 0.0, prev: [0.0; 2] }
+    }
+
+    pub fn run(&mut self, stereo: &[f32]) -> Vec<i16> {
+        let pcm = |x: f32| (x.clamp(-1.0, 1.0) * 32767.0) as i16;
+        if self.step == 1.0 {
+            return stereo.iter().map(|&x| pcm(x)).collect();
+        }
+        let n = stereo.len() / 2;
+        let at = |i: isize, c: usize| if i < 0 { self.prev[c] } else { stereo[i as usize * 2 + c] };
+        let mut out = Vec::with_capacity((n as f64 / self.step) as usize * 2 + 2);
+        // position -1 is the last frame of the previous call
+        while self.pos < n as f64 - 1.0 {
+            let i = self.pos.floor() as isize;
+            let f = (self.pos - i as f64) as f32;
+            for c in 0..2 {
+                out.push(pcm(at(i, c) + (at(i + 1, c) - at(i, c)) * f));
+            }
+            self.pos += self.step;
+        }
+        if n > 0 {
+            self.prev = [stereo[n * 2 - 2], stereo[n * 2 - 1]];
+            self.pos -= n as f64;
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,5 +218,41 @@ mod tests {
         assert!(parse_hotkey("alt").is_err());
         assert!(parse_hotkey("alt+f25").is_err());
         assert!(parse_hotkey("f1+f2").is_err());
+    }
+
+    #[test]
+    fn stereo() {
+        assert_eq!(to_stereo(&[0.1, 0.2], 1), vec![0.1, 0.1, 0.2, 0.2]);
+        assert_eq!(to_stereo(&[1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12.], 6), vec![1., 2., 7., 8.]);
+        assert_eq!(to_stereo(&[1., 2.], 2), vec![1., 2.]);
+    }
+
+    #[test]
+    fn resampling() {
+        let tone = |rate: u32, frames: usize| -> Vec<f32> {
+            (0..frames)
+                .flat_map(|i| {
+                    let x = (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5;
+                    [x, x]
+                })
+                .collect()
+        };
+        // 48 kHz passes through
+        let mut r = Resampler::new(48_000);
+        assert_eq!(r.run(&[0.5, -0.5]), vec![16383, -16383]);
+        // one second in 10 ms pieces gives one second at 48 kHz, for each common device rate
+        for rate in [44_100u32, 96_000, 192_000, 32_000] {
+            let mut r = Resampler::new(rate);
+            let all = tone(rate, rate as usize);
+            let piece = rate as usize / 100 * 2;
+            let out: Vec<i16> = all.chunks(piece).flat_map(|c| r.run(c)).collect();
+            let frames = out.len() / 2;
+            assert!((47_990..=48_000).contains(&frames), "{rate}: {frames}");
+            // still a 440 Hz tone at the same level: peak about half scale, no jumps between pieces
+            let peak = out.iter().map(|x| x.unsigned_abs()).max().unwrap();
+            assert!((16_000..=16_400).contains(&peak), "{rate}: peak {peak}");
+            let jump = out.chunks(2).collect::<Vec<_>>().windows(2).map(|w| (w[1][0] as i32 - w[0][0] as i32).abs()).max().unwrap();
+            assert!(jump < 1_000, "{rate}: jump {jump}");
+        }
     }
 }

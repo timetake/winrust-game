@@ -1,6 +1,7 @@
 //! rs-replay: keeps the last 30 s to 5 min of the primary screen and saves it to an MP4 on a hotkey.
 //!
-//! `rs-replay run [--len 2m] [--fps 60] [--mbps 20] [--dir <folder>] [--hotkey ctrl+alt+f10]`
+//! `rs-replay run [--len 2m] [--fps 60] [--mbps 20] [--dir <folder>] [--hotkey ctrl+alt+f10] [--sound off]`
+//!   (`--sound tone` records a 440 Hz test tone instead of the output: checks the sound path on a PC without sound)
 //! `rs-replay save`   save now (same as the hotkey); prints the file
 //! `rs-replay stop`   end a running rs-replay
 //! `rs-replay probe <file.mp4>`  frames, key frames, length and size of an MP4
@@ -8,8 +9,8 @@
 //! Capture is DXGI Desktop Duplication: the image Windows already composed, nothing is injected into the game.
 //! Frames go to the GPU's H.264 encoder through Media Foundation (a software encoder where there is none) and to disk
 //! in 10 s segments under %LOCALAPPDATA%\WinRust\replay; only the segments the length needs are kept, so memory does not
-//! grow with the length. A save joins the newest segments without re-encoding. Video only (sound comes in v0.11.1);
-//! the mouse pointer is not drawn.
+//! grow with the length. A save joins the newest segments without re-encoding. The sound you hear is recorded too
+//! (WASAPI loopback of the default output, AAC); the mouse pointer is not drawn.
 
 #[cfg(windows)]
 fn main() {
@@ -23,17 +24,20 @@ fn main() {
 
 #[cfg(windows)]
 mod win {
+    use std::collections::VecDeque;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{E_FAIL, HMODULE};
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
     use windows::Win32::Graphics::Direct3D11::*;
     use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
     use windows::Win32::Graphics::Dxgi::*;
+    use windows::Win32::Media::Audio::*;
     use windows::Win32::Media::MediaFoundation::*;
-    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree};
+    use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
+    use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
     use windows::core::{Error, GUID, HSTRING, Interface, PWSTR, Result};
     use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, SYSTEMTIME};
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
@@ -41,7 +45,9 @@ mod win {
     use windows_sys::Win32::System::Threading::{CreateEventW, OpenEventW, SetEvent, WaitForSingleObject};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
-    use winrust_game::replay::{SEGMENT, Seg, keep, next_slot, parse_hotkey, parse_len, pick, save_start};
+    use winrust_game::replay::{
+        AUDIO_RATE, Resampler, SEGMENT, Seg, keep, next_slot, parse_hotkey, parse_len, pick, save_start, to_stereo,
+    };
 
     const SAVE_EV: &str = r"Local\rs-replay-save";
     const STOP_EV: &str = r"Local\rs-replay-stop";
@@ -72,7 +78,10 @@ mod win {
             Some("stop") => signal(STOP_EV).map_or(1, |_| 0),
             Some("probe") if args.len() == 2 => match probe(Path::new(&args[1])) {
                 Ok(p) => {
-                    println!("frames={} keyframes={} seconds={:.2} size={}x{}", p.frames, p.keys, p.seconds, p.size.0, p.size.1);
+                    println!(
+                        "frames={} keyframes={} seconds={:.2} size={}x{} audio_seconds={:.2} audio_peak={:.3}",
+                        p.frames, p.keys, p.seconds, p.size.0, p.size.1, p.audio_seconds, p.audio_peak
+                    );
                     0
                 }
                 Err(e) => {
@@ -81,7 +90,9 @@ mod win {
                 }
             },
             _ => {
-                eprintln!("usage: rs-replay run [--len 30s..5m] [--fps N] [--mbps N] [--dir D] [--hotkey K] | save | stop | probe <file>");
+                eprintln!(
+                    "usage: rs-replay run [--len 30s..5m] [--fps N] [--mbps N] [--dir D] [--hotkey K] [--sound off] | save | stop | probe <file>"
+                );
                 2
             }
         }
@@ -154,11 +165,13 @@ mod win {
         mbps: u32,
         dir: PathBuf,
         hotkey: (u32, u32),
+        sound: bool,
+        tone: bool, // a 440 Hz test tone in place of the loopback (checks the sound path where there is no device)
     }
 
     fn opts(args: &[String]) -> std::result::Result<Opts, String> {
         let videos = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"Videos\Replays");
-        let mut o = Opts { len: 120, fps: 60, mbps: 20, dir: videos, hotkey: parse_hotkey("ctrl+alt+f10")? };
+        let mut o = Opts { len: 120, fps: 60, mbps: 20, dir: videos, hotkey: parse_hotkey("ctrl+alt+f10")?, sound: true, tone: false };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             let v = it.next().ok_or_else(|| format!("{a} needs a value"))?;
@@ -168,10 +181,111 @@ mod win {
                 "--mbps" => o.mbps = v.parse().ok().filter(|m| (2..=200).contains(m)).ok_or("--mbps: 2 to 200")?,
                 "--dir" => o.dir = PathBuf::from(v),
                 "--hotkey" => o.hotkey = parse_hotkey(v)?,
+                "--sound" => (o.sound, o.tone) = (v != "off", v == "tone"),
                 _ => return Err(format!("unknown option {a}")),
             }
         }
         Ok(o)
+    }
+
+    // ---- clock: QPC in 100 ns units, the same clock WASAPI stamps sound packets with ----
+
+    fn qpc() -> i64 {
+        let (mut c, mut f) = (0i64, 0i64);
+        unsafe {
+            let _ = QueryPerformanceCounter(&mut c);
+            let _ = QueryPerformanceFrequency(&mut f);
+        }
+        (i128::from(c) * i128::from(SEC) / i128::from(f.max(1))) as i64
+    }
+
+    // ---- sound: loopback of the default output, as 48 kHz 16-bit stereo packets on the recording clock ----
+
+    struct Packet {
+        t: i64,
+        pcm: Vec<i16>,
+    }
+
+    fn sound(tx: mpsc::Sender<Packet>, t0: i64, tone: bool) {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        if tone {
+            println!("sound: 440 Hz test tone");
+            let (start, mut n) = (qpc() - t0, 0i64);
+            while !STOP.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
+                // as many frames as real time asks for, however long the sleep was
+                let due = (qpc() - t0 - start) * i64::from(AUDIO_RATE) / SEC;
+                let pcm: Vec<i16> = (n..due)
+                    .flat_map(|i| {
+                        let x = ((i % i64::from(AUDIO_RATE)) as f32 * 440.0 * std::f32::consts::TAU / AUDIO_RATE as f32).sin() * 16_000.0;
+                        [x as i16, x as i16]
+                    })
+                    .collect();
+                let t = start + n * SEC / i64::from(AUDIO_RATE);
+                n = due;
+                if tx.send(Packet { t, pcm }).is_err() {
+                    return;
+                }
+            }
+            return;
+        }
+        let mut said = false;
+        while !STOP.load(Ordering::SeqCst) {
+            if let Err(e) = loopback(&tx, t0) {
+                if !said {
+                    eprintln!("rs-replay: sound: {e} (recording silence; retrying every 2 s)");
+                    said = true;
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            } else {
+                said = false;
+            }
+        }
+    }
+
+    /// Runs until the device goes away (headset unplugged) or the program stops.
+    fn loopback(tx: &mpsc::Sender<Packet>, t0: i64) -> Result<()> {
+        unsafe {
+            let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let client: IAudioClient = devices.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?;
+            let fmt = client.GetMixFormat()?;
+            let (rate, channels, bits) = ((*fmt).nSamplesPerSec, usize::from((*fmt).nChannels), (*fmt).wBitsPerSample);
+            let started = client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 1_000_000, 0, fmt, None);
+            CoTaskMemFree(Some(fmt as _));
+            started?;
+            // shared-mode mix formats are 32-bit float, or 16-bit integer on some old drivers
+            if bits != 32 && bits != 16 {
+                return Err(fail("unsupported mix format"));
+            }
+            let capture: IAudioCaptureClient = client.GetService()?;
+            client.Start()?;
+            println!("sound: {rate} Hz, {channels} channels -> {AUDIO_RATE} Hz stereo");
+            let mut rs = Resampler::new(rate);
+            while !STOP.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(10));
+                while capture.GetNextPacketSize()? > 0 {
+                    let (mut data, mut frames, mut flags, mut at) = (std::ptr::null_mut(), 0u32, 0u32, 0u64);
+                    capture.GetBuffer(&mut data, &mut frames, &mut flags, None, Some(&mut at))?;
+                    let n = frames as usize * channels;
+                    let samples: Vec<f32> = if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
+                        vec![0.0; n]
+                    } else if bits == 32 {
+                        std::slice::from_raw_parts(data as *const f32, n).to_vec()
+                    } else {
+                        std::slice::from_raw_parts(data as *const i16, n).iter().map(|&x| f32::from(x) / 32768.0).collect()
+                    };
+                    capture.ReleaseBuffer(frames)?;
+                    let pcm = rs.run(&to_stereo(&samples, channels));
+                    if !pcm.is_empty() && tx.send(Packet { t: at as i64 - t0, pcm }).is_err() {
+                        return Ok(());
+                    }
+                }
+            }
+            let _ = client.Stop();
+            Ok(())
+        }
     }
 
     // ---- capture ----
@@ -268,6 +382,8 @@ mod win {
         w: IMFSinkWriter,
         seg: Seg,
         path: PathBuf,
+        audio: Option<u32>, // the sound stream
+        audio_frames: i64,  // sound written so far, in 48 kHz frames from the segment start
     }
     // Media Foundation objects are free-threaded; a finished segment is closed on the worker thread.
     unsafe impl Send for Enc {}
@@ -288,7 +404,23 @@ mod win {
         }
     }
 
-    fn new_writer(path: &Path, cap: &Capture, o: &Opts) -> Result<IMFSinkWriter> {
+    fn audio_type(sub: &GUID, avg_bytes: u32) -> Result<IMFMediaType> {
+        unsafe {
+            let t = MFCreateMediaType()?;
+            t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+            t.SetGUID(&MF_MT_SUBTYPE, sub)?;
+            t.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, AUDIO_RATE)?;
+            t.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
+            t.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
+            t.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, avg_bytes)?;
+            if *sub == MFAudioFormat_PCM {
+                t.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 4)?;
+            }
+            Ok(t)
+        }
+    }
+
+    fn new_writer(path: &Path, cap: &Capture, o: &Opts) -> Result<(IMFSinkWriter, Option<u32>)> {
         unsafe {
             let mut attrs = None;
             MFCreateAttributes(&mut attrs, 2)?;
@@ -300,8 +432,14 @@ mod win {
             let w = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None, &attrs)?;
             let s = w.AddStream(&video_type(&MFVideoFormat_H264, cap.size, o.fps, Some(o.mbps * 1_000_000))?)?;
             w.SetInputMediaType(s, &video_type(&MFVideoFormat_RGB32, cap.size, o.fps, None)?, None)?;
+            let mut audio = None;
+            if o.sound {
+                let a = w.AddStream(&audio_type(&MFAudioFormat_AAC, 20_000)?)?; // 160 kbit/s
+                w.SetInputMediaType(a, &audio_type(&MFAudioFormat_PCM, AUDIO_RATE * 4)?, None)?;
+                audio = Some(a);
+            }
             w.BeginWriting()?;
-            Ok(w)
+            Ok((w, audio))
         }
     }
 
@@ -339,6 +477,60 @@ mod win {
             s.SetSampleDuration(dur)?;
             enc.w.WriteSample(0, &s)
         }
+    }
+
+    fn write_audio(e: &mut Enc, s: u32, pcm: &[i16]) -> Result<()> {
+        let frames = (pcm.len() / 2) as i64;
+        if frames == 0 {
+            return Ok(());
+        }
+        unsafe {
+            let bytes = (pcm.len() * 2) as u32;
+            let buf = MFCreateMemoryBuffer(bytes)?;
+            let mut p = std::ptr::null_mut();
+            buf.Lock(&mut p, None, None)?;
+            std::ptr::copy_nonoverlapping(pcm.as_ptr() as *const u8, p, bytes as usize);
+            buf.Unlock()?;
+            buf.SetCurrentLength(bytes)?;
+            let smp = MFCreateSample()?;
+            smp.AddBuffer(&buf)?;
+            smp.SetSampleTime(e.audio_frames * SEC / i64::from(AUDIO_RATE))?;
+            smp.SetSampleDuration(frames * SEC / i64::from(AUDIO_RATE))?;
+            e.w.WriteSample(s, &smp)?;
+        }
+        e.audio_frames += frames;
+        Ok(())
+    }
+
+    /// Writes the sound packets stamped before `until` into the segment, on its own sample count: a packet a little early
+    /// or late (the device's latency) goes right after the previous one, a gap (nothing playing; WASAPI sends nothing
+    /// then) is filled with silence, so sound and picture stay together in every segment.
+    fn feed_audio(e: &mut Enc, pending: &mut VecDeque<Packet>, until: i64) -> Result<()> {
+        let Some(s) = e.audio else {
+            pending.clear();
+            return Ok(());
+        };
+        let rate = i64::from(AUDIO_RATE);
+        let pos = |e: &Enc| e.seg.start + e.audio_frames * SEC / rate;
+        let silence = |e: &mut Enc, upto: i64| -> Result<()> {
+            let frames = ((upto - pos(e)) * rate / SEC).max(0) as usize;
+            write_audio(e, s, &vec![0; frames * 2])
+        };
+        while let Some(p) = pending.front() {
+            if p.t >= until {
+                break;
+            }
+            let p = pending.pop_front().unwrap_or(Packet { t: 0, pcm: vec![] });
+            if p.t < pos(e) - SEC / 5 {
+                continue; // from before this segment (capture was rebuilt)
+            }
+            if p.t > pos(e) + SEC / 20 {
+                silence(e, p.t)?;
+            }
+            write_audio(e, s, &p.pcm)?;
+        }
+        // nothing playing: keep the sound track up to 100 ms ago (newer packets may still be on their way)
+        silence(e, until - SEC / 10)
     }
 
     // ---- closing segments and saving, on their own thread so capture never waits ----
@@ -406,24 +598,36 @@ mod win {
         keys: u64,
         seconds: f64,
         size: (u32, u32),
+        audio_seconds: f64,
+        audio_peak: f32,
     }
 
-    /// Every compressed sample of the file's video stream, with its time; returns the stream's type.
-    fn read_all(path: &Path, mut each: impl FnMut(IMFSample, i64) -> Result<()>) -> Result<IMFMediaType> {
+    fn major(t: &IMFMediaType) -> GUID {
+        unsafe { t.GetGUID(&MF_MT_MAJOR_TYPE).unwrap_or_default() }
+    }
+
+    /// Every compressed sample of every stream in time order, with its stream index and time.
+    fn read_all(path: &Path, mut each: impl FnMut(usize, IMFSample, i64) -> Result<()>) -> Result<()> {
         unsafe {
             let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None)?;
-            let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
-            let ty = r.GetCurrentMediaType(stream)?;
-            loop {
-                let (mut flags, mut ts, mut s) = (0u32, 0i64, None);
-                r.ReadSample(stream, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut s))?;
-                if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
-                    return Ok(ty);
-                }
+            let mut streams = 0;
+            while r.GetCurrentMediaType(streams).is_ok() {
+                streams += 1;
+            }
+            r.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, true)?;
+            let mut ended = 0;
+            while ended < streams {
+                let (mut idx, mut flags, mut ts, mut s) = (0u32, 0u32, 0i64, None);
+                r.ReadSample(MF_SOURCE_READER_ANY_STREAM.0 as u32, 0, Some(&mut idx), Some(&mut flags), Some(&mut ts), Some(&mut s))?;
                 if let Some(s) = s {
-                    each(s, ts)?;
+                    each(idx as usize, s, ts)?;
+                }
+                if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                    r.SetStreamSelection(idx, false)?;
+                    ended += 1;
                 }
             }
+            Ok(())
         }
     }
 
@@ -432,58 +636,127 @@ mod win {
     }
 
     fn probe(path: &Path) -> Result<Probe> {
-        let (mut frames, mut keys, mut end) = (0, 0, 0i64);
-        let ty = read_all(path, |s, ts| {
-            frames += 1;
-            keys += u64::from(is_key(&s));
-            end = end.max(ts + unsafe { s.GetSampleDuration() }.unwrap_or(0));
+        let mut types = vec![];
+        read_types(path, &mut types)?;
+        let video = types.iter().position(|t| major(t) == MFMediaType_Video).ok_or_else(|| fail("no video stream"))?;
+        let (mut frames, mut keys, mut end, mut audio_end) = (0, 0, 0i64, 0i64);
+        read_all(path, |i, s, ts| {
+            let e = ts + unsafe { s.GetSampleDuration() }.unwrap_or(0);
+            if i == video {
+                frames += 1;
+                keys += u64::from(is_key(&s));
+                end = end.max(e);
+            } else {
+                audio_end = audio_end.max(e);
+            }
             Ok(())
         })?;
-        let sz = unsafe { ty.GetUINT64(&MF_MT_FRAME_SIZE)? };
-        Ok(Probe { frames, keys, seconds: end as f64 / SEC as f64, size: ((sz >> 32) as u32, sz as u32) })
+        let sz = unsafe { types[video].GetUINT64(&MF_MT_FRAME_SIZE)? };
+        let audio_peak = if types.iter().any(|t| major(t) == MFMediaType_Audio) { peak(path)? } else { 0.0 };
+        Ok(Probe {
+            frames,
+            keys,
+            seconds: end as f64 / SEC as f64,
+            size: ((sz >> 32) as u32, sz as u32),
+            audio_seconds: audio_end as f64 / SEC as f64,
+            audio_peak,
+        })
     }
 
-    /// Joins the segments into one MP4 without re-encoding, from the last key frame at or before `from`.
+    /// The loudest sample of the sound track, 0 to 1 (decodes it).
+    fn peak(path: &Path) -> Result<f32> {
+        unsafe {
+            let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None)?;
+            let stream = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
+            let t = MFCreateMediaType()?;
+            t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+            t.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_Float)?;
+            r.SetCurrentMediaType(stream, None, &t)?;
+            let mut peak = 0f32;
+            loop {
+                let (mut flags, mut s) = (0u32, None);
+                r.ReadSample(stream, 0, None, Some(&mut flags), None, Some(&mut s))?;
+                if let Some(s) = s {
+                    let b = s.ConvertToContiguousBuffer()?;
+                    let (mut p, mut n) = (std::ptr::null_mut(), 0u32);
+                    b.Lock(&mut p, None, Some(&mut n))?;
+                    for &x in std::slice::from_raw_parts(p as *const f32, n as usize / 4) {
+                        peak = peak.max(x.abs());
+                    }
+                    b.Unlock()?;
+                }
+                if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                    return Ok(peak);
+                }
+            }
+        }
+    }
+
+    /// Joins the segments into one MP4 without re-encoding, from the last key frame at or before `from`;
+    /// returns the seconds of video.
     fn remux(files: &[(Seg, PathBuf)], from: i64, out: &Path) -> Result<f64> {
         let Some((_, first)) = files.first() else { return Err(fail("nothing recorded yet")) };
         unsafe {
-            let ty = MFCreateSourceReaderFromURL(&HSTRING::from(first.as_os_str()), None)?
-                .GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32)?;
+            // the output's streams: those of the newest-size segments, by kind (video, sound)
+            let mut kinds = vec![];
+            read_types(first, &mut kinds)?;
             let w = MFCreateSinkWriterFromURL(&HSTRING::from(out.as_os_str()), None, None)?;
-            let s = w.AddStream(&ty)?;
-            w.SetInputMediaType(s, &ty, None)?;
+            let mut outs = vec![];
+            for t in &kinds {
+                let s = w.AddStream(t)?;
+                w.SetInputMediaType(s, t, None)?;
+                outs.push((major(t), s));
+            }
             w.BeginWriting()?;
             let mut base: Option<i64> = None;
-            let mut gop: Vec<(i64, IMFSample)> = vec![]; // from the last key frame up to `from`
+            let mut held: Vec<(u32, i64, IMFSample)> = vec![]; // from the last key frame up to `from`
             let mut end = 0i64;
             for (seg, path) in files {
-                read_all(path, |smp, ts| {
+                let mut types = vec![];
+                read_types(path, &mut types)?;
+                let map: Vec<Option<(u32, bool)>> =
+                    types.iter().map(|t| outs.iter().find(|o| o.0 == major(t)).map(|o| (o.1, o.0 == MFMediaType_Video))).collect();
+                read_all(path, |i, smp, ts| {
+                    let Some(&Some((s, video))) = map.get(i) else { return Ok(()) };
                     let abs = seg.start + ts;
                     let b = match base {
                         Some(b) => b,
+                        None if !video => {
+                            if !held.is_empty() {
+                                held.push((s, abs, smp));
+                            }
+                            return Ok(());
+                        }
                         None if abs <= from => {
                             if is_key(&smp) {
-                                gop.clear();
+                                held.clear();
                             }
-                            if is_key(&smp) || !gop.is_empty() {
-                                gop.push((abs, smp));
+                            if is_key(&smp) || !held.is_empty() {
+                                held.push((s, abs, smp));
                             }
                             return Ok(());
                         }
                         None => {
-                            if gop.is_empty() && !is_key(&smp) {
+                            if held.is_empty() && !is_key(&smp) {
                                 return Ok(());
                             }
-                            let b = gop.first().map_or(abs, |g| g.0);
+                            let b = held.first().map_or(abs, |h| h.1);
                             base = Some(b);
-                            for (a, g) in gop.drain(..) {
-                                g.SetSampleTime(a - b)?;
-                                w.WriteSample(s, &g)?;
+                            for (hs, a, h) in held.drain(..) {
+                                if a >= b {
+                                    h.SetSampleTime(a - b)?;
+                                    w.WriteSample(hs, &h)?;
+                                }
                             }
                             b
                         }
                     };
-                    end = end.max(abs - b + smp.GetSampleDuration().unwrap_or(0));
+                    if abs < b {
+                        return Ok(());
+                    }
+                    if video {
+                        end = end.max(abs - b + smp.GetSampleDuration().unwrap_or(0));
+                    }
                     smp.SetSampleTime(abs - b)?;
                     w.WriteSample(s, &smp)
                 })?;
@@ -491,6 +764,16 @@ mod win {
             w.Finalize()?;
             Ok(end as f64 / SEC as f64)
         }
+    }
+
+    fn read_types(path: &Path, types: &mut Vec<IMFMediaType>) -> Result<()> {
+        unsafe {
+            let r = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), None)?;
+            while let Ok(t) = r.GetCurrentMediaType(types.len() as u32) {
+                types.push(t);
+            }
+        }
+        Ok(())
     }
 
     // ---- the loop ----
@@ -525,15 +808,25 @@ mod win {
         let (tx, rx) = mpsc::channel();
         let (len, dir, saved) = (o.len, o.dir.clone(), saved_ev as usize);
         let worker = std::thread::spawn(move || worker(rx, len, dir, saved));
-        let finish = |enc: &mut Option<Enc>| {
-            if let Some(e) = enc.take() {
+        let t0 = qpc();
+        let now = || qpc() - t0;
+        let (atx, arx) = mpsc::channel();
+        let sound_thread = o.sound.then(|| {
+            let tone = o.tone;
+            std::thread::spawn(move || sound(atx, t0, tone))
+        });
+        let mut pending: VecDeque<Packet> = VecDeque::new();
+        // a finished segment gets its sound up to `until`, then goes to the worker to be closed
+        let finish = |enc: &mut Option<Enc>, pending: &mut VecDeque<Packet>, until: i64| {
+            if let Some(mut e) = enc.take() {
+                if let Err(err) = feed_audio(&mut e, pending, until) {
+                    eprintln!("rs-replay: sound: {err}");
+                }
                 let _ = tx.send(Job::Done(e));
             }
         };
 
         let period = SEC / i64::from(o.fps);
-        let clock = Instant::now();
-        let now = || clock.elapsed().as_nanos() as i64 / 100;
         let mut cap: Option<Capture> = None;
         let mut enc: Option<Enc> = None;
         let (mut slot, mut last_write, mut last_tex, mut next_tex) = (0i64, 0i64, None::<usize>, 0usize);
@@ -554,8 +847,13 @@ mod win {
                     save = true;
                 }
             }
+            pending.extend(arx.try_iter());
+            if enc.is_none() {
+                let old = now() - SEC;
+                pending.retain(|p| p.t > old);
+            }
             if save {
-                finish(&mut enc);
+                finish(&mut enc, &mut pending, now());
                 let _ = tx.send(Job::Save);
             }
 
@@ -597,7 +895,7 @@ mod win {
                     if e.code() != DXGI_ERROR_ACCESS_LOST {
                         eprintln!("rs-replay: capture: {e}");
                     }
-                    finish(&mut enc);
+                    finish(&mut enc, &mut pending, now());
                     cap = None;
                     continue;
                 }
@@ -612,17 +910,17 @@ mod win {
             let Some(t) = frame else { continue };
 
             if enc.as_ref().is_some_and(|e| t - e.seg.start >= SEGMENT as i64 * SEC) {
-                finish(&mut enc);
+                finish(&mut enc, &mut pending, t);
             }
             if enc.is_none() {
                 let path = ring.join(format!("seg-{index:06}.mp4"));
                 match new_writer(&path, c, &o) {
-                    Ok(w) => {
+                    Ok((w, audio)) => {
                         if !announced {
                             println!("encoder: {}", transforms(&w));
                             announced = true;
                         }
-                        enc = Some(Enc { w, seg: Seg { index, start: t, end: t, size: c.size }, path });
+                        enc = Some(Enc { w, seg: Seg { index, start: t, end: t, size: c.size }, path, audio, audio_frames: 0 });
                         index += 1;
                     }
                     Err(e) => {
@@ -638,18 +936,25 @@ mod win {
                     last_write = t;
                     last_tex = Some(next_tex);
                     next_tex = (next_tex + 1) % POOL;
+                    if let Err(err) = feed_audio(e, &mut pending, now()) {
+                        eprintln!("rs-replay: sound: {err}");
+                    }
                 }
                 Err(err) => {
                     // the device is gone (driver reset, GPU switch): start capture and the segment again
                     eprintln!("rs-replay: frame: {err}");
-                    finish(&mut enc);
+                    finish(&mut enc, &mut pending, now());
                     cap = None;
                 }
             }
         }
 
-        finish(&mut enc);
+        finish(&mut enc, &mut pending, now());
         drop(tx);
+        STOP.store(true, Ordering::SeqCst);
+        if let Some(h) = sound_thread {
+            let _ = h.join();
+        }
         let _ = worker.join();
         let _ = std::fs::remove_dir_all(&ring);
         println!("rs-replay: stopped");

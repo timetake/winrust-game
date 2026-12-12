@@ -1,5 +1,7 @@
 # rs-replay on the CI VM: records the screen while something moves on it, saves 30 s and 5 min replays and checks
-# the files (length, frames, key frames), then stops it and checks the segment folder is gone.
+# the files (length, frames, key frames, sound track), then stops it and checks the segment folder is gone.
+# The VM has no sound device: the 30 s run records a test tone through the whole sound path (resample, AAC, segments,
+# joining); the 5 min run uses the real loopback, which finds no device here and records silence.
 # The VM has no GPU encoder (Media Foundation's software H.264 encoder runs instead), so CPU and memory here are not a
 # performance result; they only show the numbers are collected. Real numbers come from docs/replay.md on a PC.
 $ErrorActionPreference = 'Stop'
@@ -22,9 +24,9 @@ function Probe($file) {
   $h
 }
 
-function Test-Len($len, [int]$secs, [int]$wait) {
+function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   $log = "replay-$len.txt"
-  $p = Start-Process $exe -ArgumentList 'run', '--len', $len, '--dir', "`"$dir`"" -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  $p = Start-Process $exe -ArgumentList 'run', '--len', $len, '--sound', $sound, '--dir', "`"$dir`"" -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
   $t0 = Get-Date
   Start-Sleep 5
   & $exe run --len 30s 2>$null
@@ -32,7 +34,7 @@ function Test-Len($len, [int]$secs, [int]$wait) {
   Start-Sleep ($wait - 5)
   $p.Refresh()
   if ($p.HasExited) { Get-Content $log, "$log.err" | Write-Host; throw "rs-replay ended early with $($p.ExitCode)" }
-  $r = [ordered]@{ len = $len }
+  $r = [ordered]@{ len = $len; sound = $sound }
   $r.ws_mb = [math]::Round($p.WorkingSet64 / 1MB, 1)
   $r.peak_ws_mb = [math]::Round($p.PeakWorkingSet64 / 1MB, 1)
   $r.private_mb = [math]::Round($p.PrivateMemorySize64 / 1MB, 1)
@@ -56,6 +58,8 @@ function Test-Len($len, [int]$secs, [int]$wait) {
   $r.frames = [int]$pr.frames
   $r.keyframes = [int]$pr.keyframes
   $r.size = $pr.size
+  $r.audio_s = [double]$pr.audio_seconds
+  $r.audio_peak = [double]$pr.audio_peak
 
   & $exe stop
   if ($LASTEXITCODE) { throw 'stop failed' }
@@ -67,20 +71,22 @@ function Test-Len($len, [int]$secs, [int]$wait) {
   if ($r.seconds -lt $secs - 1 -or $r.seconds -gt $secs + 11) { throw "saved $($r.seconds) s for a $secs s replay" }
   if ($r.frames -lt $secs) { throw "only $($r.frames) frames" }
   if ($r.keyframes -lt 1) { throw 'no key frame' }
+  if ([math]::Abs($r.audio_s - $r.seconds) -gt 1) { throw "sound track $($r.audio_s) s, video $($r.seconds) s" }
+  if ($sound -eq 'tone' -and ($r.audio_peak -lt 0.3 -or $r.audio_peak -gt 0.7)) { throw "test tone peak $($r.audio_peak), 0.49 expected" }
   $r
 }
 
 $results = @()
 try {
-  $results += Test-Len '30s' 30 45
-  $results += Test-Len '5m' 300 320
+  $results += Test-Len '30s' 30 45 'tone'
+  $results += Test-Len '5m' 300 320 'on'
 } finally {
   Stop-Process -Id $anim.Id -Force -ErrorAction SilentlyContinue
 }
-$results | ForEach-Object { [pscustomobject]$_ } | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+$results | ForEach-Object { [pscustomobject]$_ } | Format-List | Out-String -Width 200 | Write-Host
 $results | ConvertTo-Json | Set-Content replay-ci.json
 
 $md = "### rs-replay on the CI VM (software encoder, not a performance result)`n`n"
-$md += "| length | saved s | frames | key frames | size | save ms | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
-foreach ($r in $results) { $md += "| $($r.len) | $($r.seconds) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
+$md += "| length | sound | saved s | sound s | peak | frames | key frames | size | save ms | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
+foreach ($r in $results) { $md += "| $($r.len) | $($r.sound) | $($r.seconds) | $($r.audio_s) | $($r.audio_peak) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
 Add-Content $env:GITHUB_STEP_SUMMARY $md
