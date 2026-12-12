@@ -82,7 +82,7 @@ mod sys {
     use windows_sys::Win32::System::Services::*;
     use windows_sys::Win32::System::SystemInformation::GetTickCount64;
     use windows_sys::Win32::System::Threading::{GetSystemTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-    use winrust_game::bench::js;
+    use winrust_game::bench::{is_shell, js};
 
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
@@ -229,6 +229,11 @@ mod sys {
         let procs = winrust_common::proc::list();
         let svchost = procs.iter().filter(|(_, n)| n.eq_ignore_ascii_case("svchost.exe")).count();
         let mut top: Vec<(String, usize)> = procs.iter().filter_map(|(pid, n)| Some((n.clone(), working_set(*pid)?))).collect();
+        let shell: Vec<&(String, usize)> = top.iter().filter(|(n, _)| is_shell(n)).collect();
+        let shell_mb = shell.iter().map(|t| t.1).sum::<usize>() as f64 / 1048576.0;
+        let mut shell_names: Vec<String> = shell.iter().map(|t| js(&t.0)).collect();
+        shell_names.sort();
+        let shell_procs = shell.len();
         top.sort_by_key(|t| std::cmp::Reverse(t.1));
         let top: Vec<String> =
             top.iter().take(15).map(|(n, ws)| format!("    {{\"name\": {}, \"ws_mb\": {:.1}}}", js(n), *ws as f64 / 1048576.0)).collect();
@@ -236,7 +241,7 @@ mod sys {
         let names: Vec<String> = svcs.iter().map(|s| js(s)).collect();
 
         format!(
-            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
+            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
             env!("CARGO_PKG_VERSION"),
             js(env),
             js(label),
@@ -245,6 +250,7 @@ mod sys {
             p.ProcessCount,
             p.ThreadCount,
             p.HandleCount,
+            shell_names.join(", "),
             svcs.len(),
             mb(p.CommitTotal),
             mb(p.PhysicalTotal - p.PhysicalAvailable),

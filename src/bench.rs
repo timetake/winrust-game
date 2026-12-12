@@ -98,6 +98,26 @@ pub fn js(s: &str) -> String {
     o
 }
 
+/// Processes that make up the desktop shell: the stock Windows 11 ones and WinRust's replacements.
+/// sihost, dwm and ctfmon are left out: they run with either shell.
+pub const SHELL: [&str; 11] = [
+    "explorer.exe",
+    "StartMenuExperienceHost.exe",
+    "SearchHost.exe",
+    "ShellExperienceHost.exe",
+    "TextInputHost.exe",
+    "Widgets.exe",
+    "WidgetService.exe",
+    "topbar.exe",
+    "rs-shell.exe",
+    "rust-explorer.exe",
+    "reshell.exe",
+];
+
+pub fn is_shell(exe: &str) -> bool {
+    SHELL.iter().any(|s| s.eq_ignore_ascii_case(exe))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +153,12 @@ mod tests {
         let b = "{\n  \"processes\": 150,\n  \"threads\": 3\n}";
         assert_eq!(diff(a, b), [("processes".to_owned(), 200.0, 150.0, -25.0)]);
         assert_eq!(js("a\"b\\c"), r#""a\"b\\c""#);
+    }
+
+    #[test]
+    fn shell_names() {
+        assert!(is_shell("Explorer.EXE"));
+        assert!(is_shell("topbar.exe"));
+        assert!(!is_shell("sihost.exe"));
     }
 }

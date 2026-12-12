@@ -1,7 +1,7 @@
 # Builds, lints and tests on Windows for every push and pull request, then smoke-runs the exe:
 # version, game scan (with a games.txt entry), one rendered frame in English and Chinese, and the idle memory of the UI;
 # then rs-bench once on the VM and an rs-tune apply/restore round trip (checks that the tools work; CI numbers are never
-# performance results).
+# performance results). The shell job swaps Explorer for WinRust's shell and rolls it back, measuring each state.
 name: windows
 on:
   push:
@@ -229,3 +229,32 @@ jobs:
             target/release/rs-display.exe
             frame-*.bmp
             ci-idle.json
+
+  shell:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Lemxy/WinRust
+          ref: c46def6e53f3c747c3c514b2b401f93291d2b04e # the commit winrust_common is pinned to
+          path: winrust
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            winrust
+            winrust/plugins/rust-search
+      - name: Build rs-bench
+        run: cargo build --release --bin rs-bench
+      - name: Build WinRust (pinned commit)
+        run: powershell -ExecutionPolicy Bypass -File winrust\scripts\build-all.ps1
+      - name: Shell swap and rollback (CI VM, not a performance result)
+        shell: pwsh
+        run: .github\ci\shell.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shell
+          path: shell-*.json
