@@ -1,7 +1,8 @@
 # Builds, lints and tests on Windows for every push and pull request, then smoke-runs the exe:
 # version, game scan (with a games.txt entry), one rendered frame in English and Chinese, and the idle memory of the UI;
 # then rs-bench once on the VM and an rs-tune apply/restore round trip (checks that the tools work; CI numbers are never
-# performance results). The shell job swaps Explorer for WinRust's shell and rolls it back, measuring each state;
+# performance results). The shell job swaps Explorer for WinRust's shell and rolls it back, measuring each state, then
+# measures the stock Task Manager and Settings against WinRust's replacements;
 # the replay job records the screen with rs-replay and checks saved 30 s and 5 min replays.
 name: windows
 on:
@@ -335,11 +336,17 @@ jobs:
         shell: pwsh
         timeout-minutes: 15
         run: .github\ci\shell.ps1
+      - name: Task Manager and Settings, stock against WinRust (CI VM, not a performance result)
+        shell: pwsh
+        timeout-minutes: 15
+        run: .github\ci\components.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: shell
-          path: shell-*.json
+          path: |
+            shell-*.json
+            components-ci.json
 
   replay:
     runs-on: windows-latest
