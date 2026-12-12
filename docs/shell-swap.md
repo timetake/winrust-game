@@ -44,8 +44,9 @@ svchost 拆分阈值，这些也记在它的日志里一并还原。
 - rust-search 自己占 64 MB（索引 rs.exe 50.8 MB）。这台虚拟机原本没跑 SearchIndexer，所以在 CI 上它只增不减；
   实体机上 WSearch 一般在跑，要实测两者谁大，再决定默认装不装。
 - **StartMenuExperienceHost（127 MB）和 SearchHost（104 MB）还在**：它们是登录时启动的，explorer 结束后不跟着走；
-  手动结束后 20 秒内又被拉起来（SearchHost 有 IFEO 拦截也一样）。这两个合计约 230 MB，是外壳里最大的一块，
-  下一步（v0.9.1）查清是谁拉起的，再做可还原的拦截。
+  手动结束后 20 秒内又被拉起来。两个都是由 DcomLaunch 服务按应用激活（`-ServerName:...`）启动的，这条路径不经过
+  IFEO，所以 SearchHost 的 IFEO 拦截挡不住（运行 48950107728）。这两个合计约 230 MB，是外壳里最大的一块；
+  下一步（v0.9.1）找出是哪个程序在请求激活，再做可还原的处理。
 - 进程总数在 CI 上反而多了，其中有 Windows 更新的 TiWorker、TrustedInstaller、MoUsoCoreWorker 等和本次无关的进程；
   虚拟机上的总数只作参考。
 
