@@ -77,5 +77,6 @@ $(Row 'stock shell' $b0)
 $(Row 'WinRust shell' $b1)
 $(Row 'after rollback' $b2)
 
-Stock: $($b0.shell -join ', '). WinRust: $($b1.shell -join ', ').
+Stock: $(($b0.shell | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', ').
+WinRust: $(($b1.shell | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', ').
 "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY

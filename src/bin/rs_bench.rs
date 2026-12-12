@@ -231,7 +231,8 @@ mod sys {
         let mut top: Vec<(String, usize)> = procs.iter().filter_map(|(pid, n)| Some((n.clone(), working_set(*pid)?))).collect();
         let shell: Vec<&(String, usize)> = top.iter().filter(|(n, _)| is_shell(n)).collect();
         let shell_mb = shell.iter().map(|t| t.1).sum::<usize>() as f64 / 1048576.0;
-        let mut shell_names: Vec<String> = shell.iter().map(|t| js(&t.0)).collect();
+        let mut shell_names: Vec<String> =
+            shell.iter().map(|(n, ws)| format!("{{\"name\": {}, \"ws_mb\": {:.1}}}", js(n), *ws as f64 / 1048576.0)).collect();
         shell_names.sort();
         let shell_procs = shell.len();
         top.sort_by_key(|t| std::cmp::Reverse(t.1));
