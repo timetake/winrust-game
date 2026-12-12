@@ -6,6 +6,7 @@ pub mod library;
 pub mod menu;
 pub mod nav;
 pub mod quick;
+pub mod session;
 pub mod stats;
 pub mod tune;
 pub mod vdf;

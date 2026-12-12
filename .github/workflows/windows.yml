@@ -200,6 +200,50 @@ jobs:
           ### rs-display on the CI VM (basic display adapter, one screen): set $size and restore (functional check only)
           ``$(($set | Select-String 'applied in') -join ' ')`` - signals: $(($set | Select-String 'signal') -join '; '). Restore gives back the original configuration.
           "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: rs-session (a fake game and a CPU hog on the CI VM; frame-time effects need a real PC)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rs = (Resolve-Path target\release\rs-session.exe).Path
+          $state = "$env:LOCALAPPDATA\WinRust\session.txt"
+          Copy-Item "$env:SystemRoot\System32\PING.EXE" "$env:RUNNER_TEMP\game.exe"
+          # a CPU hog: cmd spinning one core
+          $hog = Start-Process cmd -ArgumentList '/c', 'for /l %i in (0,0,1) do rem' -PassThru -WindowStyle Hidden
+          $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--all' -PassThru -NoNewWindow -RedirectStandardOutput session.txt -RedirectStandardError session.err
+          Start-Sleep 3
+          $t = [Diagnostics.Stopwatch]::StartNew()
+          $g = Start-Process "$env:RUNNER_TEMP\game.exe" -ArgumentList '-n', '25', '127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 15
+          $hog.Refresh()
+          $during = "$($hog.PriorityClass)"
+          $saved = Test-Path $state
+          $g.WaitForExit()
+          if (-not $s.WaitForExit(30000)) { Get-Content session.txt; throw 'rs-session did not end after the game' }
+          $hog.Refresh()
+          $after = "$($hog.PriorityClass)"
+          Get-Content session.txt, session.err
+          if ($s.ExitCode) { throw "rs-session exited with $($s.ExitCode)" }
+          if ($during -ne 'Idle') { throw "the hog was $during during the game, not Idle" }
+          if (-not $saved) { throw 'no state file during the session' }
+          if ($after -ne 'Normal') { throw "the hog is $after after the game, not Normal" }
+          if (Test-Path $state) { throw 'state file left after the session' }
+          if (-not (Select-String -Quiet 'lean-shell skipped' session.txt)) { throw 'lean-shell should be skipped while Explorer is the shell' }
+
+          # restore after a session that did not end: an entry for the hog, set to Idle by hand
+          $hog.PriorityClass = 'Idle'
+          New-Item -ItemType Directory -Force (Split-Path $state) | Out-Null
+          Set-Content $state "eco $($hog.Id) $($hog.StartTime.ToFileTimeUtc()) 32" -Encoding ascii
+          & $rs restore
+          if ($LASTEXITCODE) { throw "rs-session restore exited with $LASTEXITCODE" }
+          $hog.Refresh()
+          if ("$($hog.PriorityClass)" -ne 'Normal' -or (Test-Path $state)) { throw "restore: hog $($hog.PriorityClass), state file left: $(Test-Path $state)" }
+          Stop-Process $hog -Force
+          @"
+
+          ### rs-session on the CI VM (functional check only)
+          A CPU hog went to efficiency mode while the fake game ran ($during) and back afterwards ($after); the state file was
+          written during the session and removed at its end; ``restore`` undid a session left behind. Lean shell skipped (Explorer is the shell here).
+          "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - name: Publish screenshots to the screens branch
         if: github.ref == 'refs/heads/main'
         shell: pwsh
@@ -227,6 +271,7 @@ jobs:
             target/release/rs-bench.exe
             target/release/rs-tune.exe
             target/release/rs-display.exe
+            target/release/rs-session.exe
             frame-*.bmp
             ci-idle.json
 
@@ -246,8 +291,8 @@ jobs:
             .
             winrust
             winrust/plugins/rust-search
-      - name: Build rs-bench
-        run: cargo build --release --bin rs-bench
+      - name: Build rs-bench and rs-session
+        run: cargo build --release --bin rs-bench --bin rs-session
       - name: Build WinRust (pinned commit)
         run: powershell -ExecutionPolicy Bypass -File winrust\scripts\build-all.ps1
       - name: Shell swap and rollback (CI VM, not a performance result)

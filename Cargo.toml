@@ -25,6 +25,11 @@ name = "rs-display"
 path = "src/bin/rs_display.rs"
 test = false
 
+[[bin]]
+name = "rs-session"
+path = "src/bin/rs_session.rs"
+test = false
+
 [target.'cfg(windows)'.dependencies]
 # WinRust's shared crate: UI language (t!), the Game profile's EcoQoS loop, process helpers. Pinned to a reviewed commit.
 winrust-common = { git = "https://github.com/Lemxy/WinRust", rev = "c46def6e53f3c747c3c514b2b401f93291d2b04e" }
@@ -35,6 +40,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_Graphics_GdiPlus",
     "Win32_Media_Audio",
     "Win32_System_Com",
+    "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_System_Power",
     "Win32_System_ProcessStatus",

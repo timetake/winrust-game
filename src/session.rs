@@ -1,0 +1,116 @@
+//! rs-session's rules and its state file. A game session changes things only while the game runs; the state file
+//! records each change as it is made, so `rs-session restore` can undo them after a crash or a reboot-free kill.
+
+/// Started again by ShellAppRuntime whenever they are ended; with Explorer gone (WinRust's shell) nothing else needs them
+/// during a game. ShellAppRuntime is what lets Store apps open without Explorer, so it comes back when the game ends.
+pub const LEAN: [&str; 3] = ["StartMenuExperienceHost.exe", "SearchHost.exe", "ShellAppRuntime.exe"];
+
+/// Never put into efficiency mode: the system, sound, the screen, anti-cheat, voice chat and streaming, the shell.
+const KEEP: &[&str] = &[
+    "system",
+    "registry",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "winlogon.exe",
+    "services.exe",
+    "lsass.exe",
+    "dwm.exe",
+    "audiodg.exe",
+    "fontdrvhost.exe",
+    "svchost.exe",
+    "msmpeng.exe",
+    "topbar.exe",
+    "reshell.exe",
+    "rs-shell.exe",
+    "vgc.exe",
+    "vgtray.exe",
+    "riotclientservices.exe",
+    "easyanticheat.exe",
+    "easyanticheat_eos.exe",
+    "beservice.exe",
+    "beservice_x64.exe",
+    "faceitclient.exe",
+    "faceitservice.exe",
+    "discord.exe",
+    "obs64.exe",
+    "obs32.exe",
+    "teamspeak.exe",
+    "ts3client_win64.exe",
+    "mumble.exe",
+    "nvcontainer.exe",
+    "nvdisplay.container.exe",
+    "amdrsserv.exe",
+    "rs-session.exe",
+];
+
+pub fn keep(exe: &str) -> bool {
+    KEEP.iter().any(|k| k.eq_ignore_ascii_case(exe))
+}
+
+/// Used more than half a core over the tick (CPU time in 100 ns units, tick in milliseconds).
+pub fn hog(cpu_delta: u64, tick_ms: u64) -> bool {
+    cpu_delta > tick_ms * 10_000 / 2
+}
+
+/// What a running session changed.
+#[derive(Debug, Default, PartialEq)]
+pub struct State {
+    /// ShellAppRuntime was running before the session ended it: start it again on restore.
+    pub runtime: bool,
+    /// (pid, creation time, old priority class) of each process put into efficiency mode.
+    pub eco: Vec<(u32, u64, u32)>,
+}
+
+impl State {
+    pub fn text(&self) -> String {
+        let mut t = String::new();
+        if self.runtime {
+            t += "runtime\n";
+        }
+        for (pid, born, prio) in &self.eco {
+            t += &format!("eco {pid} {born} {prio}\n");
+        }
+        t
+    }
+
+    pub fn parse(t: &str) -> State {
+        let mut s = State::default();
+        for l in t.lines() {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            match w.as_slice() {
+                ["runtime"] => s.runtime = true,
+                ["eco", a, b, c] => {
+                    if let (Ok(a), Ok(b), Ok(c)) = (a.parse(), b.parse(), c.parse()) {
+                        s.eco.push((a, b, c));
+                    }
+                }
+                _ => {}
+            }
+        }
+        s
+    }
+
+    pub fn is_empty(&self) -> bool {
+        !self.runtime && self.eco.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_round_trip() {
+        let s = State { runtime: true, eco: vec![(1234, 133_000_000_000, 32), (88, 5, 128)] };
+        assert_eq!(State::parse(&s.text()), s);
+        assert!(State::parse("").is_empty());
+        assert_eq!(State::parse("eco x 1 2\nruntime\n"), State { runtime: true, eco: vec![] });
+    }
+
+    #[test]
+    fn rules() {
+        assert!(keep("VGC.exe") && keep("audiodg.exe") && !keep("chrome.exe"));
+        assert!(hog(30_000_000, 5000) && !hog(20_000_000, 5000));
+    }
+}

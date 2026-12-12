@@ -84,6 +84,25 @@ Get-CimInstance Win32_Process -Filter "Name='SearchHost.exe' OR Name='StartMenuE
 }
 $b1c = Bench 'winrust shell, ShellAppRuntime and the two hosts ended' shell-winrust-noruntime.json
 
+# rs-session --lean-shell: the same, but only while a (fake) game runs, and ShellAppRuntime back afterwards.
+$rs = (Resolve-Path target\release\rs-session.exe).Path
+if ((Count ShellAppRuntime) -eq 0) { Start-Process "$env:SystemRoot\System32\ShellAppRuntime.exe"; Start-Sleep 10 }
+Copy-Item "$env:SystemRoot\System32\PING.EXE" "$env:RUNNER_TEMP\game.exe"
+$sess = Start-Process $rs -ArgumentList 'run', 'game.exe', '--lean-shell' -PassThru -NoNewWindow -RedirectStandardOutput lean.txt
+Start-Sleep 3
+$g = Start-Process "$env:RUNNER_TEMP\game.exe" -ArgumentList '-n', '45', '127.0.0.1' -PassThru -WindowStyle Hidden
+Start-Sleep 8
+$inGame = @(Get-Process StartMenuExperienceHost, SearchHost, ShellAppRuntime -ErrorAction SilentlyContinue | ForEach-Object Name)
+$b1d = Bench 'winrust shell, rs-session --lean-shell during a game' shell-session.json
+$g.WaitForExit()
+if (-not $sess.WaitForExit(30000)) { Get-Content lean.txt; throw 'rs-session did not end after the game' }
+Get-Content lean.txt
+if ($sess.ExitCode) { throw "rs-session exited with $($sess.ExitCode)" }
+if ($inGame) { throw "during the game still running: $($inGame -join ', ')" }
+$rtBack = Wait 'ShellAppRuntime back after the game' { (Count ShellAppRuntime) -ge 1 } 20
+if ($null -eq $rtBack) { throw 'ShellAppRuntime did not come back after the game' }
+$lean = "rs-session --lean-shell: none of the three ran during the game; ShellAppRuntime back $([math]::Round($rtBack, 1)) s after it."
+
 WinRust @('rollback', '--yes')
 $back = Wait 'Explorer back' { (Count explorer) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90
 if ($null -eq $back) { throw "after rollback: explorer $(Count explorer), topbar $(Count topbar), rs-shell $(Count rs-shell)" }
@@ -114,11 +133,13 @@ $(Row 'stock shell' $b0)
 $(Row 'WinRust shell' $b1)
 $(Row 'WinRust shell, leftovers ended*' $b1b)
 $(Row 'WinRust shell, ShellAppRuntime ended too**' $b1c)
+$(Row 'WinRust shell, rs-session --lean-shell in game' $b1d)
 $(Row 'after rollback' $b2)
 
 Stock: $(($b0.shell | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', ').
 \* StartMenuExperienceHost and SearchHost ended by hand ($restarted), standing in for the next sign-in.
 \*\* $exp
+$lean
 
 Processes added with WinRust: $added. Gone: $gone.
 

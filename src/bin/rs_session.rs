@@ -1,0 +1,264 @@
+//! rs-session: a game session. Waits for the game, changes a few things while it runs, puts them back when it ends.
+//!
+//! `rs-session run <game.exe> [--lean-shell] [--eco] [--standby] [--all]`
+//!   --lean-shell  with WinRust's shell (no Explorer): end ShellAppRuntime, StartMenuExperienceHost and SearchHost
+//!                 (about 230 MB) for the game; ShellAppRuntime is started again afterwards and brings the others back
+//!   --eco         background programs that keep over half a core busy get efficiency mode (EcoQoS + idle priority),
+//!                 as Windows' own efficiency mode does; never the game, anti-cheat, sound or voice chat
+//!   --standby     empties the standby list when free memory runs low (as ISLC does); needs administrator rights
+//! `rs-session restore`  undoes what a session that did not end normally left behind
+//!
+//! Each change is written to %LOCALAPPDATA%\WinRust\session.txt as it is made and the file is deleted at the end.
+//! Nothing touches the game process itself, its anti-cheat or any setting that outlives the session.
+
+#[cfg(windows)]
+fn main() {
+    std::process::exit(win::main(std::env::args().skip(1).collect()));
+}
+
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("rs-session runs on Windows only");
+}
+
+#[cfg(windows)]
+mod win {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+    use windows_sys::Win32::System::Threading::*;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    use winrust_common::{launch, mem, proc};
+    use winrust_game::session::{LEAN, State, hog, keep};
+
+    const TICK: Duration = Duration::from_secs(1);
+    const ECO_EVERY: u32 = 5; // ticks
+    const STANDBY_EVERY: u32 = 10;
+
+    static STOP: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "system" fn on_ctrl(_: u32) -> i32 {
+        STOP.store(true, Ordering::SeqCst);
+        1
+    }
+
+    fn state_file() -> PathBuf {
+        PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"WinRust\session.txt")
+    }
+
+    fn save(s: &State) {
+        let f = state_file();
+        if s.is_empty() {
+            let _ = std::fs::remove_file(&f);
+            return;
+        }
+        let _ = std::fs::create_dir_all(f.parent().unwrap());
+        if let Err(e) = std::fs::write(&f, s.text()) {
+            eprintln!("rs-session: {}: {e}", f.display());
+        }
+    }
+
+    fn runtime_exe() -> String {
+        format!(r"{}\System32\ShellAppRuntime.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()))
+    }
+
+    fn ft(t: FILETIME) -> u64 {
+        (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64
+    }
+
+    /// (creation time, user + kernel time) of an open process.
+    fn times(h: HANDLE) -> Option<(u64, u64)> {
+        let z = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut c, mut e, mut k, mut u) = (z, z, z, z);
+        (unsafe { GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) } != 0).then(|| (ft(c), ft(k) + ft(u)))
+    }
+
+    fn open(pid: u32) -> Option<HANDLE> {
+        let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, 0, pid) };
+        (!h.is_null()).then_some(h)
+    }
+
+    fn throttle(h: HANDLE, on: bool) {
+        let bit = if on { PROCESS_POWER_THROTTLING_EXECUTION_SPEED } else { 0 };
+        let s = PROCESS_POWER_THROTTLING_STATE { Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION, ControlMask: bit, StateMask: bit };
+        unsafe {
+            SetProcessInformation(h, ProcessPowerThrottling, (&s as *const PROCESS_POWER_THROTTLING_STATE).cast(), size_of_val(&s) as u32)
+        };
+    }
+
+    /// Old priority back, only if the pid still is the same process.
+    fn unthrottle(pid: u32, born: u64, prio: u32) {
+        if let Some(h) = open(pid) {
+            if times(h).is_some_and(|t| t.0 == born) {
+                throttle(h, false);
+                unsafe { SetPriorityClass(h, prio) };
+            }
+            unsafe { CloseHandle(h) };
+        }
+    }
+
+    /// With the user's own token: straight from an unelevated session, borrowed from the session's shell host when elevated
+    /// (an elevated ShellAppRuntime, or a "basic user" one from runas, would not host Store apps properly).
+    fn start_runtime() -> bool {
+        if proc::elevated() { launch::program(&runtime_exe()) } else { std::process::Command::new(runtime_exe()).spawn().is_ok() }
+    }
+
+    fn undo(s: &mut State) {
+        for (pid, born, prio) in s.eco.drain(..) {
+            unthrottle(pid, born, prio);
+        }
+        if s.runtime {
+            if !proc::pids("ShellAppRuntime.exe").is_empty() || start_runtime() {
+                s.runtime = false;
+            } else {
+                eprintln!("rs-session: could not start ShellAppRuntime; it starts again at the next sign-in");
+            }
+        }
+        save(s);
+    }
+
+    fn running(game: &str) -> bool {
+        !proc::pids(game).is_empty()
+    }
+
+    fn secs(t: Instant) -> String {
+        format!("{:.1} s", t.elapsed().as_secs_f64())
+    }
+
+    pub fn main(args: Vec<String>) -> i32 {
+        let flag = |f: &str| args.iter().any(|a| a == f || a == "--all");
+        match args.first().map(String::as_str) {
+            Some("restore") => {
+                let mut s = State::parse(&std::fs::read_to_string(state_file()).unwrap_or_default());
+                if s.is_empty() {
+                    println!("nothing to restore");
+                    return 0;
+                }
+                let n = s.eco.len();
+                undo(&mut s);
+                println!("restored: {n} programs out of efficiency mode{}", if s.runtime { "" } else { ", ShellAppRuntime running" });
+                if s.is_empty() { 0 } else { 1 }
+            }
+            Some("run") if args.len() >= 2 && !args[1].starts_with("--") => {
+                let (lean, eco, standby) = (flag("--lean-shell"), flag("--eco"), flag("--standby"));
+                run(&args[1], lean, eco, standby)
+            }
+            _ => {
+                eprintln!("usage: rs-session run <game.exe> [--lean-shell] [--eco] [--standby] [--all] | restore");
+                2
+            }
+        }
+    }
+
+    fn run(game: &str, lean: bool, eco: bool, standby: bool) -> i32 {
+        unsafe { SetConsoleCtrlHandler(Some(on_ctrl), 1) };
+        let mut s = State::parse(&std::fs::read_to_string(state_file()).unwrap_or_default());
+        if !s.is_empty() {
+            println!("an earlier session did not end normally: restoring it first");
+            undo(&mut s);
+        }
+        let lean = lean && {
+            let explorer = !proc::shell_explorers().is_empty();
+            if explorer {
+                println!("--lean-shell skipped: Explorer is the shell and would start them again (WinRust's shell needed)");
+            }
+            !explorer
+        };
+        let standby = standby && {
+            let ok = mem::lists().is_some();
+            if !ok {
+                println!("--standby skipped: needs administrator rights");
+            }
+            ok
+        };
+        println!("waiting for {game}");
+        while !running(game) {
+            if STOP.load(Ordering::SeqCst) {
+                return 0;
+            }
+            std::thread::sleep(TICK);
+        }
+        let start = Instant::now();
+        println!("{game} started: session on (lean-shell {lean}, eco {eco}, standby {standby})");
+
+        let me = std::process::id();
+        let total = mem::total_ram();
+        let mut cpu: std::collections::HashMap<u32, u64> = Default::default();
+        let (mut ended, mut purged, mut last_purge, mut tick) = (0, 0, None::<Instant>, 0u32);
+        while running(game) && !STOP.load(Ordering::SeqCst) {
+            if lean {
+                // ShellAppRuntime first: it starts the other two again
+                for exe in LEAN.iter().rev() {
+                    for pid in proc::pids(exe) {
+                        if *exe == "ShellAppRuntime.exe" && !s.runtime {
+                            s.runtime = true;
+                            save(&s);
+                        }
+                        proc::kill(pid);
+                        ended += 1;
+                    }
+                }
+            }
+            if eco && tick % ECO_EVERY == 0 {
+                let mut fg = 0u32;
+                unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut fg) };
+                // brought to the front: full speed again
+                if let Some(i) = s.eco.iter().position(|e| e.0 == fg) {
+                    let (p, b, c) = s.eco.remove(i);
+                    unthrottle(p, b, c);
+                    save(&s);
+                }
+                let mut seen = std::collections::HashMap::new();
+                for (pid, name) in proc::list() {
+                    if pid <= 4 || pid == me || pid == fg || keep(&name) || name.eq_ignore_ascii_case(game) {
+                        continue;
+                    }
+                    let Some(h) = open(pid) else { continue }; // protected, or another user's
+                    if let Some((born, used)) = times(h) {
+                        seen.insert(pid, used);
+                        let busy = cpu.get(&pid).is_some_and(|&was| hog(used.saturating_sub(was), (TICK * ECO_EVERY).as_millis() as u64));
+                        if busy && !s.eco.iter().any(|e| e.0 == pid) {
+                            let prio = unsafe { GetPriorityClass(h) };
+                            if prio != 0 && prio != REALTIME_PRIORITY_CLASS {
+                                s.eco.push((pid, born, prio));
+                                save(&s); // recorded before the change
+                                throttle(h, true);
+                                unsafe { SetPriorityClass(h, IDLE_PRIORITY_CLASS) };
+                                println!("{}: efficiency mode for {name} (pid {pid})", secs(start));
+                            }
+                        }
+                    }
+                    unsafe { CloseHandle(h) };
+                }
+                let before = s.eco.len();
+                s.eco.retain(|e| seen.contains_key(&e.0)); // exited
+                if s.eco.len() != before {
+                    save(&s);
+                }
+                cpu = seen;
+            }
+            if standby
+                && tick % STANDBY_EVERY == 0
+                && last_purge.is_none_or(|t| t.elapsed() >= Duration::from_secs(60))
+                && let Some(l) = mem::lists().filter(|&l| mem::should_purge(l, total))
+                && mem::purge_standby().is_ok()
+            {
+                purged += 1;
+                last_purge = Some(Instant::now());
+                println!("{}: standby list emptied (free {} MB, standby {} MB)", secs(start), l.free >> 20, l.standby >> 20);
+            }
+            tick += 1;
+            std::thread::sleep(TICK);
+        }
+        let n = s.eco.len();
+        undo(&mut s);
+        println!(
+            "{game} ended after {}: session off; shell processes ended {ended}, efficiency mode undone for {n}, standby purges {purged}{}",
+            secs(start),
+            if s.runtime { "; ShellAppRuntime NOT restarted" } else { "" }
+        );
+        if s.is_empty() { 0 } else { 1 }
+    }
+}
