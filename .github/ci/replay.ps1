@@ -31,7 +31,7 @@ function Test-Len($len, [int]$secs, [int]$wait) {
   if ($LASTEXITCODE -ne 2) { throw "a second rs-replay was not refused (exit $LASTEXITCODE)" }
   Start-Sleep ($wait - 5)
   $p.Refresh()
-  if ($p.HasExited) { Get-Content $log, "$log.err"; throw "rs-replay ended early with $($p.ExitCode)" }
+  if ($p.HasExited) { Get-Content $log, "$log.err" | Write-Host; throw "rs-replay ended early with $($p.ExitCode)" }
   $r = [ordered]@{ len = $len }
   $r.ws_mb = [math]::Round($p.WorkingSet64 / 1MB, 1)
   $r.peak_ws_mb = [math]::Round($p.PeakWorkingSet64 / 1MB, 1)
@@ -45,7 +45,7 @@ function Test-Len($len, [int]$secs, [int]$wait) {
   if ($segs.Count -gt $keep + 1) { throw "$($segs.Count) segment files kept, at most $($keep + 1) expected" }
 
   $s = & $exe save
-  if ($LASTEXITCODE) { Get-Content $log, "$log.err"; throw 'save failed' }
+  if ($LASTEXITCODE) { Get-Content $log, "$log.err" | Write-Host; throw 'save failed' }
   Write-Host "save: $s"
   if ("$s" -notmatch '^(.+\.mp4) \((\d+) ms\)$') { throw "unexpected save output: $s" }
   $file = $Matches[1]
@@ -60,7 +60,7 @@ function Test-Len($len, [int]$secs, [int]$wait) {
   & $exe stop
   if ($LASTEXITCODE) { throw 'stop failed' }
   if (-not $p.WaitForExit(60000)) { throw 'rs-replay did not stop' }
-  Get-Content $log, "$log.err"
+  Get-Content $log, "$log.err" | Write-Host
   if ($p.ExitCode -ne 0) { throw "rs-replay exited with $($p.ExitCode)" }
   if (Test-Path $ring) { throw 'segment folder left behind' }
   # the save starts at the last key frame at or before "len seconds ago", so it may run up to one segment longer
