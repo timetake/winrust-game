@@ -68,6 +68,22 @@ Get-CimInstance Win32_Process -Filter "Name='SearchHost.exe' OR Name='StartMenuE
 }
 $b1b = Bench 'winrust shell, leftover stock shell processes ended' shell-winrust-clean.json
 
+# Experiment for v0.9.1: rs-shell starts ShellAppRuntime (immersive shell services, so Store apps work without Explorer).
+# Does it bring StartMenuExperienceHost and SearchHost back? End it too and watch for 30 s.
+$rt0 = Count ShellAppRuntime
+Stop-Process -Name ShellAppRuntime -Force -ErrorAction SilentlyContinue
+Start-Sleep 2
+Stop-Process -Name StartMenuExperienceHost, SearchHost -Force -ErrorAction SilentlyContinue
+Start-Sleep 30
+$back3 = @(Get-Process StartMenuExperienceHost, SearchHost, ShellAppRuntime -ErrorAction SilentlyContinue | ForEach-Object Name)
+$exp = "ShellAppRuntime was running: $rt0; after ending it and the two hosts, 30 s later: " + $(if ($back3) { $back3 -join ', ' } else { 'none came back' })
+Write-Host $exp
+Get-CimInstance Win32_Process -Filter "Name='SearchHost.exe' OR Name='StartMenuExperienceHost.exe' OR Name='ShellAppRuntime.exe'" | ForEach-Object {
+  $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ParentProcessId)" -ErrorAction SilentlyContinue
+  Write-Host "  $($_.Name) by $($parent.Name) ($($parent.CommandLine))"
+}
+$b1c = Bench 'winrust shell, ShellAppRuntime and the two hosts ended' shell-winrust-noruntime.json
+
 WinRust @('rollback', '--yes')
 $back = Wait 'Explorer back' { (Count explorer) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90
 if ($null -eq $back) { throw "after rollback: explorer $(Count explorer), topbar $(Count topbar), rs-shell $(Count rs-shell)" }
@@ -97,10 +113,13 @@ $mode. Rollback put back every service start mode, Winlogon, the rs-overlay task
 $(Row 'stock shell' $b0)
 $(Row 'WinRust shell' $b1)
 $(Row 'WinRust shell, leftovers ended*' $b1b)
+$(Row 'WinRust shell, ShellAppRuntime ended too**' $b1c)
 $(Row 'after rollback' $b2)
 
 Stock: $(($b0.shell | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', ').
 \* StartMenuExperienceHost and SearchHost ended by hand ($restarted), standing in for the next sign-in.
+\*\* $exp
+
 Processes added with WinRust: $added. Gone: $gone.
 
 WinRust: $(($b1.shell | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', ').
