@@ -31,7 +31,14 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   Start-Sleep 5
   & $exe run --len 30s 2>$null
   if ($LASTEXITCODE -ne 2) { throw "a second rs-replay was not refused (exit $LASTEXITCODE)" }
-  Start-Sleep ($wait - 5)
+  # working set every 30 s, to tell steady use from growth
+  $trace = @()
+  for ($left = $wait - 5; $left -gt 0; $left -= 30) {
+    Start-Sleep ([math]::Min(30, $left))
+    $p.Refresh()
+    $trace += [math]::Round($p.PrivateMemorySize64 / 1MB)
+  }
+  Write-Host "private MB every 30 s ($len, sound $sound): $($trace -join ' ')"
   $p.Refresh()
   if ($p.HasExited) { Get-Content $log, "$log.err" | Write-Host; throw "rs-replay ended early with $($p.ExitCode)" }
   $r = [ordered]@{ len = $len; sound = $sound }
@@ -80,6 +87,7 @@ $results = @()
 try {
   $results += Test-Len '30s' 30 45 'tone'
   $results += Test-Len '5m' 300 320 'on'
+  $results += Test-Len '2m' 120 150 'off'
 } finally {
   Stop-Process -Id $anim.Id -Force -ErrorAction SilentlyContinue
 }
