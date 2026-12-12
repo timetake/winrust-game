@@ -175,6 +175,31 @@ jobs:
           ### rs-tune on the CI VM: apply then restore (functional check only)
           aggressive tier changed $($changed.Count) services; after restore all $(($before -split "`n").Count) services have their original start mode. Anti-cheat check: ``$($g0 | Select-Object -First 1)``
           "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: rs-display (set a 4:3 desktop and restore on the CI VM; stretching and Alt+Tab need a real GPU and monitor)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = (Resolve-Path target\release\rs-display.exe).Path
+          $s0 = & $d status
+          $s0
+          & $d modes | Select-Object -First 12
+          $size = if ("$s0" -match 'desktop 800x600') { '1024x768' } else { '800x600' }
+          $set = & $d set $size
+          $setCode = $LASTEXITCODE
+          $set
+          if ($setCode -gt 1) { throw "rs-display set exited with $setCode" }
+          $s1 = & $d status
+          $s1
+          if (-not ("$s1" -match "desktop $size")) { throw "primary desktop is not $size after set" }
+          & $d restore
+          if ($LASTEXITCODE) { throw "rs-display restore exited with $LASTEXITCODE" }
+          $s2 = & $d status
+          if ("$s2" -ne "$s0") { "before: $s0"; "after:  $s2"; throw 'display configuration differs after restore' }
+          @"
+
+          ### rs-display on the CI VM (basic display adapter, one screen): set $size and restore (functional check only)
+          ``$(($set | Select-String 'applied in') -join ' ')`` - signals: $(($set | Select-String 'signal') -join '; '). Restore gives back the original configuration.
+          "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - name: Publish screenshots to the screens branch
         if: github.ref == 'refs/heads/main'
         shell: pwsh
@@ -201,5 +226,6 @@ jobs:
             target/release/rs-game.exe
             target/release/rs-bench.exe
             target/release/rs-tune.exe
+            target/release/rs-display.exe
             frame-*.bmp
             ci-idle.json

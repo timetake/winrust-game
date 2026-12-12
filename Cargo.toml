@@ -1,6 +1,6 @@
 [package]
 name = "winrust-game"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Lightweight, game-tuned Windows environment on WinRust: measurement, reversible tuning, game library"
@@ -20,10 +20,16 @@ name = "rs-tune"
 path = "src/bin/rs_tune.rs"
 test = false
 
+[[bin]]
+name = "rs-display"
+path = "src/bin/rs_display.rs"
+test = false
+
 [target.'cfg(windows)'.dependencies]
 # WinRust's shared crate: UI language (t!), the Game profile's EcoQoS loop, process helpers. Pinned to a reviewed commit.
 winrust-common = { git = "https://github.com/Lemxy/WinRust", rev = "c46def6e53f3c747c3c514b2b401f93291d2b04e" }
 windows-sys = { version = "0.61.2", features = [
+    "Win32_Devices_Display",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_GdiPlus",
