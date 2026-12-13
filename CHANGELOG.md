@@ -1,5 +1,13 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.2（2026-12-13）
+
+- v2.0 第二步，打包成可部署的 WIM：`rs-vhd capture --out D:\winrust-game.wim --yes` 把做好的 VHDX（精简过、带程序、**还没开过机**）
+  用 DISM 打包成一个 WIM。以后在任何电脑上 `rs-vhd create --wim D:\winrust-game.wim --index 1 --on D: --yes` 就得到同一个精简系统，
+  不用再 `--trim`、不用原版 ISO。类型：**已实现**。
+- 只打包没开过机的系统：镜像的 `\Users` 里有登录过的用户文件夹就拒绝（开过机的 Windows 绑定了第一台机器，要先 sysprep，这里不做）。
+- CI 验证：打包出的 WIM 只有一个镜像、名字对、里面有测试文件和 build.txt；在镜像里放一个用户文件夹后，打包被拒绝并写明原因。
+
 ## v2.0.0-alpha.1（2026-12-13）
 
 - v2.0 第一步，可重复部署的镜像：`rs-vhd create --wim <你的 ISO 里的 install.wim> --on D: --index <版本> --trim --tools --yes`

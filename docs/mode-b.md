@@ -68,6 +68,11 @@ bcdedit /displayorder {id} /addlast
 `create` 加 `--tools`：把和 rs-vhd 放在同一个文件夹里的 rs-*.exe 复制进镜像的 `\WinRustGame`，并写 `build.txt` 记下这个镜像是用什么做的。
 同一个 ISO、同样的参数、同一版程序，每次得到的镜像一样。进去以后在 `C:\WinRustGame` 里运行 `rs-env install`。
 
+## v2.0 第二步：打包成 WIM（`capture`）
+
+`create --trim --tools` 做好、**还没开机**时：`rs-vhd capture --out D:\winrust-game.wim --yes`。之后在任何电脑上
+`rs-vhd create --wim D:\winrust-game.wim --index 1 --on D: --yes` 得到一样的系统。开过机、登录过的不能打包（要 sysprep，这里不做）。
+
 ## 待实体机验证
 
 1. Secure Boot、TPM 下能否从 VHDX 正常启动（同一台机器、同一套固件，预期可以）。

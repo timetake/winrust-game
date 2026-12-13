@@ -78,6 +78,29 @@ try {
   if (-not ($build -contains 'image vhd-tiny.wim index 1') -or -not ($build -match '^tool rs-vhd\.exe \d+$')) { throw "--tools: build.txt is wrong: $($build -join ' | ')" }
 } finally { Dismount-DiskImage -ImagePath $file | Out-Null }
 
+# v2.0 capture: the never-started image into a WIM that create --wim can deploy elsewhere
+$cap = "$PWD\vhd-capture.wim"
+$code = V @('capture', '--out', $cap) vhd-cap-dry.txt
+if ($code -ne 2 -or (Test-Path $cap)) { throw "capture without --yes exited with $code or wrote a file" }
+$t = [Diagnostics.Stopwatch]::StartNew()
+$code = V @('capture', '--out', $cap, '--yes') vhd-cap.txt
+$capSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
+if ($code) { throw "capture exited with $code" }
+$wi = Get-WindowsImage -ImagePath $cap
+if (@($wi).Count -ne 1 -or $wi.ImageName -ne 'WinRust Game') { throw "captured WIM: $(@($wi).Count) image(s), name $($wi.ImageName)" }
+$files = dism /English /List-Image /ImageFile:$cap /Index:1 | Out-String
+if ($files -notmatch 'rs-vhd-marker\.txt' -or $files -notmatch 'build\.txt') { throw 'captured WIM lacks the image or the build note' }
+Write-Host "capture: ok in $capSecs s, $([math]::Round((Get-Item $cap).Length / 1MB, 1)) MB"
+# a signed-in profile in the image: capture must refuse
+$img = Mount-DiskImage -ImagePath $file -PassThru
+try {
+  $letter = ($img | Get-Disk | Get-Partition | Get-Volume | Where-Object DriveLetter).DriveLetter
+  New-Item -ItemType Directory -Force "${letter}:\Users\someone" | Out-Null
+} finally { Dismount-DiskImage -ImagePath $file | Out-Null }
+$code = V @('capture', '--out', "$PWD\vhd-capture2.wim", '--yes') vhd-cap-used.txt
+if ($code -ne 1 -or (Test-Path "$PWD\vhd-capture2.wim")) { throw "capture of a signed-in image exited with $code (expected 1, no file)" }
+if (-not (Select-String -Quiet 'signed in to \(someone\)' vhd-cap-used.txt)) { throw 'capture refusal does not name the profile' }
+
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--yes') vhd-again.txt
 if ($code -ne 1) { throw "second create exited with $code (expected 1)" }
 
@@ -131,7 +154,7 @@ Write-Host "tune-image: $tuned change(s) in the offline image, running system un
 ### rs-vhd on the CI VM (mode B, without the reboot)
 
 check, dry runs (with --trim listing the apps), a create that fails halfway cleaned up by remove, create (2 GB fixed VHDX + DISM + one boot entry) in $createSecs s, the image found inside the VHDX, the
-default boot entry unchanged, a second create refused, remove in $removeSecs s: boot configuration identical to before,
+default boot entry unchanged, capture into a WIM in $capSecs s (refused once a profile exists), a second create refused, remove in $removeSecs s: boot configuration identical to before,
 VHDX and record gone. tune-image (v1.2) wrote $tuned service/policy change(s) into an offline copy of this VM's hives
 and left the running system unchanged. Booting into it and Vanguard need a real PC.
 "@ | Add-Content $env:GITHUB_STEP_SUMMARY

@@ -62,6 +62,17 @@ pub fn diskpart_create(file: &str, size_gb: u64, letter: char) -> String {
     )
 }
 
+pub fn diskpart_attach(file: &str, letter: char) -> String {
+    format!("select vdisk file=\"{file}\"\nattach vdisk\nselect partition 1\nassign letter={letter}\nexit\n")
+}
+
+/// Folders in the image's \Users that mean someone has signed in to it: a captured image must be the one that has
+/// never started, because a started Windows is tied to its first machine until it is generalized (sysprep).
+pub fn profiles(names: &[String]) -> Vec<String> {
+    const BUILT_IN: [&str; 5] = ["default", "public", "all users", "default user", "desktop.ini"];
+    names.iter().filter(|n| !BUILT_IN.contains(&n.to_ascii_lowercase().as_str())).cloned().collect()
+}
+
 pub fn diskpart_detach(file: &str) -> String {
     format!("select vdisk file=\"{file}\"\ndetach vdisk\nexit\n")
 }
@@ -144,6 +155,14 @@ pub fn build_manifest(version: &str, wim: &str, index: &str, trimmed: bool, tool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_rules() {
+        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(profiles(&n(&["Default", "Public", "All Users", "Default User", "desktop.ini"])).is_empty());
+        assert_eq!(profiles(&n(&["Default", "Vincent"])), ["Vincent"]);
+        assert!(diskpart_attach(r"D:\WinRustGame\game.vhdx", 'W').contains("assign letter=W"));
+    }
 
     #[test]
     fn tools_and_manifest() {

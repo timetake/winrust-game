@@ -8,6 +8,8 @@
 //!     first start (list in winrust_game::vhd::TRIM_APPS; each can be put back from the Microsoft Store). --tools (v2.0)
 //!     copies the rs-*.exe programs next to rs-vhd into the image's \WinRustGame folder with build.txt (what it was built from).
 //!     The current Windows, the default entry and the firmware boot order are not touched.
+//! `rs-vhd capture --out <file.wim> [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
+//!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
 //! `rs-vhd tune-image <dir> [--tier safe|recommended|aggressive] [--yes]`   (v1.2) rs-tune's service start modes and
 //!     policies written offline into the Windows image at <dir> (its SYSTEM and SOFTWARE hives); create --trim runs it
 //!     at the recommended tier. Same list and reasons as rs-tune; the image is not running, so nothing else changes.
@@ -38,8 +40,8 @@ mod win {
     use winrust_game::env::journal_dir;
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
-        Rec, TRIM_APPS, appx_to_remove, build_manifest, diskpart_create, diskpart_detach, guid, is_tool, needed_bytes, offline_mode,
-        parse_record, reg_query_dword, start_value, vhd_device,
+        Rec, TRIM_APPS, appx_to_remove, build_manifest, diskpart_attach, diskpart_create, diskpart_detach, guid, is_tool, needed_bytes,
+        offline_mode, parse_record, profiles, reg_query_dword, start_value, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -355,6 +357,53 @@ mod win {
         Ok(())
     }
 
+    /// v2.0: the VHDX's Windows, trimmed and with the programs, as a WIM that `create --wim` deploys on any machine.
+    fn capture(args: &[String], yes: bool) -> Result<i32, String> {
+        let out = opt(args, "--out").ok_or("--out <file.wim> is needed")?;
+        if Path::new(out).exists() {
+            return Err(format!("{out} already exists; nothing changed"));
+        }
+        let Some(file) = recorded()?.into_iter().find_map(|r| if let Rec::File(f) = r { Some(f) } else { None }) else {
+            return Err("rs-vhd has made no VHDX to capture (rs-vhd create first)".into());
+        };
+        println!("plan: attach {file}, check nobody has signed in to it yet, DISM captures it into {out}, detach");
+        println!("deploy it later, on any PC: rs-vhd create --wim {out} --index 1 --on <D:> --yes");
+        if !yes {
+            println!("nothing changed; repeat with --yes (as administrator)");
+            return Ok(2);
+        }
+        admin()?;
+        let letter = free_letter().ok_or("no free drive letter")?;
+        diskpart(&diskpart_attach(&file, letter))?;
+        let res = (|| {
+            let users: Vec<String> = fs::read_dir(format!(r"{letter}:\Users"))
+                .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+                .unwrap_or_default();
+            let signed = profiles(&users);
+            if !signed.is_empty() {
+                return Err(format!(
+                    "this Windows has been started and signed in to ({}); only a never-started image can be captured for other machines",
+                    signed.join(", ")
+                ));
+            }
+            run(
+                "dism.exe",
+                &[
+                    "/English",
+                    "/Capture-Image",
+                    &format!("/ImageFile:{out}"),
+                    &format!(r"/CaptureDir:{letter}:\"),
+                    "/Name:WinRust Game",
+                    "/Compress:max",
+                ],
+            )
+        })();
+        diskpart(&diskpart_detach(&file))?;
+        res?;
+        println!("captured: {out}");
+        Ok(0)
+    }
+
     fn create(args: &[String], yes: bool) -> Result<i32, String> {
         if !recorded()?.is_empty() {
             return Err("rs-vhd already made a VHDX; run rs-vhd remove --yes first".into());
@@ -508,9 +557,10 @@ mod win {
                 println!("{} change(s) written into the image", done.len());
             }
             Some("remove") => return remove(yes),
+            Some("capture") => return capture(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--yes] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--yes] | capture --out <file.wim> [--yes] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }
