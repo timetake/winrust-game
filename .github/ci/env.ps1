@@ -44,6 +44,7 @@ function State {
     taskmgr = (Get-ItemProperty $ifeo -ErrorAction SilentlyContinue).Debugger
     settings = Test-Path "$env:ProgramFiles\rust-settings\rust-settings.exe"
     plugins = Plugins
+    replace = (Get-ItemProperty HKCU:\Software\rs-shell -Name ReplaceExplorer -ErrorAction SilentlyContinue).ReplaceExplorer
   }
 }
 function Diff($a, $b) {
@@ -75,10 +76,16 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 $code = Env @('install', 'recommended', '--yes') env-install.txt
 $installSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "rs-env install exited with $code" }
-# rs-shell ends Explorer once its autostart is done; without autostart markers (Explorer restarted by the earlier
-# rollback in this session, not a fresh sign-in) it waits out a 90 s grace first
-try { Wait 'WinRust shell up, Explorer gone' { (Count topbar) -ge 1 -and (Count explorer) -eq 0 } 180 }
-catch { Get-Content "$env:ProgramData\plugin-launcher\install.log" -Tail 30; throw "after install: topbar $(Count topbar), explorer $(Count explorer), rs-shell $(Count rs-shell)" }
+Wait 'topbar up' { (Count topbar) -ge 1 } 60
+# rs-shell ends the shell Explorer once its autostart is done (the shell step above saw it after 18 s, in a fresh
+# session). Here Explorer was restarted by that step's rollback, so this is recorded, not required: the real switch
+# happens at sign-in, which the VM cannot do.
+$t = [Diagnostics.Stopwatch]::StartNew()
+while ((Count explorer) -gt 0 -and $t.Elapsed.TotalSeconds -lt 150) { Start-Sleep 1 }
+$mode = if ((Count explorer) -eq 0) { "Explorer ended after $([int]$t.Elapsed.TotalSeconds) s" } else { 'Explorer still running after 150 s (same session, no sign-in)' }
+Write-Host $mode
+Write-Host "ReplaceExplorer = $((Get-ItemProperty HKCU:\Software\rs-shell -Name ReplaceExplorer -ErrorAction SilentlyContinue).ReplaceExplorer)"
+Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 15 -ErrorAction SilentlyContinue
 $s1 = State
 $changed = Diff $s0 $s1
 if ($s1.plugins -ne 'rtaskmgr-win32,topbar,rust-explorer,rust-settings') { throw "plugins after install: $($s1.plugins)" }
@@ -110,7 +117,7 @@ function Row($n, $j) { "| $n | $($j.processes) | $($j.threads) | $($j.ram_used_m
 
 ### rs-env on the CI VM (Windows Server, no GPU): one command each way, not a performance result
 
-install recommended --yes: $installSecs s ($svc services, $tsk tasks, 3 policies, 4 plugins). restore --yes: $restoreSecs s, then every
+$mode. install recommended --yes: $installSecs s ($svc services, $tsk tasks, 3 policies, 4 plugins). restore --yes: $restoreSecs s, then every
 service ($(($s0.services -split ';').Count)), task ($(($s0.tasks -split ';').Count)), policy, Winlogon shell value, the taskmgr.exe redirect and the plugin list as before.
 
 | state | processes | threads | RAM used | commit | shell working set | CPU busy |
