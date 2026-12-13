@@ -233,6 +233,65 @@ mod win {
         Ok(())
     }
 
+    /// Lets this process write an offline hive past its key permissions, as backup and restore tools do (some service
+    /// keys only take writes from the service manager or TrustedInstaller). Needs an administrator.
+    fn restore_privileges() -> Result<(), String> {
+        use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, LUID};
+        use windows_sys::Win32::Security::{
+            AdjustTokenPrivileges, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES,
+            TOKEN_PRIVILEGES,
+        };
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        unsafe {
+            let mut tok: HANDLE = std::ptr::null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut tok) == 0 {
+                return Err("cannot open the process token".into());
+            }
+            for name in ["SeRestorePrivilege", "SeBackupPrivilege"] {
+                let mut luid = LUID { LowPart: 0, HighPart: 0 };
+                LookupPrivilegeValueW(std::ptr::null(), w(name).as_ptr(), &mut luid);
+                let tp = TOKEN_PRIVILEGES {
+                    PrivilegeCount: 1,
+                    Privileges: [LUID_AND_ATTRIBUTES { Luid: luid, Attributes: SE_PRIVILEGE_ENABLED }],
+                };
+                // succeeds without the privilege too; GetLastError tells (ERROR_NOT_ALL_ASSIGNED = 1300)
+                if AdjustTokenPrivileges(tok, 0, &tp, 0, std::ptr::null_mut(), std::ptr::null_mut()) == 0 || GetLastError() == 1300 {
+                    CloseHandle(tok);
+                    return Err(format!("{name} not available (run as administrator)"));
+                }
+            }
+            CloseHandle(tok);
+        }
+        Ok(())
+    }
+
+    /// Sets a DWORD under HKLM\<sub> with backup-restore semantics (key permissions are not checked).
+    fn set_dword(sub: &str, name: &str, value: u32) -> Result<(), String> {
+        use windows_sys::Win32::System::Registry::{
+            HKEY, KEY_SET_VALUE, REG_DWORD, REG_OPTION_BACKUP_RESTORE, RegCloseKey, RegCreateKeyExW, RegSetValueExW,
+        };
+        let mut k: HKEY = std::ptr::null_mut();
+        let r = unsafe {
+            RegCreateKeyExW(
+                HKEY_LOCAL_MACHINE,
+                w(sub).as_ptr(),
+                0,
+                std::ptr::null(),
+                REG_OPTION_BACKUP_RESTORE,
+                KEY_SET_VALUE,
+                std::ptr::null(),
+                &mut k,
+                std::ptr::null_mut(),
+            )
+        };
+        if r != 0 {
+            return Err(format!(r"HKLM\{sub}: error {r}"));
+        }
+        let r = unsafe { RegSetValueExW(k, w(name).as_ptr(), 0, REG_DWORD, (&value as *const u32).cast(), 4) };
+        unsafe { RegCloseKey(k) };
+        if r == 0 { Ok(()) } else { Err(format!(r"HKLM\{sub}\{name}: error {r}")) }
+    }
+
     fn reg(args: &[&str]) -> Result<String, String> {
         let o = Command::new("reg.exe").args(args).output().map_err(|e| format!("reg: {e}"))?;
         let out = String::from_utf8_lossy(&o.stdout).into_owned();
@@ -246,6 +305,7 @@ mod win {
     /// v1.2: rs-tune's services and policies, offline, in the image at `dir`. Returns what it changed.
     fn tune_image(dir: &str, tier: Tier) -> Result<Vec<String>, String> {
         let (sys, soft) = (r"HKLM\WRG_SYSTEM", r"HKLM\WRG_SOFTWARE");
+        restore_privileges()?;
         reg(&["load", sys, &format!(r"{dir}\Windows\System32\config\SYSTEM")])?;
         let r = reg(&["load", soft, &format!(r"{dir}\Windows\System32\config\SOFTWARE")]).and_then(|_| {
             let mut done = vec![];
@@ -255,12 +315,11 @@ mod win {
                 Some(offline_mode(reg_query_dword(&out, "Start")?, reg_query_dword(&out, "DelayedAutostart") == Some(1)).to_owned())
             };
             for (svc, was) in plan(tier, current) {
-                reg(&["add", &key(svc.name), "/v", "Start", "/t", "REG_DWORD", "/d", &start_value(svc.to).to_string(), "/f"])?;
+                set_dword(&format!(r"WRG_SYSTEM\ControlSet001\Services\{}", svc.name), "Start", start_value(svc.to))?;
                 done.push(format!("service {} {was} -> {} ({})", svc.name, svc.to, svc.why));
             }
             for p in POLICIES.iter().filter(|p| p.tier <= tier) {
-                let k = p.key.replacen(r"HKLM\SOFTWARE", soft, 1);
-                reg(&["add", &k, "/v", p.name, "/t", "REG_DWORD", "/d", &p.value.to_string(), "/f"])?;
+                set_dword(&p.key.replacen(r"HKLM\SOFTWARE", "WRG_SOFTWARE", 1), p.name, p.value)?;
                 done.push(format!("policy {}\\{}={} ({})", p.key, p.name, p.value, p.why));
             }
             Ok(done)
