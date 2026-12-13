@@ -49,7 +49,8 @@ function State {
     replace = (Get-ItemProperty HKCU:\Software\rs-shell -Name ReplaceExplorer -ErrorAction SilentlyContinue).ReplaceExplorer
   }
 }
-function Diff($a, $b) {
+# not "Diff": that is a built-in alias of Compare-Object, and an alias wins over a function of the same name
+function StateDiff($a, $b) {
   foreach ($k in $a.Keys) {
     $x = $a[$k] -split ';'; $y = $b[$k] -split ';'
     Compare-Object $x $y | ForEach-Object { "$k $($_.InputObject) ($($_.SideIndicator))" }
@@ -71,7 +72,7 @@ $b0 = Bench 'stock' env-before.json
 
 $code = Env @('install', 'recommended') env-dry.txt
 if ($code -ne 2) { throw "install without --yes exited with $code (expected 2)" }
-$d = Diff $s0 (State)
+$d = StateDiff $s0 (State)
 if ($d -or (Test-Path $record)) { $d; throw 'install without --yes changed something' }
 
 $t = [Diagnostics.Stopwatch]::StartNew()
@@ -89,7 +90,7 @@ Write-Host $mode
 Write-Host "ReplaceExplorer = $((Get-ItemProperty HKCU:\Software\rs-shell -Name ReplaceExplorer -ErrorAction SilentlyContinue).ReplaceExplorer)"
 Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 15 -ErrorAction SilentlyContinue
 $s1 = State
-$changed = @(Diff $s0 $s1)
+$changed = @(StateDiff $s0 $s1)
 Write-Host "changed by install: $($changed.Count) line(s)"
 $changed | Select-Object -First 40 | ForEach-Object { Write-Host "  $_" }
 if ($s1.plugins -ne 'rtaskmgr-win32,topbar,rust-explorer,rust-settings') { throw "plugins after install: $($s1.plugins)" }
@@ -118,7 +119,7 @@ Start-Sleep 15
 $shellBack = ShellExplorers
 Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { Write-Host "explorer after restore: $($_.CommandLine)" }
 if (Test-Path $record) { throw 'rs-env record left after restore' }
-$bad = Diff $s0 (State)
+$bad = StateDiff $s0 (State)
 if ($bad) { $bad; throw "restore left $(@($bad).Count) difference(s)" }
 $b2 = Bench 'after restore' env-restored.json
 & $bench diff env-before.json env-installed.json
