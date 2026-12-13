@@ -67,7 +67,7 @@ bcdedit /displayorder {id} /addlast
 ```
 rs-vhd check --on D:                                        看能不能放（只读）
 rs-vhd create --wim E:\sources\install.wim --on D:          列出镜像里的版本
-rs-vhd create --wim E:\sources\install.wim --on D: --index 6 --size 128 --yes   （管理员）
+rs-vhd create --wim E:\sources\install.wim --on D: --index 6 --size 128 --trim --yes   （管理员）
 rs-vhd remove --yes                                          删掉启动项和文件
 ```
 
