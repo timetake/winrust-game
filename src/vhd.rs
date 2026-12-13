@@ -101,6 +101,31 @@ pub fn appx_to_remove(dism: &str) -> Vec<String> {
     out
 }
 
+/// v1.2: a service's start mode from its offline registry values (Start, DelayedAutostart), in rs-tune's words.
+pub fn offline_mode(start: u32, delayed: bool) -> &'static str {
+    match start {
+        0..=2 if delayed && start == 2 => "delayed-auto",
+        0..=2 => "auto",
+        3 => "demand",
+        _ => "disabled",
+    }
+}
+
+/// The Start value for rs-tune's target mode.
+pub fn start_value(mode: &str) -> u32 {
+    if mode == "demand" { 3 } else { 4 }
+}
+
+/// A REG_DWORD from `reg query <key> /v <name>` output (`    Start    REG_DWORD    0x2`; the words do not change with
+/// the language).
+pub fn reg_query_dword(out: &str, name: &str) -> Option<u32> {
+    out.lines().find_map(|l| {
+        let mut w = l.split_whitespace();
+        (w.next()? == name && w.next()? == "REG_DWORD").then_some(())?;
+        u32::from_str_radix(w.next()?.trim_start_matches("0x"), 16).ok()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +154,19 @@ mod tests {
         let dism = "Image Version: 10.0.26100.1742\n\nDisplayName : Clipchamp.Clipchamp\nVersion : 2.2.8.0\nPackageName : Clipchamp.Clipchamp_2.2.8.0_neutral_~_yxz26nhyzhsrt\nRegions : all\n\nDisplayName : Microsoft.GamingApp\nPackageName : Microsoft.GamingApp_2021.427.138.0_neutral_~_8wekyb3d8bbwe\n\nDisplayName : MSTeams\nPackageName : MSTeams_1.0.0.0_x64__8wekyb3d8bbwe\n";
         assert_eq!(appx_to_remove(dism), ["Clipchamp.Clipchamp_2.2.8.0_neutral_~_yxz26nhyzhsrt", "MSTeams_1.0.0.0_x64__8wekyb3d8bbwe"]);
         assert!(TRIM_APPS.iter().all(|(a, _)| !a.contains("Xbox") && !a.contains("Gaming") && !a.contains("Store")));
+    }
+
+    #[test]
+    fn offline_registry() {
+        let out = "\r\nHKEY_LOCAL_MACHINE\\WRG_SYSTEM\\ControlSet001\\Services\\TrkWks\r\n    Start    REG_DWORD    0x2\r\n";
+        assert_eq!(reg_query_dword(out, "Start"), Some(2));
+        assert_eq!(reg_query_dword(out, "DelayedAutostart"), None);
+        assert_eq!(reg_query_dword("    StartType    REG_DWORD    0x2", "Start"), None);
+        assert_eq!(
+            (offline_mode(2, false), offline_mode(2, true), offline_mode(3, true), offline_mode(4, false)),
+            ("auto", "delayed-auto", "demand", "disabled")
+        );
+        assert_eq!((start_value("demand"), start_value("disabled")), (3, 4));
     }
 
     #[test]

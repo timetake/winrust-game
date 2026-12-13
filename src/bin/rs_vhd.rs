@@ -7,6 +7,9 @@
 //!     boot menu entry added last. --trim (v1.1) also removes preinstalled Store apps from the image before its
 //!     first start (list in winrust_game::vhd::TRIM_APPS; each can be put back from the Microsoft Store).
 //!     The current Windows, the default entry and the firmware boot order are not touched.
+//! `rs-vhd tune-image <dir> [--tier safe|recommended|aggressive] [--yes]`   (v1.2) rs-tune's service start modes and
+//!     policies written offline into the Windows image at <dir> (its SYSTEM and SOFTWARE hives); create --trim runs it
+//!     at the recommended tier. Same list and reasons as rs-tune; the image is not running, so nothing else changes.
 //! `rs-vhd remove [--yes]`                        deletes that boot entry and that file, nothing else
 //! `rs-vhd status`                                what rs-vhd made (read-only)
 //!
@@ -32,8 +35,10 @@ mod win {
     use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
     use windows_sys::Win32::System::SystemInformation::{FIRMWARE_TYPE, GetFirmwareType, GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use winrust_game::env::journal_dir;
+    use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
-        Rec, TRIM_APPS, appx_to_remove, diskpart_create, diskpart_detach, guid, needed_bytes, parse_record, vhd_device,
+        Rec, TRIM_APPS, appx_to_remove, diskpart_create, diskpart_detach, guid, needed_bytes, offline_mode, parse_record, reg_query_dword,
+        start_value, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -220,10 +225,52 @@ mod win {
                 Err(e) => println!("warning: {e}; kept"),
             }
         }
-        let list: String = gone.iter().map(|p| p.clone() + "\r\n").collect();
-        fs::write(format!("{letter}:\\WinRustGame-removed-apps.txt"), list).map_err(|e| e.to_string())?;
         println!("removed {} of {} preinstalled app(s) found from the list; put any back from the Microsoft Store", gone.len(), pkgs.len());
+        let tuned = tune_image(&format!("{letter}:"), Tier::Recommended)?;
+        tuned.iter().for_each(|t| println!("  {t}"));
+        let list: String = gone.iter().map(|p| format!("app {p}\r\n")).chain(tuned.iter().map(|t| t.clone() + "\r\n")).collect();
+        fs::write(format!("{letter}:\\WinRustGame-trim.txt"), list).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    fn reg(args: &[&str]) -> Result<String, String> {
+        let o = Command::new("reg.exe").args(args).output().map_err(|e| format!("reg: {e}"))?;
+        let out = String::from_utf8_lossy(&o.stdout).into_owned();
+        if o.status.success() {
+            Ok(out)
+        } else {
+            Err(format!("reg {} failed: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim()))
+        }
+    }
+
+    /// v1.2: rs-tune's services and policies, offline, in the image at `dir`. Returns what it changed.
+    fn tune_image(dir: &str, tier: Tier) -> Result<Vec<String>, String> {
+        let (sys, soft) = (r"HKLM\WRG_SYSTEM", r"HKLM\WRG_SOFTWARE");
+        reg(&["load", sys, &format!(r"{dir}\Windows\System32\config\SYSTEM")])?;
+        let r = reg(&["load", soft, &format!(r"{dir}\Windows\System32\config\SOFTWARE")]).and_then(|_| {
+            let mut done = vec![];
+            let key = |n: &str| format!(r"{sys}\ControlSet001\Services\{n}");
+            let current = |n: &str| {
+                let out = reg(&["query", &key(n)]).ok()?;
+                Some(offline_mode(reg_query_dword(&out, "Start")?, reg_query_dword(&out, "DelayedAutostart") == Some(1)).to_owned())
+            };
+            for (svc, was) in plan(tier, current) {
+                reg(&["add", &key(svc.name), "/v", "Start", "/t", "REG_DWORD", "/d", &start_value(svc.to).to_string(), "/f"])?;
+                done.push(format!("service {} {was} -> {} ({})", svc.name, svc.to, svc.why));
+            }
+            for p in POLICIES.iter().filter(|p| p.tier <= tier) {
+                let k = p.key.replacen(r"HKLM\SOFTWARE", soft, 1);
+                reg(&["add", &k, "/v", p.name, "/t", "REG_DWORD", "/d", &p.value.to_string(), "/f"])?;
+                done.push(format!("policy {}\\{}={} ({})", p.key, p.name, p.value, p.why));
+            }
+            Ok(done)
+        });
+        // always unloaded, also after a failure, or the image's hives stay locked
+        let u1 = reg(&["unload", soft]);
+        let u2 = reg(&["unload", sys]);
+        let done = r?;
+        u1.and(u2)?;
+        Ok(done)
     }
 
     fn create(args: &[String], yes: bool) -> Result<i32, String> {
@@ -352,10 +399,30 @@ mod win {
                 }
             }
             Some("create") => return create(args, yes),
+            Some("tune-image") => {
+                let dir =
+                    args.get(1).filter(|d| !d.starts_with("--")).ok_or("tune-image needs the image folder (a mounted image, like V:)")?;
+                let dir = dir.trim_end_matches('\\');
+                if !Path::new(&format!(r"{dir}\Windows\System32\config\SYSTEM")).is_file() {
+                    return Err(format!(r"{dir}\Windows\System32\config\SYSTEM not found: not a Windows image"));
+                }
+                let tier = Tier::parse(opt(args, "--tier").unwrap_or("recommended")).ok_or("--tier is safe, recommended or aggressive")?;
+                if !yes {
+                    println!(
+                        "would write rs-tune {} service start modes and policies into the image at {dir}; repeat with --yes (as administrator)",
+                        tier.name()
+                    );
+                    return Ok(2);
+                }
+                admin()?;
+                let done = tune_image(dir, tier)?;
+                done.iter().for_each(|t| println!("  {t}"));
+                println!("{} change(s) written into the image", done.len());
+            }
             Some("remove") => return remove(yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--yes] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }

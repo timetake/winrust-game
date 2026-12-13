@@ -87,11 +87,46 @@ if (Test-Path $record) { throw 'record left after remove' }
 $b1 = Boot
 if ($b1 -ne $b0) { Compare-Object ($b0 -split "`n") ($b1 -split "`n") | Out-String | Write-Host; throw 'boot configuration differs after remove' }
 
+# v1.2 tune-image: rs-tune's service start modes and policies written into an offline image's hives. The image here is
+# a copy of this VM's own SYSTEM and SOFTWARE hives; the running system must not change.
+New-Item -ItemType Directory img\Windows\System32\config -Force | Out-Null
+reg save HKLM\SYSTEM img\Windows\System32\config\SYSTEM /y | Out-Null
+reg save HKLM\SOFTWARE img\Windows\System32\config\SOFTWARE /y | Out-Null
+$svcs = 'dmwappushservice', 'edgeupdate', 'edgeupdatem', 'RemoteRegistry', 'TrkWks', 'wisvc'
+$live0 = $svcs | ForEach-Object { "$_=$((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$_" -Name Start -ErrorAction SilentlyContinue).Start)" }
+$code = V @('tune-image', "$PWD\img") vhd-tune-dry.txt
+if ($code -ne 2) { throw "tune-image without --yes exited with $code (expected 2)" }
+$code = V @('tune-image', "$PWD\img", '--yes') vhd-tune.txt
+if ($code) { throw "tune-image exited with $code" }
+reg load HKLM\CHK_SYS "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
+reg load HKLM\CHK_SOFT "$PWD\img\Windows\System32\config\SOFTWARE" | Out-Null
+try {
+  $want = @{ dmwappushservice = 4; edgeupdate = 4; edgeupdatem = 4; RemoteRegistry = 4; TrkWks = 3; wisvc = 4 }
+  foreach ($n in $want.Keys) {
+    $v = (Get-ItemProperty "HKLM:\CHK_SYS\ControlSet001\Services\$n" -Name Start -ErrorAction SilentlyContinue).Start
+    Write-Host "offline $n Start = $v"
+    if ($null -ne $v -and $v -lt $want[$n]) { throw "offline $n Start is $v, expected $($want[$n]) or quieter" }
+  }
+  foreach ($p in 'Microsoft\Edge|StartupBoostEnabled', 'Microsoft\Edge|BackgroundModeEnabled', 'Microsoft\Dsh|AllowNewsAndInterests') {
+    $k, $n = $p -split '\|'
+    $v = (Get-ItemProperty "HKLM:\CHK_SOFT\Policies\$k" -Name $n -ErrorAction SilentlyContinue).$n
+    if ($v -ne 0) { throw "offline policy $p is '$v', expected 0" }
+  }
+} finally {
+  [gc]::Collect(); reg unload HKLM\CHK_SOFT | Out-Null; reg unload HKLM\CHK_SYS | Out-Null
+}
+$live1 = $svcs | ForEach-Object { "$_=$((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$_" -Name Start -ErrorAction SilentlyContinue).Start)" }
+if (($live0 -join ';') -ne ($live1 -join ';')) { throw "the running system changed: $($live0 -join ';') -> $($live1 -join ';')" }
+if (Test-Path HKLM:\WRG_SYSTEM) { throw 'rs-vhd left the image hive loaded' }
+$tuned = @(Get-Content vhd-tune.txt | Select-String '^\s+(service|policy) ').Count
+Write-Host "tune-image: $tuned change(s) in the offline image, running system unchanged"
+
 @"
 
 ### rs-vhd on the CI VM (mode B, without the reboot)
 
 check, dry runs (with --trim listing the apps), a create that fails halfway cleaned up by remove, create (2 GB fixed VHDX + DISM + one boot entry) in $createSecs s, the image found inside the VHDX, the
 default boot entry unchanged, a second create refused, remove in $removeSecs s: boot configuration identical to before,
-VHDX and record gone. Booting into it and Vanguard need a real PC.
+VHDX and record gone. tune-image (v1.2) wrote $tuned service/policy change(s) into an offline copy of this VM's hives
+and left the running system unchanged. Booting into it and Vanguard need a real PC.
 "@ | Add-Content $env:GITHUB_STEP_SUMMARY
