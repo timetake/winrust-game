@@ -14,7 +14,7 @@ function Env([string[]]$a, $log) {
   # not '&': the installer starts programs that never exit (topbar, rs-shell) and they hold an inherited pipe open
   $p = Start-Process $rsenv -ArgumentList ($a + @('--winrust', $wr)) -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
   if (-not $p.WaitForExit(900000)) { throw "rs-env $a still running after 15 min" }
-  Get-Content $log, "$log.err"
+  Get-Content $log, "$log.err" | Write-Host
   $p.ExitCode
 }
 function Bench($label, $out) {
