@@ -7,6 +7,10 @@ rs-session run VALORANT-Win64-Shipping.exe --all      等游戏启动，开会�
 rs-session run <游戏.exe> --lean-shell --eco          只开其中几项（做 A/B 时一项一项开）
 rs-session auto --all                                 v1.3：不用写游戏名，常驻后台；哪个程序进了独占全屏就给它开会话，退出就收尾，再等下一个
 rs-session auto --all --borderless                    无边框全屏也算（Windows 分不清无边框游戏和全屏视频，所以默认不算）
+rs-session run VALORANT-Win64-Shipping.exe --all --display 1280x960
+                                                      v1.4：游戏一启动就设好 4:3 拉伸桌面（还没进全屏），退出就还原
+rs-session auto --all --display VALORANT-Win64-Shipping.exe=1280x960
+                                                      自动模式里同样，可以写多个 --display
 rs-session restore                                    上次会话没正常结束（被强关、断电）时，把它留下的改动改回去
 ```
 

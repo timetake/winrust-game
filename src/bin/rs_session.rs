@@ -37,7 +37,7 @@ mod win {
     use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
-    use winrust_game::session::{LEAN, State, auto_game, hog, keep};
+    use winrust_game::session::{LEAN, State, auto_game, display_for, hog, keep};
 
     const TICK: Duration = Duration::from_secs(1);
     const AUTO_TICK: Duration = Duration::from_secs(2);
@@ -112,7 +112,20 @@ mod win {
         if proc::elevated() { launch::program(&runtime_exe()) } else { std::process::Command::new(runtime_exe()).spawn().is_ok() }
     }
 
+    /// rs-display, next to this program.
+    fn rs_display(args: &[&str]) -> Option<i32> {
+        let exe = std::env::current_exe().ok()?.with_file_name("rs-display.exe");
+        let st = std::process::Command::new(&exe).args(args).status();
+        if let Err(e) = &st {
+            eprintln!("rs-session: {}: {e}", exe.display());
+        }
+        st.ok()?.code()
+    }
+
     fn undo(s: &mut State) {
+        if s.display && rs_display(&["restore"]) == Some(0) {
+            s.display = false;
+        }
         for (pid, born, prio) in s.eco.drain(..) {
             unthrottle(pid, born, prio);
         }
@@ -145,19 +158,38 @@ mod win {
                 }
                 let n = s.eco.len();
                 undo(&mut s);
-                println!("restored: {n} programs out of efficiency mode{}", if s.runtime { "" } else { ", ShellAppRuntime running" });
+                println!(
+                    "restored: {n} programs out of efficiency mode{}{}",
+                    if s.runtime { "" } else { ", ShellAppRuntime running" },
+                    if s.display { "; the display was NOT restored (run rs-display restore)" } else { "" }
+                );
                 if s.is_empty() { 0 } else { 1 }
             }
-            Some("run") if args.len() >= 2 && !args[1].starts_with("--") => {
-                let (lean, eco, standby) = (flag("--lean-shell"), flag("--eco"), flag("--standby"));
-                run(&args[1], lean, eco, standby, args.iter().any(|a| a == "--verbose"))
-            }
-            Some("auto") => {
-                let (lean, eco, standby) = (flag("--lean-shell"), flag("--eco"), flag("--standby"));
-                auto(lean, eco, standby, args.iter().any(|a| a == "--borderless"), args.iter().any(|a| a == "--verbose"))
+            Some(cmd @ ("run" | "auto")) if cmd == "auto" || args.len() >= 2 && !args[1].starts_with("--") => {
+                let game = (cmd == "run").then(|| args[1].as_str());
+                let displays = match display_for(&args, game) {
+                    Ok(d) => d,
+                    Err(e) => {
+                        eprintln!("rs-session: {e}");
+                        return 2;
+                    }
+                };
+                let o = Opts {
+                    lean: flag("--lean-shell"),
+                    eco: flag("--eco"),
+                    standby: flag("--standby"),
+                    verbose: args.iter().any(|a| a == "--verbose"),
+                    displays,
+                };
+                match game {
+                    Some(g) => run(g, &o),
+                    None => auto(&o, args.iter().any(|a| a == "--borderless")),
+                }
             }
             _ => {
-                eprintln!("usage: rs-session run <game.exe> | auto [--borderless]  [--lean-shell] [--eco] [--standby] [--all] | restore");
+                eprintln!(
+                    "usage: rs-session run <game.exe> [--display 1280x960] | auto [--borderless] [--display game.exe=1280x960]  [--lean-shell] [--eco] [--standby] [--all] | restore"
+                );
                 2
             }
         }
@@ -184,20 +216,31 @@ mod win {
         auto_game(quns, borderless, &exe).then_some(exe)
     }
 
-    fn auto(lean: bool, eco: bool, standby: bool, borderless: bool, verbose: bool) -> i32 {
+    struct Opts {
+        lean: bool,
+        eco: bool,
+        standby: bool,
+        verbose: bool,
+        /// (game exe, desktop size): set the stretched desktop as soon as that game starts, before it goes fullscreen
+        displays: Vec<(String, String)>,
+    }
+
+    fn auto(o: &Opts, borderless: bool) -> i32 {
         start();
         println!("watching for a fullscreen game (exclusive{})", if borderless { " or borderless" } else { "" });
         let mut worst = 0;
         while !STOP.load(Ordering::SeqCst) {
-            if let Some(game) = fullscreen_game(borderless) {
-                worst = worst.max(session(&game, lean, eco, standby, verbose));
+            // a game with a --display size is caught when it starts, so its desktop is ready before it goes fullscreen
+            let listed = o.displays.iter().map(|d| d.0.clone()).find(|g| running(g));
+            if let Some(game) = listed.or_else(|| fullscreen_game(borderless)) {
+                worst = worst.max(session(&game, o));
             }
             std::thread::sleep(AUTO_TICK);
         }
         worst
     }
 
-    fn run(game: &str, lean: bool, eco: bool, standby: bool, verbose: bool) -> i32 {
+    fn run(game: &str, o: &Opts) -> i32 {
         start();
         println!("waiting for {game}");
         while !running(game) {
@@ -206,11 +249,23 @@ mod win {
             }
             std::thread::sleep(TICK);
         }
-        session(game, lean, eco, standby, verbose)
+        session(game, o)
     }
 
-    fn session(game: &str, lean: bool, eco: bool, standby: bool, verbose: bool) -> i32 {
+    fn session(game: &str, o: &Opts) -> i32 {
+        let (lean, eco, standby, verbose) = (o.lean, o.eco, o.standby, o.verbose);
         let mut s = State::default();
+        if let Some((_, size)) = o.displays.iter().find(|d| d.0.eq_ignore_ascii_case(game)) {
+            s.display = true;
+            save(&s); // recorded before the change
+            match rs_display(&["set", size]) {
+                Some(0 | 1) => println!("{game}: desktop {size} stretched"),
+                _ => {
+                    println!("{game}: rs-display set {size} failed; the session goes on without it");
+                    undo(&mut s);
+                }
+            }
+        }
         let lean = lean && {
             let explorer = !proc::shell_explorers().is_empty();
             if explorer {
@@ -314,6 +369,9 @@ mod win {
             secs(start),
             if s.runtime { "; ShellAppRuntime NOT restarted" } else { "" }
         );
+        if s.display {
+            println!("the display was NOT restored: run rs-display restore");
+        }
         if s.is_empty() { 0 } else { 1 }
     }
 }

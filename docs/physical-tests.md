@@ -7,7 +7,7 @@ CI 只能证明能编译、能切换、能还原，**不能证明性能变好**�
 
 | # | 测什么 | 大约 | 要准备 | 记下哪些数 | 一条命令还原 | 详细步骤 |
 |---|---|---|---|---|---|---|
-| 1 | 4:3 拉伸（无黑边）+ Alt+Tab | 20 分钟 | 手机能录 120–240 帧；Valorant 设成 1280x960 全屏 | Alt+Tab 切出和切回各 5 次：主屏黑屏多少毫秒、副屏有没有闪/卡；画面是不是拉满没黑边 | `rs-display restore` | [display-test.md](display-test.md) |
+| 1 | 4:3 拉伸（无黑边）+ Alt+Tab | 20 分钟 | 手机能录 120–240 帧；Valorant 设成 1280x960 全屏 | Alt+Tab 切出和切回各 5 次：主屏黑屏多少毫秒、副屏有没有闪/卡；画面是不是拉满没黑边 | `rs-display restore` | [display-test.md](display-test.md)（v1.4 起可加做 C：`rs-session --display` 自动设置和还原） |
 | 2 | 外壳替换（WinRust 部件） | 20 分钟 | 关掉其他程序 | 替换前后各重新登录一次跑 `rs-bench idle`：内存、进程数、线程数、CPU | `WinRust.exe rollback --yes` | [shell-swap.md](shell-swap.md) |
 | 3 | 游戏会话 rs-session | 30 分钟 | 安装 PresentMon；训练场固定路线 60 秒 | 不开 3 次、开 3 次：平均 FPS、1% Low、帧时间；`rs-bench diff` 的结果 | `rs-session restore`（只在会话没正常结束时需要） | [session.md](session.md) |
 | 4 | 回放 rs-replay | 30 分钟 | 同 3；耳机或音箱 | 是否 `(hardware)` 编码；开/不开录制的 FPS 和 1% Low；30 秒和 5 分钟保存耗时；声音是否对得上；5 分钟内内存是不是一直涨 | `rs-replay stop` | [replay.md](replay.md) |

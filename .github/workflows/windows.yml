@@ -286,6 +286,26 @@ jobs:
           if ("$($hog.PriorityClass)" -ne $before -or (Test-Path $state)) { throw "restore: hog $($hog.PriorityClass), state file left: $(Test-Path $state)" }
           Stop-Process $hog -Force
 
+          # --display: the 4:3 desktop is set when the game starts and given back when it ends
+          $d = (Resolve-Path target\release\rs-display.exe).Path
+          $d0 = "$(& $d status)"
+          $size = if ($d0 -match 'desktop 800x600') { '1024x768' } else { '800x600' }
+          $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--display', $size -PassThru -NoNewWindow -RedirectStandardOutput disp.txt -RedirectStandardError disp.err
+          Start-Sleep 2
+          $g = Start-Process "$env:RUNNER_TEMP\game.exe" -ArgumentList '-n', '12', '127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 6
+          $d1 = "$(& $d status)"
+          $dispSaved = (Test-Path $state) -and (Select-String -Quiet '^display$' $state)
+          $g.WaitForExit()
+          if (-not $s.WaitForExit(30000)) { Get-Content disp.txt; throw 'rs-session --display did not end after the game' }
+          $d2 = "$(& $d status)"
+          Get-Content disp.txt, disp.err
+          if ($s.ExitCode) { throw "rs-session --display exited with $($s.ExitCode)" }
+          if ($d1 -notmatch "desktop $size") { throw "desktop is not $size during the game: $d1" }
+          if (-not $dispSaved) { throw 'the display change was not in the state file during the session' }
+          if ($d2 -ne $d0) { "before: $d0"; "after:  $d2"; throw 'display not given back after the game' }
+          if (Test-Path $state) { throw 'state file left after the --display session' }
+
           # auto mode: nothing is fullscreen on the CI VM, so it must sit idle, cheaply, and change nothing
           $a = Start-Process $rs -ArgumentList 'auto', '--all', '--borderless' -PassThru -NoNewWindow -RedirectStandardOutput auto.txt -RedirectStandardError auto.err
           Start-Sleep 20
@@ -301,6 +321,7 @@ jobs:
           @"
 
           rs-session auto, 20 s idle on the VM: $autoCpu ms CPU, $autoWs MB working set, no session started.
+          rs-session --display $size: desktop set when the fake game started, original configuration back when it ended.
 
           ### rs-session on the CI VM (functional check only)
           A CPU hog went to efficiency mode while the fake game ran ($during) and back afterwards ($after); the state file was
