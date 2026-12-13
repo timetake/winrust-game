@@ -1,0 +1,55 @@
+# 方式 B 评估：第二个 Windows 11 装在 VHDX 里原生启动
+
+结论：**可行，作为可选的第二条路；方式 A（rs-env）仍是主线。** 方式 B 的价值不是“更多精简”，而是一个**干净的新系统**：
+没有你这几年装的软件、后台程序和驱动残留，同时现有 Windows 11 一点不动，删掉一个文件和一条启动项就回到原样。
+
+## 两种方式对比
+
+| | 方式 A：rs-env（当前系统） | 方式 B：VHDX 原生启动 |
+|---|---|---|
+| 是什么 | 在现有 Windows 11 上精简 + 替换组件 | 同一块盘上的一个 `.vhdx` 文件里装第二个 Windows 11，开机菜单选择 |
+| 内核、驱动、DirectX | 原样 | 原样：原生启动不是虚拟机，直接跑在硬件上（不经过 Hyper-V） |
+| 恢复 | `rs-env restore --yes`（CI 验证逐项一致） | 删启动项 + 删文件；现有系统从没被改过 |
+| 后台程序 | 你已装的软件都还在 | 只有新系统自带的，加上你选择装的 |
+| 磁盘 | 不额外占 | 固定大小 VHDX，建议 ≥ 128 GB，另加页面文件空间 |
+| 已实现 | 是（v0.14） | 否（本文是评估） |
+
+## 硬限制（来自微软文档）
+
+- **只支持 VHDX 格式**（Windows 10 及以后）。来源：Microsoft Learn《Boot to a virtual hard disk》。
+- **放 VHDX 的分区不能开 BitLocker**，VHDX 里面的分区也不能开 BitLocker。Windows 11 常默认开了设备加密，
+  所以要放到一个**没加密的分区**（比如第二块盘）。**rs-vhd 不会替你关 BitLocker**，加密的分区直接拒绝。
+  来源：《Understanding Virtual Hard Disks with Native Boot》。
+- **不支持休眠**（睡眠可以），所以“快速启动”在 VHDX 系统里不可用。对游戏机影响不大。
+- **页面文件在 VHDX 外面**，放在宿主分区上；宿主分区要留出这部分空间。动态 VHDX 开机会撑到最大尺寸，所以直接用固定大小。
+- 不能嵌套、不能放在网络共享上、宿主分区不能是动态磁盘。
+- 大版本升级：2022 年之后可以在 VHDX 系统里直接升级（社区报告）；24H2 新版安装程序装进 VHDX 有问题，
+  rs-vhd 不走安装程序，而是用 DISM 把你自己下载的官方镜像（install.wim/esd）直接写进 VHDX，绕开这个问题。
+
+## 启动项怎么加（只加一条，不改现有的）
+
+不用 `bcdboot`：它默认会把新系统设为默认、调整 UEFI 启动顺序，还会把新镜像的启动文件复制到 EFI 分区
+（和 Secure Boot 吊销列表有关，混用有风险）。改用：
+
+```
+bcdedit /copy {current} /d "WinRust Game"          → 得到新 {id}
+bcdedit /set {id} device   vhd=[D:]\WinRustGame\game.vhdx
+bcdedit /set {id} osdevice vhd=[D:]\WinRustGame\game.vhdx
+bcdedit /displayorder {id} /addlast
+```
+
+现有启动管理器文件、默认系统、UEFI 启动顺序都不动。还原：`bcdedit /delete {id}`，再删文件。
+
+## 待实体机验证
+
+1. Secure Boot、TPM 下能否从 VHDX 正常启动（同一台机器、同一套固件，预期可以）。
+2. **Vanguard / Valorant 在 VHDX 系统里能否正常运行**：没找到公开的说法，必须实测。
+3. 磁盘读写开销：VHDX 有一层文件映射，游戏加载时间可能略慢，帧时间预期无差别。用 rs-bench 和游戏加载时间对比。
+4. 激活：同一台机器的数字许可证一般会自动激活同版本，需确认。
+
+## 计划
+
+v0.15 `rs-vhd`：`check`（列出上面每一项：分区是否加密、剩余空间、UEFI、Secure Boot、版本）、
+`create --wim <你的镜像> --on D: --size 128 --yes`（固定大小 VHDX + DISM 写入 + 只加一条启动项）、
+`remove --yes`（删启动项和文件）。CI 能验证创建、写入、加启动项、删除；**能否启动和 Vanguard 只能你在实体机上验证。**
+创建好的新系统里再跑 `rs-env install`，两种方式可以叠加。
