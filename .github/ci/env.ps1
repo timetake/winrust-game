@@ -75,7 +75,9 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 $code = Env @('install', 'recommended', '--yes') env-install.txt
 $installSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "rs-env install exited with $code" }
-try { Wait 'WinRust shell up, Explorer gone' { (Count topbar) -ge 1 -and (Count explorer) -eq 0 } 90 }
+# rs-shell ends Explorer once its autostart is done; without autostart markers (Explorer restarted by the earlier
+# rollback in this session, not a fresh sign-in) it waits out a 90 s grace first
+try { Wait 'WinRust shell up, Explorer gone' { (Count topbar) -ge 1 -and (Count explorer) -eq 0 } 180 }
 catch { Get-Content "$env:ProgramData\plugin-launcher\install.log" -Tail 30; throw "after install: topbar $(Count topbar), explorer $(Count explorer), rs-shell $(Count rs-shell)" }
 $s1 = State
 $changed = Diff $s0 $s1
