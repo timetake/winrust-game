@@ -1,5 +1,13 @@
 # 版本记录 / Changelog
 
+## v0.14.0（2026-12-13）
+
+- 整套环境一条命令：`rs-env install [档] --yes` 依次调用 `rs-tune` 和 WinRust 安装程序，装上精简、外壳、rtaskmgr、rust-settings
+  （`--search` 另装 rust-search）；`rs-env restore --yes` 按相反顺序全部还原。**已实现；收益待实体机。** 见 [docs/env.md](docs/env.md)。
+- 只还原自己装的：之前就有的插件和 `rs-tune` 改动不碰；不用 WinRust 的 `rollback`（会卸掉所有插件），不传 `--lang`（会改界面语言）。
+- 装之前和之后各跑一次 `rs-tune check`，反作弊前提被改坏就报错。
+- CI：干跑不改任何东西；装上后插件、任务管理器重定向、策略都到位；还原后服务、计划任务、策略、Winlogon、插件列表和原来一致。
+
 ## v0.13.0（2026-12-12）
 
 - 组件替换 2：任务管理器用 WinRust 的 **rtaskmgr-win32**，设置用 **rust-settings**。**已实现（WinRust 的插件）；游戏内和 Vanguard 待实体机。**

@@ -1,0 +1,117 @@
+//! rs-env's plan: which steps one `install` makes, how they are written down, and the order `restore` undoes them.
+//! The steps themselves are rs-tune and WinRust's own installer; rs-env only sequences them and remembers what it did.
+use crate::tune::Tier;
+
+/// WinRust plugins in the order of WinRust's own plugin table. Its installer installs in this order and its rollback
+/// uninstalls in reverse (rust-explorer before topbar, else the session is left with no panel and no shell).
+pub const TABLE: [&str; 5] = ["rust-search", "rtaskmgr-win32", "topbar", "rust-explorer", "rust-settings"];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    Tune(Tier),
+    Plugin(&'static str),
+}
+
+impl Step {
+    pub fn line(self) -> String {
+        match self {
+            Step::Tune(t) => format!("tune {}", t.name()),
+            Step::Plugin(p) => format!("plugin {p}"),
+        }
+    }
+    fn parse(l: &str) -> Option<Step> {
+        match l.trim().split_once(' ')? {
+            ("tune", t) => Tier::parse(t).map(Step::Tune),
+            ("plugin", p) => TABLE.iter().find(|&&x| x == p).map(|&x| Step::Plugin(x)),
+            _ => None,
+        }
+    }
+}
+
+/// What `install` does: rs-tune first (unless it already has changes of its own, which stay its own), then each plugin
+/// that is not installed yet. A plugin that was already there is left to whoever installed it.
+pub fn plan(tier: Option<Tier>, search: bool, installed: &[String], tune_in_use: bool) -> Vec<Step> {
+    let mut v = vec![];
+    if let Some(t) = tier.filter(|_| !tune_in_use) {
+        v.push(Step::Tune(t));
+    }
+    for p in TABLE {
+        if (p != "rust-search" || search) && !installed.iter().any(|x| x == p) {
+            v.push(Step::Plugin(p));
+        }
+    }
+    v
+}
+
+/// The steps a state file records; an unknown line is an error, so restore never guesses.
+pub fn parse_state(text: &str) -> Result<Vec<Step>, usize> {
+    text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()).map(|(i, l)| Step::parse(l).ok_or(i + 1)).collect()
+}
+
+/// Reverse of install: plugins in reverse table order, then rs-tune (both may set PcaSvc and the like, and each journal
+/// holds the value from before its own change).
+pub fn undo_order(done: &[Step]) -> Vec<Step> {
+    let mut v: Vec<Step> = TABLE.iter().rev().filter(|&&p| done.contains(&Step::Plugin(p))).map(|&p| Step::Plugin(p)).collect();
+    v.extend(done.iter().filter(|s| matches!(s, Step::Tune(_))).copied());
+    v
+}
+
+/// The word `plugin-launcher list` prints for an installed plugin, in each of its languages. `--lang` is not passed
+/// because it also changes the user's WinRust language.
+const INSTALLED: [&str; 5] = ["installed", "установлен", "インストール済み", "instalado", "已安装"];
+
+/// Installed plugins from `plugin-launcher list` ("name    installed" / "not installed" / "stub").
+pub fn parse_list(out: &str) -> Vec<String> {
+    out.lines()
+        .filter_map(|l| {
+            let (name, rest) = l.trim().split_once(char::is_whitespace)?;
+            INSTALLED.contains(&rest.trim()).then(|| name.to_owned())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plan_skips_what_is_there() {
+        let all = plan(Some(Tier::Recommended), false, &[], false);
+        assert_eq!(
+            all,
+            [
+                Step::Tune(Tier::Recommended),
+                Step::Plugin("rtaskmgr-win32"),
+                Step::Plugin("topbar"),
+                Step::Plugin("rust-explorer"),
+                Step::Plugin("rust-settings")
+            ]
+        );
+        let some = plan(Some(Tier::Safe), true, &["topbar".into()], true);
+        assert_eq!(
+            some,
+            [Step::Plugin("rust-search"), Step::Plugin("rtaskmgr-win32"), Step::Plugin("rust-explorer"), Step::Plugin("rust-settings")]
+        );
+        assert_eq!(plan(None, false, &[], false).len(), 4);
+    }
+
+    #[test]
+    fn state_round_trip_and_undo() {
+        let p = plan(Some(Tier::Aggressive), true, &[], false);
+        let text: String = p.iter().map(|s| s.line() + "\n").collect();
+        assert_eq!(parse_state(&text).unwrap(), p);
+        assert_eq!(parse_state("tune recommended\nplugin notepad\n"), Err(2));
+        let u = undo_order(&p);
+        assert_eq!(u.first(), Some(&Step::Plugin("rust-settings")));
+        assert_eq!(u.last(), Some(&Step::Tune(Tier::Aggressive)));
+        let i = |s: &str| u.iter().position(|x| *x == Step::Plugin(TABLE.iter().find(|&&t| t == s).unwrap()));
+        assert!(i("rust-explorer") < i("topbar"));
+    }
+
+    #[test]
+    fn list_output() {
+        let out = "rust-search     not installed\nrtaskmgr-win32  installed\ntopbar          stub\nrust-settings   installed\n";
+        assert_eq!(parse_list(out), ["rtaskmgr-win32", "rust-settings"]);
+        assert_eq!(parse_list("rust-search     未安装\ntopbar          已安装\n"), ["topbar"]);
+    }
+}

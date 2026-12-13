@@ -1,6 +1,6 @@
 [package]
 name = "winrust-game"
-version = "0.13.0"
+version = "0.14.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Lightweight, game-tuned Windows environment on WinRust: measurement, reversible tuning, game library"
@@ -33,6 +33,11 @@ test = false
 [[bin]]
 name = "rs-session"
 path = "src/bin/rs_session.rs"
+test = false
+
+[[bin]]
+name = "rs-env"
+path = "src/bin/rs_env.rs"
 test = false
 
 [target.'cfg(windows)'.dependencies]

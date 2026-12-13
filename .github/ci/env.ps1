@@ -1,0 +1,113 @@
+# v1.0 on the CI VM: the whole environment with one command (rs-env install: rs-tune recommended, then WinRust's shell,
+# Task Manager and Settings) and back with one command (rs-env restore). Checks that the dry run changes nothing, that
+# everything is in place after install, and that after restore every service, task, policy and shell value is as before.
+# CI VM numbers show the direction only; they are not performance results.
+$ErrorActionPreference = 'Stop'
+$rsenv = (Resolve-Path target\release\rs-env.exe).Path
+$bench = (Resolve-Path target\release\rs-bench.exe).Path
+$wr = (Resolve-Path winrust\target\release\plugin-launcher.exe).Path
+$winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+$ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe'
+$record = "$env:ProgramFiles\WinRust\journal\game-env.txt"
+
+function Env([string[]]$a, $log) {
+  # not '&': the installer starts programs that never exit (topbar, rs-shell) and they hold an inherited pipe open
+  $p = Start-Process $rsenv -ArgumentList ($a + @('--winrust', $wr)) -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+  if (-not $p.WaitForExit(900000)) { throw "rs-env $a still running after 15 min" }
+  Get-Content $log, "$log.err"
+  $p.ExitCode
+}
+function Bench($label, $out) {
+  & $bench idle 20 --env ci --label $label --out $out
+  if ($LASTEXITCODE) { throw "rs-bench idle exited with $LASTEXITCODE" }
+  Get-Content $out -Raw | ConvertFrom-Json
+}
+function Count($name) { @(Get-Process $name -ErrorAction SilentlyContinue).Count }
+# plugin-launcher list with no --lang (that would change WinRust's language); the word for installed in each language
+$installed = 'installed', 'установлен', 'インストール済み', 'instalado', '已安装'
+function Plugins { (& $wr list | ForEach-Object { $n, $w = $_.Trim() -split '\s+', 2; if ($installed -contains "$w".Trim()) { $n } }) -join ',' }
+function State {
+  [ordered]@{
+    services = (Get-CimInstance Win32_Service | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.StartMode)" }) -join ';'
+    tasks = (Get-ScheduledTask | Sort-Object TaskPath, TaskName | ForEach-Object { "$($_.TaskPath)$($_.TaskName)=$($_.State -ne 'Disabled')" }) -join ';'
+    policies = ('Microsoft\Edge|StartupBoostEnabled', 'Microsoft\Edge|BackgroundModeEnabled', 'Microsoft\Dsh|AllowNewsAndInterests' | ForEach-Object {
+        $k, $n = $_ -split '\|'
+        "$k\$n=$((Get-ItemProperty "HKLM:\SOFTWARE\Policies\$k" -Name $n -ErrorAction SilentlyContinue).$n)"
+      }) -join ';'
+    shell = (Get-ItemProperty $winlogon).Shell
+    autorestart = (Get-ItemProperty $winlogon).AutoRestartShell
+    taskmgr = (Get-ItemProperty $ifeo -ErrorAction SilentlyContinue).Debugger
+    settings = Test-Path "$env:ProgramFiles\rust-settings\rust-settings.exe"
+    plugins = Plugins
+  }
+}
+function Diff($a, $b) {
+  foreach ($k in $a.Keys) {
+    $x = $a[$k] -split ';'; $y = $b[$k] -split ';'
+    Compare-Object $x $y | ForEach-Object { "$k $($_.InputObject) ($($_.SideIndicator))" }
+  }
+}
+function Wait($what, [scriptblock]$ok, $secs) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  while (-not (& $ok)) {
+    if ($t.Elapsed.TotalSeconds -gt $secs) { throw "$what not after $secs s" }
+    Start-Sleep -Milliseconds 500
+  }
+  Write-Host "$what after $([int]$t.Elapsed.TotalSeconds) s"
+}
+
+if (Test-Path $record) { throw 'rs-env record exists before the test' }
+if (Plugins) { throw "plugins installed before the test: $(Plugins)" }
+$s0 = State
+$b0 = Bench 'stock' env-before.json
+
+$code = Env @('install', 'recommended') env-dry.txt
+if ($code -ne 2) { throw "install without --yes exited with $code (expected 2)" }
+$d = Diff $s0 (State)
+if ($d -or (Test-Path $record)) { $d; throw 'install without --yes changed something' }
+
+$t = [Diagnostics.Stopwatch]::StartNew()
+$code = Env @('install', 'recommended', '--yes') env-install.txt
+$installSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
+if ($code) { throw "rs-env install exited with $code" }
+Wait 'WinRust shell up, Explorer gone' { (Count topbar) -ge 1 -and (Count explorer) -eq 0 } 60
+$s1 = State
+$changed = Diff $s0 $s1
+if ($s1.plugins -ne 'rtaskmgr-win32,topbar,rust-explorer,rust-settings') { throw "plugins after install: $($s1.plugins)" }
+if ($s1.taskmgr -notmatch 'rtaskmgr') { throw "taskmgr.exe Debugger after install: $($s1.taskmgr)" }
+if (-not $s1.settings) { throw 'rust-settings.exe missing after install' }
+if (($s1.policies -split ';' | Where-Object { $_ -notmatch '=0$' })) { throw "policies after install: $($s1.policies)" }
+$rec = Get-Content $record
+Write-Host "record: $($rec -join ' | ')"
+$b1 = Bench 'whole environment' env-installed.json
+
+$code = Env @('install', 'recommended', '--yes') env-again.txt
+if ($code -ne 1) { throw "second install exited with $code (expected 1: already installed)" }
+
+$t = [Diagnostics.Stopwatch]::StartNew()
+$code = Env @('restore', '--yes') env-restore.txt
+$restoreSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
+if ($code) { throw "rs-env restore exited with $code" }
+Wait 'Explorer back, WinRust shell gone' { (Count explorer) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90
+if (Test-Path $record) { throw 'rs-env record left after restore' }
+$bad = Diff $s0 (State)
+if ($bad) { $bad; throw "restore left $(@($bad).Count) difference(s)" }
+$b2 = Bench 'after restore' env-restored.json
+& $bench diff env-before.json env-installed.json
+
+$svc = @($changed | Where-Object { $_ -like 'services*' -and $_ -like '*=>*' }).Count
+$tsk = @($changed | Where-Object { $_ -like 'tasks*' -and $_ -like '*=>*' }).Count
+function Row($n, $j) { "| $n | $($j.processes) | $($j.threads) | $($j.ram_used_mb) MB | $($j.commit_mb) MB | $($j.shell_ws_mb) MB | $($j.cpu_busy_pct)% |" }
+@"
+
+### rs-env on the CI VM (Windows Server, no GPU): one command each way, not a performance result
+
+install recommended --yes: $installSecs s ($svc services, $tsk tasks, 3 policies, 4 plugins). restore --yes: $restoreSecs s, then every
+service ($(($s0.services -split ';').Count)), task ($(($s0.tasks -split ';').Count)), policy, Winlogon shell value, the taskmgr.exe redirect and the plugin list as before.
+
+| state | processes | threads | RAM used | commit | shell working set | CPU busy |
+|---|---|---|---|---|---|---|
+$(Row 'stock' $b0)
+$(Row 'whole environment (no sign-out on CI)' $b1)
+$(Row 'after restore' $b2)
+"@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY

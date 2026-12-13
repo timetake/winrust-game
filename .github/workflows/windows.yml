@@ -308,6 +308,7 @@ jobs:
             target/release/rs-tune.exe
             target/release/rs-display.exe
             target/release/rs-session.exe
+            target/release/rs-env.exe
             target/release/rs-replay.exe
             frame-*.bmp
             ci-idle.json
@@ -328,8 +329,8 @@ jobs:
             .
             winrust
             winrust/plugins/rust-search
-      - name: Build rs-bench and rs-session
-        run: cargo build --release --bin rs-bench --bin rs-session
+      - name: Build rs-bench, rs-session, rs-tune and rs-env
+        run: cargo build --release --bin rs-bench --bin rs-session --bin rs-tune --bin rs-env
       - name: Build WinRust (pinned commit)
         run: powershell -ExecutionPolicy Bypass -File winrust\scripts\build-all.ps1
       - name: Shell swap and rollback (CI VM, not a performance result)
@@ -340,6 +341,10 @@ jobs:
         shell: pwsh
         timeout-minutes: 15
         run: .github\ci\components.ps1
+      - name: Whole environment in one command and back (rs-env; CI VM, not a performance result)
+        shell: pwsh
+        timeout-minutes: 30
+        run: .github\ci\env.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -347,6 +352,8 @@ jobs:
           path: |
             shell-*.json
             components-ci.json
+            env-*.json
+            env-*.txt
 
   replay:
     runs-on: windows-latest

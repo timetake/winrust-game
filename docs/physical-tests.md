@@ -2,7 +2,7 @@
 
 CI 只能证明能编译、能切换、能还原，**不能证明性能变好**。下面这些只能在你的电脑上测。
 每项单独做，做完就还原，互不影响。工具都从 GitHub Actions 最新一次成功运行里取：
-`rs-game` artifact 里有 rs-bench、rs-tune、rs-display、rs-session、rs-replay；WinRust 部件按 [shell-swap.md](shell-swap.md) 构建。
+`rs-game` artifact 里有 rs-bench、rs-tune、rs-display、rs-session、rs-replay、rs-env；WinRust 部件按 [shell-swap.md](shell-swap.md) 构建。
 都不碰 Vanguard、VBS、内存完整性、安全启动。
 
 | # | 测什么 | 大约 | 要准备 | 记下哪些数 | 一条命令还原 | 详细步骤 |
@@ -13,6 +13,7 @@ CI 只能证明能编译、能切换、能还原，**不能证明性能变好**�
 | 4 | 回放 rs-replay | 30 分钟 | 同 3；耳机或音箱 | 是否 `(hardware)` 编码；开/不开录制的 FPS 和 1% Low；30 秒和 5 分钟保存耗时；声音是否对得上；5 分钟内内存是不是一直涨 | `rs-replay stop` | [replay.md](replay.md) |
 | 5 | 任务管理器/设置换成 rtaskmgr、rust-settings | 15 分钟 | 进一局 Valorant | 游戏里 Ctrl+Shift+Esc 弹出多久、有没有掉帧；Vanguard 是否报错；两者内存 | `plugin-launcher uninstall rtaskmgr-win32 --yes` 和 `plugin-launcher uninstall rust-settings --yes` | [components.md](components.md) |
 | 6 | 精简 rs-tune（服务、计划任务、后台） | 30 分钟（含 3 次重启） | 管理员终端 | 重启后 `rs-bench idle`：不改 / `apply recommended --yes` / `restore` 三次比较 | `rs-tune restore` | [trim2.md](trim2.md) |
+| 7 | 整套环境 rs-env（前 6 项都过了再做） | 40 分钟（含 2 次重启） | 管理员终端；rs-env、rs-tune、plugin-launcher 放一起 | 原版 / 整套 / 还原后各一次 `rs-bench idle 60`；桌面和 Vanguard 是否正常 | `rs-env restore --yes` | [env.md](env.md) |
 
 ## 顺序和注意
 

@@ -2,6 +2,7 @@
 //! Everything here is plain Rust, so `cargo test` runs it on any OS.
 pub mod bench;
 pub mod display;
+pub mod env;
 pub mod library;
 pub mod menu;
 pub mod nav;
