@@ -133,12 +133,19 @@ mod win {
                 }
                 admin()?;
                 let before = check(&tune);
-                for s in &steps {
-                    record(*s)?; // before the step, so a step that fails halfway is still undone by restore
-                    match s {
-                        Step::Tune(t) => run(&tune, &["apply", t.name(), "--yes"])?,
-                        Step::Plugin(p) => run(&wr, &["install", p, "--yes"])?,
+                // each step is written down before it runs, so one that fails halfway is still undone by restore
+                for s in steps.iter().filter(|s| matches!(s, Step::Tune(_))) {
+                    record(*s)?;
+                    if let Step::Tune(t) = s {
+                        run(&tune, &["apply", t.name(), "--yes"])?;
                     }
+                }
+                // the plugins in one installer run, as WinRust's own install does it: it orders them by its table and
+                // only then ends Explorer (separate runs left Explorer running on CI)
+                let plugins: Vec<&str> = steps.iter().filter_map(|s| if let Step::Plugin(p) = s { Some(*p) } else { None }).collect();
+                if !plugins.is_empty() {
+                    plugins.iter().try_for_each(|p| record(Step::Plugin(p)))?;
+                    run(&wr, &[&["install"], &plugins[..], &["--yes"]].concat())?;
                 }
                 let after = check(&tune);
                 println!("installed. Sign out and in once (the shell starts at sign-in); undo everything: rs-env restore --yes");

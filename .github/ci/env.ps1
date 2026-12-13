@@ -75,7 +75,8 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 $code = Env @('install', 'recommended', '--yes') env-install.txt
 $installSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "rs-env install exited with $code" }
-Wait 'WinRust shell up, Explorer gone' { (Count topbar) -ge 1 -and (Count explorer) -eq 0 } 60
+try { Wait 'WinRust shell up, Explorer gone' { (Count topbar) -ge 1 -and (Count explorer) -eq 0 } 90 }
+catch { Get-Content "$env:ProgramData\plugin-launcher\install.log" -Tail 30; throw "after install: topbar $(Count topbar), explorer $(Count explorer), rs-shell $(Count rs-shell)" }
 $s1 = State
 $changed = Diff $s0 $s1
 if ($s1.plugins -ne 'rtaskmgr-win32,topbar,rust-explorer,rust-settings') { throw "plugins after install: $($s1.plugins)" }

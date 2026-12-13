@@ -31,6 +31,7 @@ rs-env restore --yes               全部还原（只还原 rs-env 自己装的�
 | 6. rust-settings（设置） | 同上 | 第一步：先卸它 |
 | 最后 | `rs-tune check` 前后各跑一次 | 反作弊前提（安全启动、HVCI、TPM 等）装之前正常、装之后不正常就报出来，退出码 1 |
 
+- 第 2–6 步是**一次**安装程序运行（`plugin-launcher install <插件…> --yes`），和 WinRust 自己的安装一样：它按插件表排序，最后才结束 Explorer。分开装时 CI 上 Explorer 没有结束。
 - 插件顺序和 WinRust 自己的插件表一致，还原时反过来（rust-explorer 必须在 topbar 之前卸，否则会没有任务栏也没有外壳）。
 - 精简和插件可能改到同一批服务（PcaSvc 等），每边日志记的是自己改之前的值，所以必须先还原插件、再还原精简。
 - 每步**执行前**先写进 `%ProgramFiles%\WinRust\journal\game-env.txt`（只有管理员能改），中途失败也能被 `restore` 撤掉。
