@@ -1,10 +1,12 @@
 //! rs-vhd (mode B): a second Windows 11 in a VHDX that boots natively, next to the current one. See docs/mode-b.md.
 //!
 //! `rs-vhd check --on <D:>`                      what decides whether it can go there (read-only)
-//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--yes]`
+//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--trim] [--yes]`
 //!     without --index lists the editions in the image; without --yes only prints the plan. With both (as admin):
 //!     fixed-size VHDX at <D:>\WinRustGame\game.vhdx (default 128 GB), the image written into it with DISM, and one
-//!     boot menu entry added last. The current Windows, the default entry and the firmware boot order are not touched.
+//!     boot menu entry added last. --trim (v1.1) also removes preinstalled Store apps from the image before its
+//!     first start (list in winrust_game::vhd::TRIM_APPS; each can be put back from the Microsoft Store).
+//!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd remove [--yes]`                        deletes that boot entry and that file, nothing else
 //! `rs-vhd status`                                what rs-vhd made (read-only)
 //!
@@ -30,7 +32,9 @@ mod win {
     use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
     use windows_sys::Win32::System::SystemInformation::{FIRMWARE_TYPE, GetFirmwareType, GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use winrust_game::env::journal_dir;
-    use winrust_game::vhd::{Rec, diskpart_create, diskpart_detach, guid, needed_bytes, parse_record, vhd_device};
+    use winrust_game::vhd::{
+        Rec, TRIM_APPS, appx_to_remove, diskpart_create, diskpart_detach, guid, needed_bytes, parse_record, vhd_device,
+    };
 
     fn w(s: &str) -> Vec<u16> {
         s.encode_utf16().chain([0]).collect()
@@ -196,6 +200,32 @@ mod win {
         if winrust_common::proc::elevated() { Ok(()) } else { Err("run as administrator".to_owned()) }
     }
 
+    /// v1.1: offline, in the image mounted at `letter`, before its first start. A package that fails is reported and
+    /// skipped (the rest of the system is unaffected); the list of what went is left in the image's root.
+    fn trim(letter: char) -> Result<(), String> {
+        let image = format!("/Image:{letter}:\\");
+        println!("> dism /English {image} /Get-ProvisionedAppxPackages");
+        let o = Command::new("dism.exe")
+            .args(["/English", &image, "/Get-ProvisionedAppxPackages"])
+            .output()
+            .map_err(|e| format!("dism: {e}"))?;
+        if !o.status.success() {
+            return Err(format!("dism could not list the image's apps (exit {})", o.status.code().unwrap_or(-1)));
+        }
+        let pkgs = appx_to_remove(&String::from_utf8_lossy(&o.stdout));
+        let mut gone = vec![];
+        for p in &pkgs {
+            match run("dism.exe", &["/English", &image, "/Remove-ProvisionedAppxPackage", &format!("/PackageName:{p}")]) {
+                Ok(()) => gone.push(p.clone()),
+                Err(e) => println!("warning: {e}; kept"),
+            }
+        }
+        let list: String = gone.iter().map(|p| p.clone() + "\r\n").collect();
+        fs::write(format!("{letter}:\\WinRustGame-removed-apps.txt"), list).map_err(|e| e.to_string())?;
+        println!("removed {} of {} preinstalled app(s) found from the list; put any back from the Microsoft Store", gone.len(), pkgs.len());
+        Ok(())
+    }
+
     fn create(args: &[String], yes: bool) -> Result<i32, String> {
         if !recorded()?.is_empty() {
             return Err("rs-vhd already made a VHDX; run rs-vhd remove --yes first".into());
@@ -218,6 +248,14 @@ mod win {
         println!("plan:");
         println!("  1. fixed {size} GB VHDX {file}");
         println!("  2. DISM writes image {index} of {wim} into it");
+        let trimming = args.iter().any(|a| a == "--trim");
+        if trimming {
+            let names: Vec<&str> = TRIM_APPS.iter().map(|(_, n)| *n).collect();
+            println!(
+                "  2b. remove preinstalled apps from the image (Store, Xbox, Game Bar, Photos, Paint, Notepad stay): {}",
+                names.join(", ")
+            );
+        }
         println!("  3. boot menu entry \"{name}\" copied from the current one, device {dev}, added last (default unchanged)");
         println!("undo: rs-vhd remove --yes");
         if !bad.is_empty() {
@@ -240,8 +278,9 @@ mod win {
             "dism.exe",
             &["/English", "/Apply-Image", &format!("/ImageFile:{wim}"), &format!("/Index:{index}"), &format!("/ApplyDir:{letter}:\\")],
         );
+        let trimmed = applied.and_then(|_| if trimming { trim(letter) } else { Ok(()) });
         diskpart(&diskpart_detach(&file))?;
-        applied?;
+        trimmed?;
         let out = bcdedit(&["/copy", "{current}", "/d", name])?;
         let g = guid(&out).ok_or_else(|| format!("no entry id in bcdedit's answer: {}", out.trim()))?;
         record(&Rec::Boot(g.clone()))?;
@@ -316,7 +355,7 @@ mod win {
             Some("remove") => return remove(yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }

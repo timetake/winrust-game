@@ -66,6 +66,41 @@ pub fn diskpart_detach(file: &str) -> String {
     format!("select vdisk file=\"{file}\"\ndetach vdisk\nexit\n")
 }
 
+/// v1.1: preinstalled Store apps removed from the image before its first start. Every one is on Microsoft's own list of
+/// apps its removal policy may take out ("Policy-Based Removal of Pre-installed Microsoft Store Apps", Windows 11
+/// 25H2), and none is needed to play: the Store, Xbox and Game Bar apps, Photos, Paint, Notepad, Calculator, Terminal,
+/// the snipping tool, Camera and Media Player stay. Each can be put back from the Microsoft Store.
+pub const TRIM_APPS: [(&str, &str); 13] = [
+    ("Microsoft.BingNews", "News"),
+    ("Microsoft.BingWeather", "Weather"),
+    ("Microsoft.MicrosoftSolitaireCollection", "Solitaire"),
+    ("Microsoft.MicrosoftStickyNotes", "Sticky Notes"),
+    ("Microsoft.WindowsFeedbackHub", "Feedback Hub"),
+    ("Microsoft.MicrosoftOfficeHub", "Microsoft 365 (Office) hub"),
+    ("Clipchamp.Clipchamp", "Clipchamp video editor"),
+    ("Microsoft.Copilot", "Copilot"),
+    ("MSTeams", "Teams"),
+    ("Microsoft.Todos", "To Do"),
+    ("Microsoft.OutlookForWindows", "new Outlook"),
+    ("MicrosoftCorporationII.QuickAssist", "Quick Assist (remote help)"),
+    ("Microsoft.WindowsSoundRecorder", "Sound Recorder"),
+];
+
+/// From `dism /English /Image:<dir> /Get-ProvisionedAppxPackages`: the full package names whose DisplayName is in
+/// TRIM_APPS, in the image's order.
+pub fn appx_to_remove(dism: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut name: Option<&str> = None;
+    for l in dism.lines() {
+        match l.split_once(':').map(|(k, v)| (k.trim(), v.trim())) {
+            Some(("DisplayName", v)) => name = Some(v),
+            Some(("PackageName", v)) if name.is_some_and(|n| TRIM_APPS.iter().any(|(a, _)| *a == n)) => out.push(v.to_owned()),
+            _ => {}
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,6 +122,13 @@ mod tests {
         assert_eq!(parse_record(&text), Ok(r));
         assert_eq!(parse_record("boot {current}\n"), Err("boot {current}".into()));
         assert_eq!(parse_record("rm -rf\n"), Err("rm -rf".into()));
+    }
+
+    #[test]
+    fn appx_selection() {
+        let dism = "Image Version: 10.0.26100.1742\n\nDisplayName : Clipchamp.Clipchamp\nVersion : 2.2.8.0\nPackageName : Clipchamp.Clipchamp_2.2.8.0_neutral_~_yxz26nhyzhsrt\nRegions : all\n\nDisplayName : Microsoft.GamingApp\nPackageName : Microsoft.GamingApp_2021.427.138.0_neutral_~_8wekyb3d8bbwe\n\nDisplayName : MSTeams\nPackageName : MSTeams_1.0.0.0_x64__8wekyb3d8bbwe\n";
+        assert_eq!(appx_to_remove(dism), ["Clipchamp.Clipchamp_2.2.8.0_neutral_~_yxz26nhyzhsrt", "MSTeams_1.0.0.0_x64__8wekyb3d8bbwe"]);
+        assert!(TRIM_APPS.iter().all(|(a, _)| !a.contains("Xbox") && !a.contains("Gaming") && !a.contains("Store")));
     }
 
     #[test]

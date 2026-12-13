@@ -36,6 +36,22 @@ $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2')
 if ($code -ne 2) { throw "create without --yes exited with $code (expected 2)" }
 if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'create without --yes changed something' }
 
+# v1.1 --trim: the plan names the apps; DISM's list format on this Windows (read-only) is what rs-vhd parses
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--trim') vhd-trim-dry.txt
+if ($code -ne 2 -or -not (Select-String -Path vhd-trim-dry.txt -Pattern '2b\. remove preinstalled apps' -Quiet)) { throw 'create --trim dry run did not list the apps' }
+$apps = dism /English /Online /Get-ProvisionedAppxPackages | Out-String
+Write-Host "provisioned apps on this VM: $(([regex]::Matches($apps, '(?m)^DisplayName : ')).Count)"
+if ($apps -match '(?m)^DisplayName : ' -and $apps -notmatch '(?m)^PackageName : \S+_') { throw 'DISM list format is not DisplayName/PackageName' }
+# the tiny image has no Windows in it, so --trim fails after the VHDX is made: no boot entry may be added, and
+# remove must take the half-made VHDX away
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--trim', '--yes') vhd-trim-fail.txt
+if ($code -ne 1) { throw "create --trim on an image without Windows exited with $code (expected 1)" }
+if ((Boot) -ne $b0) { throw 'a failed create left a boot entry' }
+if (-not (Test-Path $file) -or -not (Test-Path $record)) { throw 'failed create: VHDX or record missing (remove would not find it)' }
+$code = V @('remove', '--yes') vhd-trim-remove.txt
+if ($code -or (Test-Path $file) -or (Test-Path $record)) { throw "remove after a failed create: exit $code, VHDX or record left" }
+Write-Host 'failed create cleaned up by remove: ok'
+
 $t = [Diagnostics.Stopwatch]::StartNew()
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--name', 'WinRust Game CI', '--yes') vhd-create.txt
 $createSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
@@ -75,7 +91,7 @@ if ($b1 -ne $b0) { Compare-Object ($b0 -split "`n") ($b1 -split "`n") | Out-Stri
 
 ### rs-vhd on the CI VM (mode B, without the reboot)
 
-check, dry runs, create (2 GB fixed VHDX + DISM + one boot entry) in $createSecs s, the image found inside the VHDX, the
+check, dry runs (with --trim listing the apps), a create that fails halfway cleaned up by remove, create (2 GB fixed VHDX + DISM + one boot entry) in $createSecs s, the image found inside the VHDX, the
 default boot entry unchanged, a second create refused, remove in $removeSecs s: boot configuration identical to before,
 VHDX and record gone. Booting into it and Vanguard need a real PC.
 "@ | Add-Content $env:GITHUB_STEP_SUMMARY
