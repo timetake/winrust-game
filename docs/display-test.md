@@ -17,11 +17,6 @@ CI 虚拟机只有基础显示适配器和一块虚拟屏，只能证明“切�
 2. 进游戏后 Alt+Tab 切到桌面再切回，重复 5 次，每次间隔 3 秒。
 3. 退出游戏。
 
-## C（v1.4）. 不用手动 set/restore
-
-B 做完后再测一次：先运行 `rs-session run VALORANT-Win64-Shipping.exe --display 1280x960`（rs-session.exe 和 rs-display.exe 放同一个文件夹），
-再从 Riot 客户端启动游戏，同样 Alt+Tab 5 次。退出游戏后看 `rs-display status` 是否回到原样。
-
 ## B. 用 rs-display
 
 1. 关掉游戏，运行 `rs-display set 1280x960`。
@@ -30,6 +25,11 @@ B 做完后再测一次：先运行 `rs-session run VALORANT-Win64-Shipping.exe 
 2. 打开游戏，设置同 A：1280×960、全屏、刷新率和输出最后一行提示的一样。
 3. 同样 Alt+Tab 5 次。
 4. 退出游戏，运行 `rs-display restore`，确认 `rs-display status` 和 before.txt 一样。
+
+## C（v1.4）. 不用手动 set/restore
+
+B 做完后再测一次：先运行 `rs-session run VALORANT-Win64-Shipping.exe --display 1280x960`（rs-session.exe 和 rs-display.exe 放同一个文件夹），
+再从 Riot 客户端启动游戏，同样 Alt+Tab 5 次。退出游戏后看 `rs-display status` 是否回到原样。
 
 ## 要记下的结果
 
