@@ -40,6 +40,21 @@ bcdedit /displayorder {id} /addlast
 
 现有启动管理器文件、默认系统、UEFI 启动顺序都不动。还原：`bcdedit /delete {id}`，再删文件。
 
+## v1.1：第一次开机前离线删预装应用（`--trim`）
+
+在 `create` 后面加 `--trim`。DISM 离线删下面 13 个，**全部来自微软自己的清单**：
+[Policy-Based Removal of Pre-installed Microsoft Store Apps](https://support.microsoft.com/en-us/servicing/os/windows/docs/2025/08/policy-based-removal-of-pre-installed-microsoft-store-apps)
+（Windows 11 25H2 的组策略可以删的 25 个应用）。
+
+| 删 | 理由 |
+|---|---|
+| 资讯、天气、纸牌、便笺、To Do、录音机 | 和游戏无关的小应用 |
+| 反馈中心、Microsoft 365 入口、新版 Outlook、Teams、Copilot、Clipchamp | 会自启或常驻后台的应用 |
+| 快速助手 | 远程协助工具，不用就少一个远程入口 |
+
+**保留**（同一清单上也能删，但游戏或日常要用）：Xbox 应用、Xbox 身份提供程序、游戏栏相关、照片、画图、记事本、计算器、终端、
+截图、相机、媒体播放器；商店本身不在清单上，也保留。删掉的写在 VHDX 根目录 `WinRustGame-removed-apps.txt`，都能从商店装回。
+
 ## 待实体机验证
 
 1. Secure Boot、TPM 下能否从 VHDX 正常启动（同一台机器、同一套固件，预期可以）。
