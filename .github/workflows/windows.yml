@@ -321,7 +321,7 @@ jobs:
           @"
 
           rs-session auto, 20 s idle on the VM: $autoCpu ms CPU, $autoWs MB working set, no session started.
-          rs-session --display $size: desktop set when the fake game started, original configuration back when it ended.
+          rs-session --display ${size}: desktop set when the fake game started, original configuration back when it ended.
 
           ### rs-session on the CI VM (functional check only)
           A CPU hog went to efficiency mode while the fake game ran ($during) and back afterwards ($after); the state file was
