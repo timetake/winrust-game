@@ -34,8 +34,10 @@ rs-env restore --yes               全部还原（只还原 rs-env 自己装的�
 - 第 2–6 步是**一次**安装程序运行（`plugin-launcher install <插件…> --yes`），和 WinRust 自己的安装一样：它按插件表排序，最后才结束 Explorer。分开装时 CI 上 Explorer 没有结束。
 - 插件顺序和 WinRust 自己的插件表一致，还原时反过来（rust-explorer 必须在 topbar 之前卸，否则会没有任务栏也没有外壳）。
 - 精简和插件可能改到同一批服务（PcaSvc 等），每边日志记的是自己改之前的值，所以必须先还原插件、再还原精简。
-- 每步**执行前**先写进 `%ProgramFiles%\WinRust\journal\game-env.txt`（只有管理员能改），中途失败也能被 `restore` 撤掉。
+- 每步**执行前**先写进 `%ProgramFiles%\WinRust Game\journal\game-env.txt`（只有管理员能改；rs-tune 的日志也在这里），中途失败也能被 `restore` 撤掉。
 - **之前就装好的插件、之前就做过的 `rs-tune` 改动都不碰**，也不会被 `rs-env restore` 撤掉，谁装的谁还原。
+- 日志不能放在 WinRust 的文件夹里：卸掉最后一个插件时 WinRust 会删掉整个 `Program Files\WinRust`。v0.14.0 之前 rs-tune 的日志在那里，
+  先卸插件再 `rs-tune restore` 会找不到日志、什么都没还原（CI 上发现的）。现在 rs-tune 启动时会把旧位置的日志挪过来。
 - 不用 WinRust 的 `rollback`：它会卸掉所有插件，包括你自己另外装的。
 - 不用 `--lang`：WinRust 的这个参数会顺便改掉你的界面语言。
 - 永远不碰：VBS、内存完整性、安全启动、TPM、Defender、WinRust `purge`、rtaskmgr 的“速度”页精简。

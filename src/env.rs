@@ -1,6 +1,22 @@
 //! rs-env's plan: which steps one `install` makes, how they are written down, and the order `restore` undoes them.
 //! The steps themselves are rs-tune and WinRust's own installer; rs-env only sequences them and remembers what it did.
 use crate::tune::Tier;
+use std::path::PathBuf;
+
+fn program_files() -> PathBuf {
+    PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()))
+}
+
+/// Where rs-tune and rs-env keep their journals: their own folder in Program Files (only an admin can edit it).
+/// Not WinRust's folder: WinRust deletes `Program Files\WinRust` when its last plugin is uninstalled.
+pub fn journal_dir() -> PathBuf {
+    program_files().join(r"WinRust Game\journal")
+}
+
+/// Where v0.7 to v0.14.0 kept them, inside WinRust's folder.
+pub fn old_journal_dir() -> PathBuf {
+    program_files().join(r"WinRust\journal")
+}
 
 /// WinRust plugins in the order of WinRust's own plugin table. Its installer installs in this order and its rollback
 /// uninstalls in reverse (rust-explorer before topbar, else the session is left with no panel and no shell).

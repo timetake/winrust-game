@@ -30,9 +30,7 @@ mod win {
     use winrust_game::env::{Step, parse_list, parse_state, plan, undo_order};
     use winrust_game::tune::Tier;
 
-    fn journal_dir() -> PathBuf {
-        PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into())).join(r"WinRust\journal")
-    }
+    use winrust_game::env::{journal_dir, old_journal_dir};
     fn state() -> PathBuf {
         journal_dir().join("game-env.txt")
     }
@@ -54,7 +52,8 @@ mod win {
     }
     /// rs-tune already has changes of its own (applied before, outside rs-env).
     fn tune_in_use() -> bool {
-        ["game-tune.txt", "game-tune-tasks.txt"].iter().any(|f| fs::metadata(journal_dir().join(f)).is_ok_and(|m| m.len() > 0))
+        let has = |d: PathBuf| ["game-tune.txt", "game-tune-tasks.txt"].iter().any(|f| fs::metadata(d.join(f)).is_ok_and(|m| m.len() > 0));
+        has(journal_dir()) || has(old_journal_dir())
     }
     fn installed(wr: &PathBuf) -> Result<Vec<String>, String> {
         let o = Command::new(wr).arg("list").output().map_err(|e| format!("{}: {e}", wr.display()))?;

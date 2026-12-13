@@ -8,7 +8,7 @@ $bench = (Resolve-Path target\release\rs-bench.exe).Path
 $wr = (Resolve-Path winrust\target\release\plugin-launcher.exe).Path
 $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe'
-$record = "$env:ProgramFiles\WinRust\journal\game-env.txt"
+$record = "$env:ProgramFiles\WinRust Game\journal\game-env.txt"
 
 function Env([string[]]$a, $log) {
   # not '&': the installer starts programs that never exit (topbar, rs-shell) and they hold an inherited pipe open
@@ -23,6 +23,8 @@ function Bench($label, $out) {
   Get-Content $out -Raw | ConvertFrom-Json
 }
 function Count($name) { @(Get-Process $name -ErrorAction SilentlyContinue).Count }
+# the shell Explorer is the one started with no arguments; folder windows and the COM host are other explorer.exe processes
+function ShellExplorers { @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | Where-Object { $_.CommandLine -match 'explorer\.exe"?\s*(/nouaccheck)?\s*$' }).Count }
 # plugin-launcher list with no --lang (that would change WinRust's language); the word for installed in each language
 $installed = 'installed', 'установлен', 'インストール済み', 'instalado', '已安装'
 $ours = 'rust-search', 'rtaskmgr-win32', 'topbar', 'rust-explorer', 'rust-settings'
@@ -81,8 +83,8 @@ Wait 'topbar up' { (Count topbar) -ge 1 } 60
 # session). Here Explorer was restarted by that step's rollback, so this is recorded, not required: the real switch
 # happens at sign-in, which the VM cannot do.
 $t = [Diagnostics.Stopwatch]::StartNew()
-while ((Count explorer) -gt 0 -and $t.Elapsed.TotalSeconds -lt 150) { Start-Sleep 1 }
-$mode = if ((Count explorer) -eq 0) { "Explorer ended after $([int]$t.Elapsed.TotalSeconds) s" } else { 'Explorer still running after 150 s (same session, no sign-in)' }
+while ((ShellExplorers) -gt 0 -and $t.Elapsed.TotalSeconds -lt 150) { Start-Sleep 1 }
+$mode = if ((ShellExplorers) -eq 0) { "shell Explorer ended after $([int]$t.Elapsed.TotalSeconds) s ($(Count explorer) other explorer.exe left)" } else { 'shell Explorer still running after 150 s (same session, no sign-in)' }
 Write-Host $mode
 Write-Host "ReplaceExplorer = $((Get-ItemProperty HKCU:\Software\rs-shell -Name ReplaceExplorer -ErrorAction SilentlyContinue).ReplaceExplorer)"
 Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 15 -ErrorAction SilentlyContinue
@@ -103,7 +105,7 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 $code = Env @('restore', '--yes') env-restore.txt
 $restoreSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "rs-env restore exited with $code" }
-Wait 'Explorer back, WinRust shell gone' { (Count explorer) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90
+Wait 'shell Explorer back, WinRust shell gone' { (ShellExplorers) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90
 if (Test-Path $record) { throw 'rs-env record left after restore' }
 $bad = Diff $s0 (State)
 if ($bad) { $bad; throw "restore left $(@($bad).Count) difference(s)" }

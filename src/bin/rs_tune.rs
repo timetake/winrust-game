@@ -32,7 +32,16 @@ mod win {
     };
 
     fn dir() -> PathBuf {
-        PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into())).join(r"WinRust\journal")
+        winrust_game::env::journal_dir()
+    }
+    /// Moves a journal left in WinRust's folder by v0.14.0 or earlier into ours, where WinRust's uninstall cannot delete it.
+    fn migrate() {
+        for f in ["game-tune.txt", "game-tune-tasks.txt", "game-tune-guard.txt"] {
+            let (old, new) = (winrust_game::env::old_journal_dir().join(f), dir().join(f));
+            if old.exists() && !new.exists() && fs::create_dir_all(dir()).is_ok() && fs::rename(&old, &new).is_ok() {
+                println!("moved {} to {}", old.display(), new.display());
+            }
+        }
     }
     fn journal() -> PathBuf {
         dir().join("game-tune.txt")
@@ -221,6 +230,7 @@ mod win {
     }
 
     fn run(args: &[String]) -> Result<i32, String> {
+        migrate();
         match args.first().map(String::as_str) {
             Some("--version") => println!("rs-tune {}", env!("CARGO_PKG_VERSION")),
             Some("list") => {
@@ -322,6 +332,10 @@ mod win {
                 return Ok(i32::from(!failed.is_empty()));
             }
             Some("restore") => {
+                if entries()?.is_empty() && task_entries()?.is_empty() {
+                    println!("nothing recorded in {}; nothing to restore", dir().display());
+                    return Ok(0);
+                }
                 let mut failed = vec![];
                 for e in entries()?.iter().rev() {
                     match e {

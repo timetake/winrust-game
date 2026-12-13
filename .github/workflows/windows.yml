@@ -200,7 +200,7 @@ jobs:
           if ($tdiff) { $tdiff | Format-Table | Out-String | Write-Host; throw 'task states differ after restore' }
           if ((Pols) -ne $pols0) { Pols; throw 'policies differ after restore' }
           foreach ($f in 'game-tune.txt', 'game-tune-tasks.txt') {
-            if (Test-Path "$env:ProgramFiles\WinRust\journal\$f") { throw "$f left behind after restore" }
+            if (Test-Path "$env:ProgramFiles\WinRust Game\journal\$f") { throw "$f left behind after restore" }
           }
 
           @"

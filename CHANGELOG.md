@@ -6,6 +6,9 @@
   （`--search` 另装 rust-search）；`rs-env restore --yes` 按相反顺序全部还原。**已实现；收益待实体机。** 见 [docs/env.md](docs/env.md)。
 - 只还原自己装的：之前就有的插件和 `rs-tune` 改动不碰；不用 WinRust 的 `rollback`（会卸掉所有插件），不传 `--lang`（会改界面语言）。
 - 装之前和之后各跑一次 `rs-tune check`，反作弊前提被改坏就报错。
+- **修正（重要）**：rs-tune 的日志原来放在 `Program Files\WinRust\journal`，而 WinRust 卸掉最后一个插件时会删掉整个
+  `Program Files\WinRust`，之后 `rs-tune restore` 找不到日志、什么都没还原。日志改到 `Program Files\WinRust Game\journal`，
+  rs-tune 启动时会把旧位置的日志挪过来；没有日志时 `restore` 明说“没有可还原的”，不再说“全部还原”。
 - CI：干跑不改任何东西；装上后插件、任务管理器重定向、策略都到位；还原后服务、计划任务、策略、Winlogon、插件列表和原来一致。
 
 ## v0.13.0（2026-12-12）
