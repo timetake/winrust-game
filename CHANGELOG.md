@@ -9,7 +9,12 @@
 - **修正（重要）**：rs-tune 的日志原来放在 `Program Files\WinRust\journal`，而 WinRust 卸掉最后一个插件时会删掉整个
   `Program Files\WinRust`，之后 `rs-tune restore` 找不到日志、什么都没还原。日志改到 `Program Files\WinRust Game\journal`，
   rs-tune 启动时会把旧位置的日志挪过来；没有日志时 `restore` 明说“没有可还原的”，不再说“全部还原”。
-- CI：干跑不改任何东西；装上后插件、任务管理器重定向、策略都到位；还原后服务、计划任务、策略、Winlogon、插件列表和原来一致。
+- CI：干跑不改任何东西；装上用 12 秒（6 个服务、WinRust 的 5 个计划任务、3 个策略、4 个插件、任务管理器重定向、外壳），
+  还原用 50 秒，还原后 259 个服务、全部计划任务、策略、Winlogon、插件列表逐项和原来一致。
+- CI 脚本修正：比较函数原名 `Diff`，在 PowerShell 里是 `Compare-Object` 的内置别名，别名优先，之前几轮的“装上改了什么 /
+  还原后是否一致”其实没在比。改名后重跑才算真正验证（上一条就是改名后的结果）。
+- 还原后如果任务栏还没回来（WinRust 外壳把 Explorer 关了，CI 上就是这样），`rs-env restore` 会提示注销再登录一次；
+  Winlogon 的值已经还原，登录时 Explorer 就回来。
 
 ## v0.13.0（2026-12-12）
 

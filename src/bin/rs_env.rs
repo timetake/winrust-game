@@ -182,6 +182,11 @@ mod win {
                 }
                 fs::remove_file(state()).map_err(|e| e.to_string())?;
                 println!("everything rs-env installed is undone");
+                // WinRust's shell ended the shell Explorer; the Winlogon value is back, so it returns at sign-in
+                let tray: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
+                if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW(tray.as_ptr(), std::ptr::null()) }.is_null() {
+                    println!("the Windows taskbar is not running yet: sign out and in once to get it back");
+                }
             }
             _ => {
                 eprintln!(

@@ -18,6 +18,7 @@ rs-env restore --yes               全部还原（只还原 rs-env 自己装的�
 ```
 
 装完**注销再登录一次**（外壳在登录时启动）。黑屏救急：Ctrl+Alt+Del → 任务管理器 → 运行 `explorer.exe`，再 `rs-env restore --yes`。
+还原后如果任务栏没回来，`rs-env restore` 会提示：**注销再登录一次**（Winlogon 的值已还原，登录时 Explorer 回来）。
 
 ## 做什么、按什么顺序
 
