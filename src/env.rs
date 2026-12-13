@@ -60,12 +60,13 @@ pub fn undo_order(done: &[Step]) -> Vec<Step> {
 /// because it also changes the user's WinRust language.
 const INSTALLED: [&str; 5] = ["installed", "установлен", "インストール済み", "instalado", "已安装"];
 
-/// Installed plugins from `plugin-launcher list` ("name    installed" / "not installed" / "stub").
+/// Which of our plugins `plugin-launcher list` shows as installed. Each line is the name padded to 16 columns, then the
+/// state; a longer name (rust-explorer-app) runs straight into it, so lines are matched by our names, not split.
 pub fn parse_list(out: &str) -> Vec<String> {
     out.lines()
         .filter_map(|l| {
-            let (name, rest) = l.trim().split_once(char::is_whitespace)?;
-            INSTALLED.contains(&rest.trim()).then(|| name.to_owned())
+            let l = l.trim();
+            TABLE.iter().find(|&&n| l.strip_prefix(n).is_some_and(|r| INSTALLED.contains(&r.trim()))).map(|&n| n.to_owned())
         })
         .collect()
 }
@@ -113,5 +114,6 @@ mod tests {
         let out = "rust-search     not installed\nrtaskmgr-win32  installed\ntopbar          stub\nrust-settings   installed\n";
         assert_eq!(parse_list(out), ["rtaskmgr-win32", "rust-settings"]);
         assert_eq!(parse_list("rust-search     未安装\ntopbar          已安装\n"), ["topbar"]);
+        assert!(parse_list("rust-explorer   not installed\nrust-explorer-appnot installed\nrust-explorer-appinstalled\n").is_empty());
     }
 }

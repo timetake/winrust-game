@@ -25,7 +25,12 @@ function Bench($label, $out) {
 function Count($name) { @(Get-Process $name -ErrorAction SilentlyContinue).Count }
 # plugin-launcher list with no --lang (that would change WinRust's language); the word for installed in each language
 $installed = 'installed', 'установлен', 'インストール済み', 'instalado', '已安装'
-function Plugins { (& $wr list | ForEach-Object { $n, $w = $_.Trim() -split '\s+', 2; if ($installed -contains "$w".Trim()) { $n } }) -join ',' }
+$ours = 'rust-search', 'rtaskmgr-win32', 'topbar', 'rust-explorer', 'rust-settings'
+# names are padded to 16 columns and a longer one (rust-explorer-app) runs into its state, so match our names only
+function Plugins {
+  $lines = & $wr list | ForEach-Object { $_.Trim() }
+  ($ours | Where-Object { $n = $_; $lines | Where-Object { $_.StartsWith($n) -and $installed -contains $_.Substring($n.Length).Trim() } }) -join ','
+}
 function State {
   [ordered]@{
     services = (Get-CimInstance Win32_Service | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.StartMode)" }) -join ';'
