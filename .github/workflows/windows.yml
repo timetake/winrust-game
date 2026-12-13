@@ -309,6 +309,7 @@ jobs:
             target/release/rs-display.exe
             target/release/rs-session.exe
             target/release/rs-env.exe
+            target/release/rs-vhd.exe
             target/release/rs-replay.exe
             frame-*.bmp
             ci-idle.json
@@ -372,3 +373,21 @@ jobs:
         with:
           name: replay
           path: replay-*
+
+  vhd:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Build rs-vhd
+        run: cargo build --release --bin rs-vhd
+      - name: Second Windows in a VHDX, made and removed (CI VM cannot reboot into it, so booting is not tested)
+        shell: pwsh
+        timeout-minutes: 20
+        run: .github\ci\vhd.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vhd
+          path: vhd-*

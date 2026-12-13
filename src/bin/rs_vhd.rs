@@ -1,0 +1,333 @@
+//! rs-vhd (mode B): a second Windows 11 in a VHDX that boots natively, next to the current one. See docs/mode-b.md.
+//!
+//! `rs-vhd check --on <D:>`                      what decides whether it can go there (read-only)
+//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--yes]`
+//!     without --index lists the editions in the image; without --yes only prints the plan. With both (as admin):
+//!     fixed-size VHDX at <D:>\WinRustGame\game.vhdx (default 128 GB), the image written into it with DISM, and one
+//!     boot menu entry added last. The current Windows, the default entry and the firmware boot order are not touched.
+//! `rs-vhd remove [--yes]`                        deletes that boot entry and that file, nothing else
+//! `rs-vhd status`                                what rs-vhd made (read-only)
+//!
+//! It never turns BitLocker off: an encrypted volume is refused (native VHD boot cannot use one).
+
+#[cfg(windows)]
+fn main() {
+    std::process::exit(win::main(std::env::args().skip(1).collect()));
+}
+
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("rs-vhd runs on Windows only");
+}
+
+#[cfg(windows)]
+mod win {
+    use std::fs;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetLogicalDrives};
+    use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
+    use windows_sys::Win32::System::SystemInformation::{FIRMWARE_TYPE, GetFirmwareType, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    use winrust_game::env::journal_dir;
+    use winrust_game::vhd::{Rec, diskpart_create, diskpart_detach, guid, needed_bytes, parse_record, vhd_device};
+
+    fn w(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain([0]).collect()
+    }
+    fn state() -> PathBuf {
+        journal_dir().join("game-vhd.txt")
+    }
+    fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+        args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
+    }
+    fn reg_sz(key: &str, name: &str) -> Option<String> {
+        let mut buf = [0u16; 128];
+        let mut len = (buf.len() * 2) as u32;
+        let r = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                w(key).as_ptr(),
+                w(name).as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                buf.as_mut_ptr().cast(),
+                &mut len,
+            )
+        };
+        (r == 0).then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]))
+    }
+    fn reg_dword(key: &str, name: &str) -> Option<u32> {
+        let (mut v, mut len) = (0u32, 4u32);
+        let r = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                w(key).as_ptr(),
+                w(name).as_ptr(),
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                (&mut v as *mut u32).cast(),
+                &mut len,
+            )
+        };
+        (r == 0).then_some(v)
+    }
+    fn free_bytes(vol: &str) -> Option<u64> {
+        let mut free = 0u64;
+        let ok = unsafe { GetDiskFreeSpaceExW(w(&format!("{vol}\\")).as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+        (ok != 0).then_some(free)
+    }
+    fn ram() -> u64 {
+        let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+        unsafe { GlobalMemoryStatusEx(&mut m) };
+        m.ullTotalPhys
+    }
+    /// BitLocker conversion status of the volume: "0" fully decrypted, "none" no BitLocker on this Windows, else encrypted
+    /// or converting. Read through WMI, whose numbers do not depend on the language.
+    fn bitlocker(vol: &str) -> String {
+        let ps = format!(
+            "try {{ $v = Get-CimInstance -Namespace root/CIMV2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter \"DriveLetter='{vol}'\" -ErrorAction Stop; if ($v) {{ (Invoke-CimMethod -InputObject $v -MethodName GetConversionStatus).ConversionStatus }} else {{ 'none' }} }} catch {{ 'none' }}"
+        );
+        Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+            .unwrap_or_else(|e| format!("unknown ({e})"))
+    }
+    fn free_letter() -> Option<char> {
+        let used = unsafe { GetLogicalDrives() };
+        ('E'..='Z').rev().find(|c| used & (1 << (*c as u32 - 'A' as u32)) == 0)
+    }
+    fn volume(args: &[String]) -> Result<String, String> {
+        let v = opt(args, "--on").ok_or("--on <D:> is needed: the volume that will hold the VHDX")?.trim_end_matches('\\').to_uppercase();
+        if v.len() == 2 && v.ends_with(':') && v.as_bytes()[0].is_ascii_uppercase() {
+            Ok(v)
+        } else {
+            Err(format!("--on {v}: give a drive like D:"))
+        }
+    }
+
+    /// Prints each item; returns the problems that stop `create`.
+    fn check(vol: &str, size_gb: u64) -> Vec<String> {
+        let mut bad = vec![];
+        let nt = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+        println!(
+            "Windows: {} {} build {}",
+            reg_sz(nt, "ProductName").unwrap_or_default(),
+            reg_sz(nt, "DisplayVersion").unwrap_or_default(),
+            reg_sz(nt, "CurrentBuild").unwrap_or_default()
+        );
+        println!(
+            "edition: {} (Microsoft lists no edition limit for native VHDX boot; Home is not verified)",
+            reg_sz(nt, "EditionID").unwrap_or_default()
+        );
+        let mut fw: FIRMWARE_TYPE = 0;
+        unsafe { GetFirmwareType(&mut fw) };
+        println!(
+            "firmware: {}",
+            match fw {
+                1 => "BIOS",
+                2 => "UEFI",
+                _ => "unknown",
+            }
+        );
+        let sb = reg_dword(r"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled");
+        println!(
+            "Secure Boot: {} (left as it is; Vanguard needs it on Windows 11)",
+            match sb {
+                Some(1) => "on",
+                Some(_) => "off",
+                None => "not reported",
+            }
+        );
+        match bitlocker(vol).as_str() {
+            "0" => println!("BitLocker on {vol}: fully decrypted, ok"),
+            "none" => println!("BitLocker on {vol}: not available on this Windows, ok"),
+            s => {
+                println!("BitLocker on {vol}: status {s} (encrypted or converting)");
+                bad.push(format!("{vol} uses BitLocker; native VHD boot cannot use an encrypted host volume. Choose an unencrypted volume (rs-vhd never turns BitLocker off)"));
+            }
+        }
+        let need = needed_bytes(size_gb, ram());
+        match free_bytes(vol) {
+            Some(f) => {
+                println!("free on {vol}: {} GB, needed {} GB ({size_gb} GB VHDX + page file the size of RAM + 10 GB)", f >> 30, need >> 30);
+                if f < need {
+                    bad.push(format!("{vol} has {} GB free, {} GB needed", f >> 30, need >> 30));
+                }
+            }
+            None => bad.push(format!("{vol} not found")),
+        }
+        bad
+    }
+
+    fn recorded() -> Result<Vec<Rec>, String> {
+        match fs::read_to_string(state()) {
+            Ok(t) => parse_record(&t).map_err(|l| format!("{}: unknown line {l}; nothing changed", state().display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+            Err(e) => Err(format!("{}: {e}", state().display())),
+        }
+    }
+    fn record(r: &Rec) -> Result<(), String> {
+        fs::create_dir_all(journal_dir()).map_err(|e| e.to_string())?;
+        let mut f = fs::OpenOptions::new().create(true).append(true).open(state()).map_err(|e| format!("{}: {e}", state().display()))?;
+        writeln!(f, "{}", r.line()).and_then(|_| f.sync_all()).map_err(|e| format!("{}: {e}", state().display()))
+    }
+    fn run(exe: &str, args: &[&str]) -> Result<(), String> {
+        println!("> {exe} {}", args.join(" "));
+        let s = Command::new(exe).args(args).status().map_err(|e| format!("{exe}: {e}"))?;
+        if s.success() { Ok(()) } else { Err(format!("{exe} {} exited with {}", args.join(" "), s.code().unwrap_or(-1))) }
+    }
+    fn bcdedit(args: &[&str]) -> Result<String, String> {
+        println!("> bcdedit {}", args.join(" "));
+        let o = Command::new("bcdedit.exe").args(args).output().map_err(|e| format!("bcdedit: {e}"))?;
+        let out = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
+        if o.status.success() { Ok(out) } else { Err(format!("bcdedit {} failed: {}", args.join(" "), out.trim())) }
+    }
+    fn diskpart(script: &str) -> Result<(), String> {
+        let p = std::env::temp_dir().join(format!("rs-vhd-{}.txt", std::process::id()));
+        fs::write(&p, script).map_err(|e| e.to_string())?;
+        let r = run("diskpart.exe", &["/s", &p.to_string_lossy()]);
+        let _ = fs::remove_file(&p);
+        r
+    }
+    fn admin() -> Result<(), String> {
+        if winrust_common::proc::elevated() { Ok(()) } else { Err("run as administrator".to_owned()) }
+    }
+
+    fn create(args: &[String], yes: bool) -> Result<i32, String> {
+        if !recorded()?.is_empty() {
+            return Err("rs-vhd already made a VHDX; run rs-vhd remove --yes first".into());
+        }
+        let vol = volume(args)?;
+        let wim = opt(args, "--wim").ok_or("--wim <install.wim or install.esd> is needed (from your own Windows 11 ISO)")?;
+        if !Path::new(wim).is_file() {
+            return Err(format!("{wim} not found"));
+        }
+        let Some(index) = opt(args, "--index") else {
+            println!("editions in {wim} (pick one with --index):");
+            run("dism.exe", &["/English", "/Get-WimInfo", &format!("/WimFile:{wim}")])?;
+            return Ok(2);
+        };
+        let size: u64 = opt(args, "--size").unwrap_or("128").parse().map_err(|_| "--size takes whole GB")?;
+        let name = opt(args, "--name").unwrap_or("WinRust Game");
+        let file = format!(r"{vol}\WinRustGame\game.vhdx");
+        let dev = vhd_device(&file).ok_or("bad path")?;
+        let bad = check(&vol, size);
+        println!("plan:");
+        println!("  1. fixed {size} GB VHDX {file}");
+        println!("  2. DISM writes image {index} of {wim} into it");
+        println!("  3. boot menu entry \"{name}\" copied from the current one, device {dev}, added last (default unchanged)");
+        println!("undo: rs-vhd remove --yes");
+        if !bad.is_empty() {
+            return Err(bad.join("; "));
+        }
+        if Path::new(&file).exists() {
+            return Err(format!("{file} already exists; nothing changed"));
+        }
+        if !yes {
+            println!("nothing changed; repeat with --yes (as administrator)");
+            return Ok(2);
+        }
+        admin()?;
+        let letter = free_letter().ok_or("no free drive letter")?;
+        fs::create_dir_all(format!(r"{vol}\WinRustGame")).map_err(|e| e.to_string())?;
+        // written down before each step, so a step that fails halfway is still taken away by remove
+        record(&Rec::File(file.clone()))?;
+        diskpart(&diskpart_create(&file, size, letter))?;
+        let applied = run(
+            "dism.exe",
+            &["/English", "/Apply-Image", &format!("/ImageFile:{wim}"), &format!("/Index:{index}"), &format!("/ApplyDir:{letter}:\\")],
+        );
+        diskpart(&diskpart_detach(&file))?;
+        applied?;
+        let out = bcdedit(&["/copy", "{current}", "/d", name])?;
+        let g = guid(&out).ok_or_else(|| format!("no entry id in bcdedit's answer: {}", out.trim()))?;
+        record(&Rec::Boot(g.clone()))?;
+        bcdedit(&["/set", &g, "device", &dev])?;
+        bcdedit(&["/set", &g, "osdevice", &dev])?;
+        bcdedit(&["/displayorder", &g, "/addlast"])?;
+        println!("done. Restart and pick \"{name}\" in the boot menu; its first start sets up Windows. Undo: rs-vhd remove --yes");
+        Ok(0)
+    }
+
+    fn remove(yes: bool) -> Result<i32, String> {
+        let made = recorded()?;
+        if made.is_empty() {
+            println!("rs-vhd has made nothing; nothing to remove");
+            return Ok(0);
+        }
+        println!("remove ({} item(s)):", made.len());
+        made.iter().rev().for_each(|r| println!("  {}", r.line()));
+        if !yes {
+            println!("nothing changed; repeat with --yes (as administrator)");
+            return Ok(2);
+        }
+        admin()?;
+        let mut failed = vec![];
+        for r in made.iter().rev() {
+            let res = match r {
+                // gone already (deleted by hand) counts as removed
+                Rec::Boot(g) if bcdedit(&["/enum", g]).is_err() => Ok(()),
+                Rec::Boot(g) => bcdedit(&["/delete", g]).map(drop),
+                Rec::File(f) if !Path::new(f).exists() => Ok(()),
+                Rec::File(f) => {
+                    let _ = diskpart(&diskpart_detach(f)); // fails when it is not attached; that is fine
+                    let r = fs::remove_file(f).map_err(|e| format!("{f}: {e}"));
+                    if let Some(d) = Path::new(f).parent() {
+                        let _ = fs::remove_dir(d); // only when empty
+                    }
+                    r
+                }
+            };
+            if let Err(e) = res {
+                failed.push(e);
+            }
+        }
+        if !failed.is_empty() {
+            return Err(format!("{}; the record is kept, run remove again", failed.join("; ")));
+        }
+        fs::remove_file(state()).map_err(|e| e.to_string())?;
+        println!("removed: the boot entry and the VHDX are gone; the current Windows was never changed");
+        Ok(0)
+    }
+
+    fn run_cmd(args: &[String]) -> Result<i32, String> {
+        let yes = args.iter().any(|a| a == "--yes");
+        match args.first().map(String::as_str) {
+            Some("--version") => println!("rs-vhd {}", env!("CARGO_PKG_VERSION")),
+            Some("check") => {
+                let size: u64 = opt(args, "--size").unwrap_or("128").parse().map_err(|_| "--size takes whole GB")?;
+                let bad = check(&volume(args)?, size);
+                bad.iter().for_each(|b| println!("problem: {b}"));
+                return Ok(if bad.is_empty() { 0 } else { 1 });
+            }
+            Some("status") => {
+                let made = recorded()?;
+                if made.is_empty() {
+                    println!("rs-vhd has made nothing");
+                } else {
+                    println!("made by rs-vhd (undo: rs-vhd remove --yes):");
+                    made.iter().for_each(|r| println!("  {}", r.line()));
+                }
+            }
+            Some("create") => return create(args, yes),
+            Some("remove") => return remove(yes),
+            _ => {
+                eprintln!(
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--yes] | remove [--yes] | status"
+                );
+                return Ok(2);
+            }
+        }
+        Ok(0)
+    }
+
+    pub fn main(args: Vec<String>) -> i32 {
+        run_cmd(&args).unwrap_or_else(|e| {
+            eprintln!("rs-vhd: {e}");
+            1
+        })
+    }
+}

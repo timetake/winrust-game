@@ -40,6 +40,11 @@ name = "rs-env"
 path = "src/bin/rs_env.rs"
 test = false
 
+[[bin]]
+name = "rs-vhd"
+path = "src/bin/rs_vhd.rs"
+test = false
+
 [target.'cfg(windows)'.dependencies]
 # WinRust's shared crate: UI language (t!), the Game profile's EcoQoS loop, process helpers. Pinned to a reviewed commit.
 # COM interfaces windows-sys does not have: Desktop Duplication (DXGI), Direct3D 11, Media Foundation, WASAPI (rs-replay),
@@ -76,6 +81,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Services",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_Storage_FileSystem",
     "Win32_System_TpmBaseServices",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",

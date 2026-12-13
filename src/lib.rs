@@ -12,4 +12,5 @@ pub mod session;
 pub mod stats;
 pub mod tune;
 pub mod vdf;
+pub mod vhd;
 pub mod watch;
