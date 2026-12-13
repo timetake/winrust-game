@@ -105,7 +105,12 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 $code = Env @('restore', '--yes') env-restore.txt
 $restoreSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "rs-env restore exited with $code" }
-Wait 'shell Explorer back, WinRust shell gone' { (ShellExplorers) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90
+try { Wait 'Explorer back, WinRust shell gone' { (Count explorer) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90 }
+catch {
+  Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { Write-Host "explorer: $($_.CommandLine)" }
+  throw "after restore: explorer $(Count explorer), topbar $(Count topbar), rs-shell $(Count rs-shell)"
+}
+Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { Write-Host "explorer after restore: $($_.CommandLine)" }
 if (Test-Path $record) { throw 'rs-env record left after restore' }
 $bad = Diff $s0 (State)
 if ($bad) { $bad; throw "restore left $(@($bad).Count) difference(s)" }
