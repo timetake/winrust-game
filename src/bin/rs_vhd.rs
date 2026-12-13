@@ -1,11 +1,12 @@
 //! rs-vhd (mode B): a second Windows 11 in a VHDX that boots natively, next to the current one. See docs/mode-b.md.
 //!
 //! `rs-vhd check --on <D:>`                      what decides whether it can go there (read-only)
-//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--trim] [--yes]`
+//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--trim] [--tools] [--yes]`
 //!     without --index lists the editions in the image; without --yes only prints the plan. With both (as admin):
 //!     fixed-size VHDX at <D:>\WinRustGame\game.vhdx (default 128 GB), the image written into it with DISM, and one
 //!     boot menu entry added last. --trim (v1.1) also removes preinstalled Store apps from the image before its
-//!     first start (list in winrust_game::vhd::TRIM_APPS; each can be put back from the Microsoft Store).
+//!     first start (list in winrust_game::vhd::TRIM_APPS; each can be put back from the Microsoft Store). --tools (v2.0)
+//!     copies the rs-*.exe programs next to rs-vhd into the image's \WinRustGame folder with build.txt (what it was built from).
 //!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd tune-image <dir> [--tier safe|recommended|aggressive] [--yes]`   (v1.2) rs-tune's service start modes and
 //!     policies written offline into the Windows image at <dir> (its SYSTEM and SOFTWARE hives); create --trim runs it
@@ -37,8 +38,8 @@ mod win {
     use winrust_game::env::journal_dir;
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
-        Rec, TRIM_APPS, appx_to_remove, diskpart_create, diskpart_detach, guid, needed_bytes, offline_mode, parse_record, reg_query_dword,
-        start_value, vhd_device,
+        Rec, TRIM_APPS, appx_to_remove, build_manifest, diskpart_create, diskpart_detach, guid, is_tool, needed_bytes, offline_mode,
+        parse_record, reg_query_dword, start_value, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -332,6 +333,28 @@ mod win {
         Ok(done)
     }
 
+    /// The environment's programs into the image, with a note of what the image was built from.
+    fn tools(letter: char, wim: &str, index: &str, trimmed: bool) -> Result<(), String> {
+        let here = std::env::current_exe().map_err(|e| e.to_string())?;
+        let here = here.parent().ok_or("no program folder")?;
+        let dest = format!(r"{letter}:\WinRustGame");
+        fs::create_dir_all(&dest).map_err(|e| format!("{dest}: {e}"))?;
+        let mut copied = vec![];
+        for e in fs::read_dir(here).map_err(|e| e.to_string())?.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if is_tool(&name) {
+                let n = fs::copy(e.path(), format!(r"{dest}\{name}")).map_err(|e| format!("{name}: {e}"))?;
+                copied.push((name, n));
+            }
+        }
+        copied.sort();
+        let wim_name = Path::new(wim).file_name().map_or(wim.into(), |f| f.to_string_lossy());
+        let m = build_manifest(env!("CARGO_PKG_VERSION"), &wim_name, index, trimmed, &copied);
+        fs::write(format!(r"{dest}\build.txt"), m).map_err(|e| e.to_string())?;
+        println!("copied {} program(s) into the image's \\WinRustGame", copied.len());
+        Ok(())
+    }
+
     fn create(args: &[String], yes: bool) -> Result<i32, String> {
         if !recorded()?.is_empty() {
             return Err("rs-vhd already made a VHDX; run rs-vhd remove --yes first".into());
@@ -355,12 +378,16 @@ mod win {
         println!("  1. fixed {size} GB VHDX {file}");
         println!("  2. DISM writes image {index} of {wim} into it");
         let trimming = args.iter().any(|a| a == "--trim");
+        let with_tools = args.iter().any(|a| a == "--tools");
         if trimming {
             let names: Vec<&str> = TRIM_APPS.iter().map(|(_, n)| *n).collect();
             println!(
                 "  2b. remove preinstalled apps from the image (Store, Xbox, Game Bar, Photos, Paint, Notepad stay): {}",
                 names.join(", ")
             );
+        }
+        if with_tools {
+            println!("  2d. copy the rs-*.exe programs next to rs-vhd into the image's \\WinRustGame folder and write build.txt there");
         }
         println!("  3. boot menu entry \"{name}\" copied from the current one, device {dev}, added last (default unchanged)");
         println!("undo: rs-vhd remove --yes");
@@ -384,7 +411,9 @@ mod win {
             "dism.exe",
             &["/English", "/Apply-Image", &format!("/ImageFile:{wim}"), &format!("/Index:{index}"), &format!("/ApplyDir:{letter}:\\")],
         );
-        let trimmed = applied.and_then(|_| if trimming { trim(letter) } else { Ok(()) });
+        let trimmed = applied
+            .and_then(|_| if trimming { trim(letter) } else { Ok(()) })
+            .and_then(|_| if with_tools { tools(letter, wim, index, trimming) } else { Ok(()) });
         diskpart(&diskpart_detach(&file))?;
         trimmed?;
         let out = bcdedit(&["/copy", "{current}", "/d", name])?;
@@ -481,7 +510,7 @@ mod win {
             Some("remove") => return remove(yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--yes] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--yes] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }

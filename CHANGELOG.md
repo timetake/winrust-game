@@ -1,5 +1,14 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.1（2026-12-13）
+
+- v2.0 第一步，可重复部署的镜像：`rs-vhd create --wim <你的 ISO 里的 install.wim> --on D: --index <版本> --trim --tools --yes`
+  一条命令得到同样的镜像：固定 VHDX → 写入官方镜像 → 离线删 13 个预装应用 → 离线写入推荐档的服务和策略 → 把 rs-* 程序复制进镜像的
+  `\WinRustGame` 文件夹，并写下 `build.txt`（rs-vhd 版本、镜像文件名和版本号、是否精简、每个程序和大小）。第一次开机后在那个文件夹里
+  `rs-env install` 就是完整环境。类型：**已实现**。
+- CI 验证：在小测试镜像上 `--tools` 后，挂载 VHDX 能找到 rs-vhd.exe 和内容正确的 build.txt。
+- 还没做（v2.0 后面几步）：第一次开机自动装好环境、把调好的系统再打包成可直接部署的 WIM。**整套镜像能否启动、Vanguard，待实体机第 8 项。**
+
 ## v1.5.0（2026-12-13）
 
 - 回放关键帧按时间来：每 2 秒请编码器出一个关键帧（`CODECAPI_AVEncVideoForceKeyFrame`，微软 H.264 编码器和显卡厂商的编码器都支持）。

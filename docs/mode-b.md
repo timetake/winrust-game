@@ -63,6 +63,11 @@ bcdedit /displayorder {id} /addlast
 
 驱动不动：先在实体机上用 `rs-bench boot` 看 Windows 自己记录的慢驱动、慢服务，有数据再定。
 
+## v2.0 第一步：把程序也放进镜像（`--tools`）
+
+`create` 加 `--tools`：把和 rs-vhd 放在同一个文件夹里的 rs-*.exe 复制进镜像的 `\WinRustGame`，并写 `build.txt` 记下这个镜像是用什么做的。
+同一个 ISO、同样的参数、同一版程序，每次得到的镜像一样。进去以后在 `C:\WinRustGame` 里运行 `rs-env install`。
+
 ## 待实体机验证
 
 1. Secure Boot、TPM 下能否从 VHDX 正常启动（同一台机器、同一套固件，预期可以）。

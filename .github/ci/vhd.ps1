@@ -53,7 +53,7 @@ if ($code -or (Test-Path $file) -or (Test-Path $record)) { throw "remove after a
 Write-Host 'failed create cleaned up by remove: ok'
 
 $t = [Diagnostics.Stopwatch]::StartNew()
-$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--name', 'WinRust Game CI', '--yes') vhd-create.txt
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--name', 'WinRust Game CI', '--tools', '--yes') vhd-create.txt
 $createSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "create exited with $code" }
 $rec = Get-Content $record
@@ -71,6 +71,11 @@ try {
   $letter = ($img | Get-Disk | Get-Partition | Get-Volume | Where-Object DriveLetter).DriveLetter
   if (-not (Test-Path "${letter}:\Windows\System32\rs-vhd-marker.txt")) { throw 'the image is not inside the VHDX' }
   Write-Host "image inside the VHDX: ok (${letter}:)"
+  # v2.0 --tools: the programs and the build note are in the image
+  if (-not (Test-Path "${letter}:\WinRustGame\rs-vhd.exe")) { throw '--tools: rs-vhd.exe not copied into the image' }
+  $build = Get-Content "${letter}:\WinRustGame\build.txt"
+  Write-Host "build.txt: $($build -join ' | ')"
+  if (-not ($build -contains 'image vhd-tiny.wim index 1') -or -not ($build -match '^tool rs-vhd\.exe \d+$')) { throw "--tools: build.txt is wrong: $($build -join ' | ')" }
 } finally { Dismount-DiskImage -ImagePath $file | Out-Null }
 
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--yes') vhd-again.txt

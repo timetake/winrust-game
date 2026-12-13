@@ -126,9 +126,32 @@ pub fn reg_query_dword(out: &str, name: &str) -> Option<u32> {
     })
 }
 
+/// The game environment's own programs among the files next to rs-vhd: rs-*.exe.
+pub fn is_tool(file: &str) -> bool {
+    let f = file.to_ascii_lowercase();
+    f.starts_with("rs-") && f.ends_with(".exe")
+}
+
+/// `WinRustGame\build.txt` in the image: what it was built from, so the same command gives the same image again.
+pub fn build_manifest(version: &str, wim: &str, index: &str, trimmed: bool, tools: &[(String, u64)]) -> String {
+    let mut t = format!("rs-vhd {version}\nimage {wim} index {index}\ntrim {}\n", if trimmed { "yes" } else { "no" });
+    for (name, size) in tools {
+        t += &format!("tool {name} {size}\n");
+    }
+    t
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tools_and_manifest() {
+        assert!(is_tool("rs-session.exe") && is_tool("RS-VHD.EXE"));
+        assert!(!is_tool("rs-session.pdb") && !is_tool("WinRust.exe") && !is_tool("rs-.txt"));
+        let m = build_manifest("2.0.0", "install.wim", "6", true, &[("rs-vhd.exe".into(), 1000)]);
+        assert_eq!(m, "rs-vhd 2.0.0\nimage install.wim index 6\ntrim yes\ntool rs-vhd.exe 1000\n");
+    }
 
     #[test]
     fn guid_from_any_language() {
