@@ -285,7 +285,22 @@ jobs:
           $hog.Refresh()
           if ("$($hog.PriorityClass)" -ne $before -or (Test-Path $state)) { throw "restore: hog $($hog.PriorityClass), state file left: $(Test-Path $state)" }
           Stop-Process $hog -Force
+
+          # auto mode: nothing is fullscreen on the CI VM, so it must sit idle, cheaply, and change nothing
+          $a = Start-Process $rs -ArgumentList 'auto', '--all', '--borderless' -PassThru -NoNewWindow -RedirectStandardOutput auto.txt -RedirectStandardError auto.err
+          Start-Sleep 20
+          $a.Refresh()
+          if ($a.HasExited) { Get-Content auto.txt, auto.err; throw "rs-session auto exited by itself ($($a.ExitCode))" }
+          $autoCpu = [math]::Round($a.TotalProcessorTime.TotalMilliseconds)
+          $autoWs = [math]::Round($a.WorkingSet64 / 1MB, 1)
+          Stop-Process $a -Force
+          Get-Content auto.txt
+          if (Select-String -Quiet 'started: session on' auto.txt) { throw 'rs-session auto started a session with nothing fullscreen' }
+          if (Test-Path $state) { throw 'rs-session auto left a state file' }
+          if ($autoCpu -gt 500) { throw "rs-session auto used $autoCpu ms of CPU in 20 s while idle" }
           @"
+
+          rs-session auto, 20 s idle on the VM: $autoCpu ms CPU, $autoWs MB working set, no session started.
 
           ### rs-session on the CI VM (functional check only)
           A CPU hog went to efficiency mode while the fake game ran ($during) and back afterwards ($after); the state file was

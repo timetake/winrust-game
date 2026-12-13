@@ -5,8 +5,14 @@
 ```
 rs-session run VALORANT-Win64-Shipping.exe --all      等游戏启动，开会话；游戏退出就收尾，然后结束
 rs-session run <游戏.exe> --lean-shell --eco          只开其中几项（做 A/B 时一项一项开）
+rs-session auto --all                                 v1.3：不用写游戏名，常驻后台；哪个程序进了独占全屏就给它开会话，退出就收尾，再等下一个
+rs-session auto --all --borderless                    无边框全屏也算（Windows 分不清无边框游戏和全屏视频，所以默认不算）
 rs-session restore                                    上次会话没正常结束（被强关、断电）时，把它留下的改动改回去
 ```
+
+自动模式判断全屏用的是 Windows 自己的 `SHQueryUserNotificationState`（勿扰模式也靠它）：独占全屏的 Direct3D 程序返回
+“D3D 全屏”。每 2 秒查一次，别的什么都不做。系统和保留名单里的程序（反作弊、语音、录屏、驱动面板）不会被当成游戏。
+**待实体机验证：** Valorant 独占全屏时 Windows 是否报告为 D3D 全屏（预期是），会话是否在进游戏后几秒内自动开始。
 
 | 选项 | 做什么 | 依据 | 类型 |
 |---|---|---|---|

@@ -7,6 +7,10 @@
 //!                 as Windows' own efficiency mode does; never the game, anti-cheat, sound or voice chat
 //!   --standby     empties the standby list when free memory runs low (as ISLC does); needs administrator rights
 //!   --verbose     every 5 s, the three busiest background programs
+//! `rs-session auto [same options] [--borderless]`
+//!   no game name: stays in the background (one check every 2 s, nothing else) and runs a session for whatever program
+//!   goes exclusive fullscreen, ending it when that program exits; then waits for the next one. `--borderless` also
+//!   counts borderless fullscreen, which Windows cannot tell apart from a fullscreen video.
 //! `rs-session restore`  undoes what a session that did not end normally left behind
 //!
 //! Each change is written to %LOCALAPPDATA%\WinRust\session.txt as it is made and the file is deleted at the end.
@@ -30,11 +34,13 @@ mod win {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
     use windows_sys::Win32::System::Threading::*;
+    use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
-    use winrust_game::session::{LEAN, State, hog, keep};
+    use winrust_game::session::{LEAN, State, auto_game, hog, keep};
 
     const TICK: Duration = Duration::from_secs(1);
+    const AUTO_TICK: Duration = Duration::from_secs(2);
     const ECO_EVERY: u32 = 5; // ticks
     const STANDBY_EVERY: u32 = 10;
 
@@ -146,20 +152,65 @@ mod win {
                 let (lean, eco, standby) = (flag("--lean-shell"), flag("--eco"), flag("--standby"));
                 run(&args[1], lean, eco, standby, args.iter().any(|a| a == "--verbose"))
             }
+            Some("auto") => {
+                let (lean, eco, standby) = (flag("--lean-shell"), flag("--eco"), flag("--standby"));
+                auto(lean, eco, standby, args.iter().any(|a| a == "--borderless"), args.iter().any(|a| a == "--verbose"))
+            }
             _ => {
-                eprintln!("usage: rs-session run <game.exe> [--lean-shell] [--eco] [--standby] [--all] | restore");
+                eprintln!("usage: rs-session run <game.exe> | auto [--borderless]  [--lean-shell] [--eco] [--standby] [--all] | restore");
                 2
             }
         }
     }
 
-    fn run(game: &str, lean: bool, eco: bool, standby: bool, verbose: bool) -> i32 {
+    fn start() {
         unsafe { SetConsoleCtrlHandler(Some(on_ctrl), 1) };
         let mut s = State::parse(&std::fs::read_to_string(state_file()).unwrap_or_default());
         if !s.is_empty() {
             println!("an earlier session did not end normally: restoring it first");
             undo(&mut s);
         }
+    }
+
+    /// The exe name of the foreground window's program when Windows reports it as a fullscreen game.
+    fn fullscreen_game(borderless: bool) -> Option<String> {
+        let mut quns = 0;
+        if unsafe { SHQueryUserNotificationState(&mut quns) } != 0 {
+            return None;
+        }
+        let mut fg = 0u32;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut fg) };
+        let exe = proc::list().into_iter().find(|p| p.0 == fg).map(|p| p.1)?;
+        auto_game(quns, borderless, &exe).then_some(exe)
+    }
+
+    fn auto(lean: bool, eco: bool, standby: bool, borderless: bool, verbose: bool) -> i32 {
+        start();
+        println!("watching for a fullscreen game (exclusive{})", if borderless { " or borderless" } else { "" });
+        let mut worst = 0;
+        while !STOP.load(Ordering::SeqCst) {
+            if let Some(game) = fullscreen_game(borderless) {
+                worst = worst.max(session(&game, lean, eco, standby, verbose));
+            }
+            std::thread::sleep(AUTO_TICK);
+        }
+        worst
+    }
+
+    fn run(game: &str, lean: bool, eco: bool, standby: bool, verbose: bool) -> i32 {
+        start();
+        println!("waiting for {game}");
+        while !running(game) {
+            if STOP.load(Ordering::SeqCst) {
+                return 0;
+            }
+            std::thread::sleep(TICK);
+        }
+        session(game, lean, eco, standby, verbose)
+    }
+
+    fn session(game: &str, lean: bool, eco: bool, standby: bool, verbose: bool) -> i32 {
+        let mut s = State::default();
         let lean = lean && {
             let explorer = !proc::shell_explorers().is_empty();
             if explorer {
@@ -174,13 +225,6 @@ mod win {
             }
             ok
         };
-        println!("waiting for {game}");
-        while !running(game) {
-            if STOP.load(Ordering::SeqCst) {
-                return 0;
-            }
-            std::thread::sleep(TICK);
-        }
         let start = Instant::now();
         println!("{game} started: session on (lean-shell {lean}, eco {eco}, standby {standby})");
 

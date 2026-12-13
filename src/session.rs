@@ -48,6 +48,18 @@ pub fn keep(exe: &str) -> bool {
     KEEP.iter().any(|k| k.eq_ignore_ascii_case(exe))
 }
 
+/// `SHQueryUserNotificationState` values: 3 is a Direct3D exclusive-fullscreen app (what a game in "fullscreen" mode
+/// reports), 2 is any other app covering the whole screen, which is also a fullscreen video or a presentation.
+pub const QUNS_BUSY: i32 = 2;
+pub const QUNS_RUNNING_D3D_FULL_SCREEN: i32 = 3;
+
+/// Whether `rs-session auto` starts a session for the foreground program: always for exclusive fullscreen, for
+/// borderless only when asked (`--borderless`), never for the shell itself or a program on the keep list.
+pub fn auto_game(quns: i32, borderless: bool, exe: &str) -> bool {
+    let fullscreen = quns == QUNS_RUNNING_D3D_FULL_SCREEN || (borderless && quns == QUNS_BUSY);
+    fullscreen && !exe.is_empty() && !keep(exe) && !exe.eq_ignore_ascii_case("explorer.exe")
+}
+
 /// Used more than half a core over the tick (CPU time in 100 ns units, tick in milliseconds).
 pub fn hog(cpu_delta: u64, tick_ms: u64) -> bool {
     cpu_delta > tick_ms * 10_000 / 2
@@ -99,6 +111,16 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_mode() {
+        assert!(auto_game(QUNS_RUNNING_D3D_FULL_SCREEN, false, "VALORANT-Win64-Shipping.exe"));
+        assert!(!auto_game(QUNS_BUSY, false, "game.exe"));
+        assert!(auto_game(QUNS_BUSY, true, "game.exe"));
+        assert!(!auto_game(QUNS_RUNNING_D3D_FULL_SCREEN, false, "explorer.exe"));
+        assert!(!auto_game(QUNS_RUNNING_D3D_FULL_SCREEN, false, "obs64.exe"));
+        assert!(!auto_game(5, true, "game.exe"));
+    }
 
     #[test]
     fn state_round_trip() {
