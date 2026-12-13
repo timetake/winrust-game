@@ -78,6 +78,12 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if ($r.seconds -lt $secs - 1 -or $r.seconds -gt $secs + 11) { throw "saved $($r.seconds) s for a $secs s replay" }
   if ($r.frames -lt $secs) { throw "only $($r.frames) frames" }
   if ($r.keyframes -lt 1) { throw 'no key frame' }
+  # v1.5: with a key frame every 2 s the save starts at most ~2 s before the chosen length
+  $r.keys_2s = [bool](Select-String -Quiet 'key frames: every 2 s' $log)
+  if ($r.keys_2s) {
+    if ($r.seconds -gt $secs + 3) { throw "saved $($r.seconds) s for a $secs s replay with 2 s key frames" }
+    if ($r.keyframes -lt [math]::Floor($r.seconds / 2) - 1) { throw "$($r.keyframes) key frames in $($r.seconds) s" }
+  }
   if ($sound -ne 'off' -and [math]::Abs($r.audio_s - $r.seconds) -gt 1) { throw "sound track $($r.audio_s) s, video $($r.seconds) s" }
   if ($sound -eq 'off' -and $r.audio_s -ne 0) { throw 'sound track with --sound off' }
   if ($sound -eq 'tone' -and ($r.audio_peak -lt 0.3 -or $r.audio_peak -gt 0.7)) { throw "test tone peak $($r.audio_peak), 0.49 expected" }

@@ -38,6 +38,7 @@ mod win {
     use windows::Win32::Media::MediaFoundation::*;
     use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
     use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+    use windows::Win32::System::Variant::{VARIANT, VT_UI4};
     use windows::core::{Error, GUID, HSTRING, Interface, PWSTR, Result};
     use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, SYSTEMTIME};
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
@@ -54,6 +55,8 @@ mod win {
     const SAVED_EV: &str = r"Local\rs-replay-saved";
     const POOL: usize = 6; // frame copies the encoder may still be reading
     const SEC: i64 = 10_000_000;
+    /// A key frame at least this often, so a save starts at most this much before the chosen length.
+    const KEY_EVERY: i64 = 2 * SEC;
     const KEEPALIVE: i64 = SEC; // a still screen still gets a frame a second
     const MOD_NOREPEAT: u32 = 0x4000;
 
@@ -382,8 +385,10 @@ mod win {
         w: IMFSinkWriter,
         seg: Seg,
         path: PathBuf,
-        audio: Option<u32>, // the sound stream
-        audio_frames: i64,  // sound written so far, in 48 kHz frames from the segment start
+        audio: Option<u32>,      // the sound stream
+        audio_frames: i64,       // sound written so far, in 48 kHz frames from the segment start
+        keys: Option<ICodecAPI>, // the encoder, when it takes "key frame now"
+        last_key: i64,
     }
     // Media Foundation objects are free-threaded; a finished segment is closed on the worker thread.
     unsafe impl Send for Enc {}
@@ -467,8 +472,37 @@ mod win {
         names.join(" -> ")
     }
 
-    fn write(enc: &Enc, tex: &ID3D11Texture2D, t: i64, dur: i64) -> Result<()> {
+    /// The video encoder's settings interface, when it can be told to make the next frame a key frame (Microsoft's H.264
+    /// encoder and the GPU vendors' encoders can). Frames only come when the screen changes, so the encoder's own
+    /// key-frame interval, counted in frames, would mean anything from 2 s in a game to minutes on a still desktop.
+    fn key_api(w: &IMFSinkWriter) -> Option<ICodecAPI> {
         unsafe {
+            let ex = w.cast::<IMFSinkWriterEx>().ok()?;
+            for i in 0..8 {
+                let (mut cat, mut t) = (GUID::zeroed(), None);
+                ex.GetTransformForStream(0, i, Some(&mut cat), &mut t).ok()?;
+                if cat == MFT_CATEGORY_VIDEO_ENCODER {
+                    let api = t?.cast::<ICodecAPI>().ok()?;
+                    return api.IsSupported(&CODECAPI_AVEncVideoForceKeyFrame).ok().map(|_| api);
+                }
+            }
+            None
+        }
+    }
+
+    fn write(enc: &mut Enc, tex: &ID3D11Texture2D, t: i64, dur: i64) -> Result<()> {
+        unsafe {
+            if let Some(k) = &enc.keys
+                && t - enc.last_key >= KEY_EVERY
+            {
+                let mut v = VARIANT::default();
+                let inner = &mut *v.Anonymous.Anonymous;
+                inner.vt = VT_UI4;
+                inner.Anonymous.ulVal = 1;
+                if k.SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &v).is_ok() {
+                    enc.last_key = t;
+                }
+            }
             let buf = MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, tex, 0, false)?;
             buf.SetCurrentLength(buf.cast::<IMF2DBuffer>()?.GetContiguousLength()?)?;
             let s = MFCreateSample()?;
@@ -916,11 +950,17 @@ mod win {
                 let path = ring.join(format!("seg-{index:06}.mp4"));
                 match new_writer(&path, c, &o) {
                     Ok((w, audio)) => {
+                        let keys = key_api(&w);
                         if !announced {
                             println!("encoder: {}", transforms(&w));
+                            println!(
+                                "key frames: {}",
+                                if keys.is_some() { "every 2 s" } else { "encoder default (it takes no key-frame request)" }
+                            );
                             announced = true;
                         }
-                        enc = Some(Enc { w, seg: Seg { index, start: t, end: t, size: c.size }, path, audio, audio_frames: 0 });
+                        let seg = Seg { index, start: t, end: t, size: c.size };
+                        enc = Some(Enc { w, seg, path, audio, audio_frames: 0, keys, last_key: t });
                         index += 1;
                     }
                     Err(e) => {
