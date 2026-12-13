@@ -121,9 +121,99 @@ pub fn is_shell(exe: &str) -> bool {
     SHELL.iter().any(|s| s.eq_ignore_ascii_case(exe))
 }
 
+/// One event from `wevtutil qe ... /f:xml`: its id and its named data values.
+pub struct Event {
+    pub id: u32,
+    pub data: Vec<(String, String)>,
+}
+
+impl Event {
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.data.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    }
+    pub fn num(&self, name: &str) -> u64 {
+        self.get(name).and_then(|v| v.parse().ok()).unwrap_or(0)
+    }
+}
+
+fn between<'a>(s: &'a str, a: &str, b: &str) -> Option<&'a str> {
+    let i = s.find(a)? + a.len();
+    Some(&s[i..i + s[i..].find(b)?])
+}
+
+/// Events from wevtutil's XML (newest first, as /rd:true gives them). Only what the boot report reads: the EventID and
+/// every `<Data Name='x'>value</Data>`.
+pub fn parse_events(xml: &str) -> Vec<Event> {
+    xml.split("<Event ")
+        .skip(1)
+        .filter_map(|e| {
+            let id = between(e, "<EventID", "</EventID>")?.rsplit('>').next()?.trim().parse().ok()?;
+            let data = e
+                .split("<Data Name=")
+                .skip(1)
+                .filter_map(|d| {
+                    let q = d.chars().next()?;
+                    let name = d[1..].split(q).next()?;
+                    let val = between(d, ">", "</Data>").unwrap_or("");
+                    Some((name.to_owned(), val.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")))
+                })
+                .collect();
+            Some(Event { id, data })
+        })
+        .collect()
+}
+
+/// The boot report from Diagnostics-Performance events (newest first): the last boot's times and, from the newest events,
+/// the apps (101), drivers (102) and services (103) that Windows itself marked as slowing boot, by delay. Empty boot
+/// fields mean the log holds no boot event, which is normal on a fresh VM.
+pub fn boot_report(xml: &str, version: &str) -> String {
+    let ev = parse_events(xml);
+    let boots: Vec<&Event> = ev.iter().filter(|e| e.id == 100).collect();
+    let last = boots.first();
+    let n = |k: &str| last.map_or(0, |e| e.num(k));
+    let mut slow = Vec::new();
+    for e in ev.iter().filter(|e| (101..=103).contains(&e.id)).take(30) {
+        let kind = ["app", "driver", "service"][(e.id - 101) as usize];
+        let name = e.get("FriendlyName").filter(|v| !v.is_empty()).or(e.get("Name")).unwrap_or("?");
+        slow.push((
+            e.num("DegradationTime"),
+            format!(
+                "{{\"kind\": \"{kind}\", \"name\": {}, \"total_ms\": {}, \"delay_ms\": {}}}",
+                js(name),
+                e.num("TotalTime"),
+                e.num("DegradationTime")
+            ),
+        ));
+    }
+    slow.sort_by_key(|s| std::cmp::Reverse(s.0));
+    let recent: Vec<String> = boots.iter().take(5).map(|e| e.num("BootTime").to_string()).collect();
+    format!(
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"boot\",\n  \"boot_events\": {},\n  \"boot_ms\": {},\n  \"main_path_ms\": {},\n  \"post_boot_ms\": {},\n  \"recent_boot_ms\": [{}],\n  \"slow\": [{}]\n}}",
+        boots.len(),
+        n("BootTime"),
+        n("MainPathBootTime"),
+        n("BootPostBootTime"),
+        recent.join(", "),
+        slow.iter().map(|s| format!("\n    {}", s.1)).collect::<String>() + if slow.is_empty() { "" } else { "\n  " }
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn boot_events() {
+        let xml = "<Event xmlns='x'><System><EventID>100</EventID></System><EventData><Data Name='BootTime'>41234</Data><Data Name='MainPathBootTime'>12000</Data></EventData></Event><Event xmlns='x'><System><EventID Qualifiers='0'>102</EventID></System><EventData><Data Name=\"FriendlyName\">Acme &amp; Co driver</Data><Data Name='TotalTime'>900</Data><Data Name='DegradationTime'>650</Data></EventData></Event>";
+        let ev = parse_events(xml);
+        assert_eq!(ev.len(), 2);
+        assert_eq!((ev[0].id, ev[0].num("BootTime"), ev[0].num("MainPathBootTime")), (100, 41234, 12000));
+        assert_eq!((ev[1].id, ev[1].get("FriendlyName"), ev[1].num("DegradationTime")), (102, Some("Acme & Co driver"), 650));
+        assert!(parse_events("no events").is_empty());
+        let r = boot_report(xml, "t");
+        assert!(r.contains("\"boot_ms\": 41234") && r.contains("\"main_path_ms\": 12000") && r.contains("\"delay_ms\": 650"));
+        assert!(boot_report("", "t").contains("\"boot_events\": 0"));
+    }
 
     #[test]
     fn stats_on_known_frames() {

@@ -3,8 +3,9 @@
 //! `rs-bench idle [seconds] [--env ci|physical] [--label text] [--out file]`  system snapshot as JSON
 //! `rs-bench frames <presentmon.csv> [--app game.exe] [--out file]`            frame-time statistics as JSON
 //! `rs-bench diff <before.json> <after.json>`                                  change of every shared number
+//! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
 
-use winrust_game::bench::{diff, frame_stats, js, presentmon_frames};
+use winrust_game::bench::{boot_report, diff, frame_stats, js, presentmon_frames};
 
 fn opt(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
@@ -60,6 +61,13 @@ fn main() {
                 &args,
             );
         }
+        Some("boot") => {
+            let xml = match opt(&args, "--file") {
+                Some(p) => read(&p),
+                None => boot_events(),
+            };
+            emit(&boot_report(&xml, env!("CARGO_PKG_VERSION")), &args);
+        }
         Some("diff") if args.len() >= 3 => {
             println!("{:<22}{:>12}{:>12}{:>10}", "metric", "before", "after", "change");
             for (k, a, b, pct) in diff(&read(&args[1]), &read(&args[2])) {
@@ -67,9 +75,24 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b>")
+            eprintln!(
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> | boot [--file xml] [--out f]"
+            )
         }
     }
+}
+
+/// The newest 200 boot events from Windows' own boot diagnostics log. Reading it needs an administrator prompt.
+fn boot_events() -> String {
+    let log = "Microsoft-Windows-Diagnostics-Performance/Operational";
+    let out = std::process::Command::new("wevtutil")
+        .args(["qe", log, "/q:*[System[EventID>=100 and EventID<=103]]", "/c:200", "/rd:true", "/f:xml"])
+        .output()
+        .unwrap_or_else(|e| fail(&format!("wevtutil: {e}")));
+    if !out.status.success() {
+        fail(&format!("cannot read {log} (run as administrator): {}", String::from_utf8_lossy(&out.stderr).trim()))
+    }
+    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 #[cfg(windows)]

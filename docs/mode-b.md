@@ -55,6 +55,14 @@ bcdedit /displayorder {id} /addlast
 **保留**（同一清单上也能删，但游戏或日常要用）：Xbox 应用、Xbox 身份提供程序、游戏栏相关、照片、画图、记事本、计算器、终端、
 截图、相机、媒体播放器；商店本身不在清单上，也保留。删掉的写在 VHDX 根目录 `WinRustGame-removed-apps.txt`，都能从商店装回。
 
+## v1.2：服务和策略也在第一次开机前写好
+
+`--trim` 删完应用后，再把 rs-tune“推荐”一档离线写进镜像的注册表：6 个服务的启动方式和 3 条后台策略，每项理由见
+[docs/trim2.md](docs/trim2.md)。原理：`reg load` 镜像里的 `Windows\System32\config\SYSTEM` 和 `SOFTWARE`，用备份/还原权限写，
+写完立刻 `reg unload`。当前系统不受影响。单独使用：`rs-vhd tune-image X: --yes`（X: 是已挂载的镜像，先不加 `--yes` 看清单）。
+
+驱动不动：先在实体机上用 `rs-bench boot` 看 Windows 自己记录的慢驱动、慢服务，有数据再定。
+
 ## 待实体机验证
 
 1. Secure Boot、TPM 下能否从 VHDX 正常启动（同一台机器、同一套固件，预期可以）。

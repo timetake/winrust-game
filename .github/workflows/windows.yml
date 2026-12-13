@@ -120,6 +120,16 @@ jobs:
           if ($f.frames -ne 1000 -or $f.low1_fps -ne 25 -or $f.stutters -ne 10) { throw "rs-bench frames: $($f | ConvertTo-Json -Compress)" }
           & $b diff ci-idle.json ci-idle.json
 
+          # boot report: the real log (a fresh VM may hold no boot event, which is fine) and a known sample
+          & $b boot --out boot.json
+          if ($LASTEXITCODE) { throw "rs-bench boot exited with $LASTEXITCODE" }
+          $bt = Get-Content boot.json -Raw | ConvertFrom-Json
+          Set-Content ev.xml "<Event xmlns='x'><System><EventID>100</EventID></System><EventData><Data Name='BootTime'>30000</Data><Data Name='MainPathBootTime'>9000</Data><Data Name='BootPostBootTime'>21000</Data></EventData></Event><Event xmlns='x'><System><EventID>103</EventID></System><EventData><Data Name='Name'>Slow</Data><Data Name='FriendlyName'>Slow Service</Data><Data Name='TotalTime'>800</Data><Data Name='DegradationTime'>500</Data></EventData></Event>"
+          & $b boot --file ev.xml --out boot-sample.json
+          $bs = Get-Content boot-sample.json -Raw | ConvertFrom-Json
+          if ($bs.boot_ms -ne 30000 -or $bs.post_boot_ms -ne 21000 -or $bs.slow[0].name -ne 'Slow Service' -or $bs.slow[0].delay_ms -ne 500) { throw "rs-bench boot sample: $($bs | ConvertTo-Json -Compress)" }
+          "boot log on this VM: $($bt.boot_events) boot event(s), last boot $($bt.boot_ms) ms, $($bt.slow.Count) slow item(s)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+
           $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '
           @"
 
