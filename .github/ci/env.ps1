@@ -89,7 +89,9 @@ Write-Host $mode
 Write-Host "ReplaceExplorer = $((Get-ItemProperty HKCU:\Software\rs-shell -Name ReplaceExplorer -ErrorAction SilentlyContinue).ReplaceExplorer)"
 Get-Content "$env:LOCALAPPDATA\rs-shell\log.txt" -Tail 15 -ErrorAction SilentlyContinue
 $s1 = State
-$changed = Diff $s0 $s1
+$changed = @(Diff $s0 $s1)
+Write-Host "changed by install: $($changed.Count) line(s)"
+$changed | Select-Object -First 40 | ForEach-Object { Write-Host "  $_" }
 if ($s1.plugins -ne 'rtaskmgr-win32,topbar,rust-explorer,rust-settings') { throw "plugins after install: $($s1.plugins)" }
 if ($s1.taskmgr -notmatch 'rtaskmgr') { throw "taskmgr.exe Debugger after install: $($s1.taskmgr)" }
 if (-not $s1.settings) { throw 'rust-settings.exe missing after install' }
@@ -110,6 +112,10 @@ catch {
   Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { Write-Host "explorer: $($_.CommandLine)" }
   throw "after restore: explorer $(Count explorer), topbar $(Count topbar), rs-shell $(Count rs-shell)"
 }
+# WinRust starts the shell Explorer again on uninstall; whether it is the shell (no arguments) or only the COM host is
+# recorded. The Winlogon shell value is checked below, so the next sign-in starts Explorer either way.
+Start-Sleep 15
+$shellBack = ShellExplorers
 Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { Write-Host "explorer after restore: $($_.CommandLine)" }
 if (Test-Path $record) { throw 'rs-env record left after restore' }
 $bad = Diff $s0 (State)
@@ -117,14 +123,14 @@ if ($bad) { $bad; throw "restore left $(@($bad).Count) difference(s)" }
 $b2 = Bench 'after restore' env-restored.json
 & $bench diff env-before.json env-installed.json
 
-$svc = @($changed | Where-Object { $_ -like 'services*' -and $_ -like '*=>*' }).Count
-$tsk = @($changed | Where-Object { $_ -like 'tasks*' -and $_ -like '*=>*' }).Count
+$svc = @($changed | Where-Object { $_.StartsWith('services ') -and $_.EndsWith('(=>)') }).Count
+$tsk = @($changed | Where-Object { $_.StartsWith('tasks ') -and $_.EndsWith('(=>)') }).Count
 function Row($n, $j) { "| $n | $($j.processes) | $($j.threads) | $($j.ram_used_mb) MB | $($j.commit_mb) MB | $($j.shell_ws_mb) MB | $($j.cpu_busy_pct)% |" }
 @"
 
 ### rs-env on the CI VM (Windows Server, no GPU): one command each way, not a performance result
 
-$mode. install recommended --yes: $installSecs s ($svc services, $tsk tasks, 3 policies, 4 plugins). restore --yes: $restoreSecs s, then every
+$mode. install recommended --yes: $installSecs s ($svc services, $tsk tasks, 3 policies, 4 plugins). restore --yes: $restoreSecs s; shell Explorer processes 15 s later: $shellBack (0 = it comes back at the next sign-in); every
 service ($(($s0.services -split ';').Count)), task ($(($s0.tasks -split ';').Count)), policy, Winlogon shell value, the taskmgr.exe redirect and the plugin list as before.
 
 | state | processes | threads | RAM used | commit | shell working set | CPU busy |
