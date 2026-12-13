@@ -12,7 +12,7 @@
 | 恢复 | `rs-env restore --yes`（CI 验证逐项一致） | 删启动项 + 删文件；现有系统从没被改过 |
 | 后台程序 | 你已装的软件都还在 | 只有新系统自带的，加上你选择装的 |
 | 磁盘 | 不额外占 | 固定大小 VHDX，建议 ≥ 128 GB，另加页面文件空间 |
-| 已实现 | 是（v0.14） | 否（本文是评估） |
+| 已实现 | 是（v0.14） | 是（v0.15 `rs-vhd`，CI 验证创建和删除；启动待实体机） |
 
 ## 硬限制（来自微软文档）
 
@@ -47,9 +47,17 @@ bcdedit /displayorder {id} /addlast
 3. 磁盘读写开销：VHDX 有一层文件映射，游戏加载时间可能略慢，帧时间预期无差别。用 rs-bench 和游戏加载时间对比。
 4. 激活：同一台机器的数字许可证一般会自动激活同版本，需确认。
 
-## 计划
+## 用法（v0.15）
 
-v0.15 `rs-vhd`：`check`（列出上面每一项：分区是否加密、剩余空间、UEFI、Secure Boot、版本）、
-`create --wim <你的镜像> --on D: --size 128 --yes`（固定大小 VHDX + DISM 写入 + 只加一条启动项）、
-`remove --yes`（删启动项和文件）。CI 能验证创建、写入、加启动项、删除；**能否启动和 Vanguard 只能你在实体机上验证。**
-创建好的新系统里再跑 `rs-env install`，两种方式可以叠加。
+```
+rs-vhd check --on D:                                        看能不能放（只读）
+rs-vhd create --wim E:\sources\install.wim --on D:          列出镜像里的版本
+rs-vhd create --wim E:\sources\install.wim --on D: --index 6 --size 128 --yes   （管理员）
+rs-vhd remove --yes                                          删掉启动项和文件
+```
+
+镜像用你自己从微软官网下载的 Windows 11 ISO（双击挂载，`sources\install.wim` 或 `install.esd`）。重启时在启动菜单选
+“WinRust Game”，第一次启动会走一遍 Windows 初始设置。进去之后可以再跑 `rs-env install`，两种方式叠加。
+
+CI 能验证：检查、干跑不改、创建固定 VHDX、DISM 写入、只加一条启动项且默认不变、删除后启动配置和之前完全一样。
+CI 虚拟机不能重启进去，所以**能否启动、Vanguard、磁盘开销只能你在实体机上验证**（docs/physical-tests.md 第 8 项）。

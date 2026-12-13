@@ -21,3 +21,14 @@ CI 只能证明能编译、能切换、能还原，**不能证明性能变好**�
 - 3、4 用同一条训练场路线，数字才能比。
 - 同时用了 rs-tune 和 WinRust 部件时，反着还原：先 `WinRust.exe rollback --yes`，再 `rs-tune restore`。
 - 有任何一项不对，把那一项“记下哪些数”那一列的结果和终端输出发给我就行。
+
+## 8. 方式 B：rs-vhd（可选，约 1 小时，前面几项之后）
+
+1. `rs-vhd check --on <没加密的分区>`，看有没有 problem。
+2. 管理员：`rs-vhd create --wim <ISO 里的 install.wim> --on <分区> --index <你的版本> --yes`。
+3. 重启，启动菜单选 “WinRust Game”，完成初始设置；装显卡驱动、Riot 客户端，进一局 Valorant（看 Vanguard 是否正常）。
+4. 两边各跑 `rs-bench idle 60 --env physical`，并记一次同一个游戏的加载时间。
+5. 回到原系统，`rs-vhd remove --yes`；启动菜单里那一项消失，原系统没有任何变化。
+
+还原：`rs-vhd remove --yes`（在原来的系统里运行）。
+

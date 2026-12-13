@@ -1,5 +1,15 @@
 # 版本记录 / Changelog
 
+## v0.15.0（2026-12-13）
+
+- 方式 B：`rs-vhd`。第二个 Windows 11 装在固定大小的 VHDX 里**原生启动**（不是虚拟机，内核、驱动、DirectX 都是原样），
+  现有系统一点不改。**已实现；CI 验证创建和删除；能否启动、Vanguard 待实体机。** 评估和限制见 [docs/mode-b.md](docs/mode-b.md)。
+- `rs-vhd check --on D:`：列出版本、固件、Secure Boot、该分区的 BitLocker 状态和剩余空间；分区加密了就拒绝（**从不替你关 BitLocker**）。
+- `rs-vhd create --wim <你自己的官方镜像> --on D: --index <版本> --yes`：固定大小 VHDX（默认 128 GB）→ DISM 写入镜像 →
+  用 `bcdedit /copy` 只加一条启动项、放在最后；默认系统、UEFI 启动顺序、EFI 分区里的启动文件都不动（不用 bcdboot）。
+- `rs-vhd remove --yes`：只删它自己记下的那条启动项和那个文件。
+- CI：干跑不改；2 GB VHDX 创建、写入、加启动项约十几秒，镜像在 VHDX 里，默认启动项没变；重复创建被拒；删除后启动配置和之前完全一样。
+
 ## v0.14.0（2026-12-13）
 
 - 整套环境一条命令：`rs-env install [档] --yes` 依次调用 `rs-tune` 和 WinRust 安装程序，装上精简、外壳、rtaskmgr、rust-settings
