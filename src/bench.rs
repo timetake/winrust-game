@@ -165,8 +165,9 @@ pub fn parse_events(xml: &str) -> Vec<Event> {
 
 /// The boot report from Diagnostics-Performance events (newest first): the last boot's times and, from the newest events,
 /// the apps (101), drivers (102) and services (103) that Windows itself marked as slowing boot, by delay. Empty boot
-/// fields mean the log holds no boot event, which is normal on a fresh VM.
-pub fn boot_report(xml: &str, version: &str) -> String {
+/// fields mean the log holds no boot event (normal on a fresh VM); `log` says where the events came from, or "absent" when
+/// this Windows edition has no such log (Windows Server).
+pub fn boot_report(xml: &str, log: &str, version: &str) -> String {
     let ev = parse_events(xml);
     let boots: Vec<&Event> = ev.iter().filter(|e| e.id == 100).collect();
     let last = boots.first();
@@ -188,7 +189,8 @@ pub fn boot_report(xml: &str, version: &str) -> String {
     slow.sort_by_key(|s| std::cmp::Reverse(s.0));
     let recent: Vec<String> = boots.iter().take(5).map(|e| e.num("BootTime").to_string()).collect();
     format!(
-        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"boot\",\n  \"boot_events\": {},\n  \"boot_ms\": {},\n  \"main_path_ms\": {},\n  \"post_boot_ms\": {},\n  \"recent_boot_ms\": [{}],\n  \"slow\": [{}]\n}}",
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"boot\",\n  \"log\": {},\n  \"boot_events\": {},\n  \"boot_ms\": {},\n  \"main_path_ms\": {},\n  \"post_boot_ms\": {},\n  \"recent_boot_ms\": [{}],\n  \"slow\": [{}]\n}}",
+        js(log),
         boots.len(),
         n("BootTime"),
         n("MainPathBootTime"),
@@ -210,9 +212,9 @@ mod tests {
         assert_eq!((ev[0].id, ev[0].num("BootTime"), ev[0].num("MainPathBootTime")), (100, 41234, 12000));
         assert_eq!((ev[1].id, ev[1].get("FriendlyName"), ev[1].num("DegradationTime")), (102, Some("Acme & Co driver"), 650));
         assert!(parse_events("no events").is_empty());
-        let r = boot_report(xml, "t");
+        let r = boot_report(xml, "ok", "t");
         assert!(r.contains("\"boot_ms\": 41234") && r.contains("\"main_path_ms\": 12000") && r.contains("\"delay_ms\": 650"));
-        assert!(boot_report("", "t").contains("\"boot_events\": 0"));
+        assert!(boot_report("", "absent", "t").contains("\"log\": \"absent\",\n  \"boot_events\": 0"));
     }
 
     #[test]

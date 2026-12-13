@@ -62,11 +62,11 @@ fn main() {
             );
         }
         Some("boot") => {
-            let xml = match opt(&args, "--file") {
-                Some(p) => read(&p),
+            let (xml, log) = match opt(&args, "--file") {
+                Some(p) => (read(&p), "file"),
                 None => boot_events(),
             };
-            emit(&boot_report(&xml, env!("CARGO_PKG_VERSION")), &args);
+            emit(&boot_report(&xml, log, env!("CARGO_PKG_VERSION")), &args);
         }
         Some("diff") if args.len() >= 3 => {
             println!("{:<22}{:>12}{:>12}{:>10}", "metric", "before", "after", "change");
@@ -82,9 +82,14 @@ fn main() {
     }
 }
 
-/// The newest 200 boot events from Windows' own boot diagnostics log. Reading it needs an administrator prompt.
-fn boot_events() -> String {
+/// The newest 200 boot events from Windows' own boot diagnostics log. Reading it needs an administrator prompt. Windows
+/// Server has no such log: then the report says "absent" instead of failing.
+fn boot_events() -> (String, &'static str) {
     let log = "Microsoft-Windows-Diagnostics-Performance/Operational";
+    let exists = std::process::Command::new("wevtutil").args(["gl", log]).output().is_ok_and(|o| o.status.success());
+    if !exists {
+        return (String::new(), "absent");
+    }
     let out = std::process::Command::new("wevtutil")
         .args(["qe", log, "/q:*[System[EventID>=100 and EventID<=103]]", "/c:200", "/rd:true", "/f:xml"])
         .output()
@@ -92,7 +97,7 @@ fn boot_events() -> String {
     if !out.status.success() {
         fail(&format!("cannot read {log} (run as administrator): {}", String::from_utf8_lossy(&out.stderr).trim()))
     }
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    (String::from_utf8_lossy(&out.stdout).into_owned(), "ok")
 }
 
 #[cfg(windows)]

@@ -128,7 +128,8 @@ jobs:
           & $b boot --file ev.xml --out boot-sample.json
           $bs = Get-Content boot-sample.json -Raw | ConvertFrom-Json
           if ($bs.boot_ms -ne 30000 -or $bs.post_boot_ms -ne 21000 -or $bs.slow[0].name -ne 'Slow Service' -or $bs.slow[0].delay_ms -ne 500) { throw "rs-bench boot sample: $($bs | ConvertTo-Json -Compress)" }
-          "boot log on this VM: $($bt.boot_events) boot event(s), last boot $($bt.boot_ms) ms, $($bt.slow.Count) slow item(s)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ($bt.log -notin "ok", "absent") { throw "rs-bench boot log: $($bt.log)" }
+          "boot log on this VM ($($bt.log)): $($bt.boot_events) boot event(s), last boot $($bt.boot_ms) ms, $($bt.slow.Count) slow item(s)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '
           @"
