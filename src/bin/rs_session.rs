@@ -15,6 +15,8 @@
 //!   counts borderless fullscreen, which Windows cannot tell apart from a fullscreen video.
 //! At the end of every session: background CPU per program during the game, busiest first (v1.3, to decide from real
 //! data what to pause next), also in %LOCALAPPDATA%\WinRust\session-report.txt.
+//! `rs-session history`  across the last 20 games in session-history.txt: the background programs busy in at least half
+//!                       of them, with the `--eco-list` that would quiet them (v1.3, read-only)
 //! `rs-session restore`  undoes what a session that did not end normally left behind
 //!
 //! Each change is written to %LOCALAPPDATA%\WinRust\session.txt as it is made and the file is deleted at the end.
@@ -41,7 +43,7 @@ mod win {
     use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
-    use winrust_game::session::{LEAN, Snap, State, auto_game, background, display_for, eco_list, history, hog, keep};
+    use winrust_game::session::{LEAN, Snap, State, auto_game, background, display_for, eco_list, history, hog, keep, summary};
 
     const TICK: Duration = Duration::from_secs(1);
     const AUTO_TICK: Duration = Duration::from_secs(2);
@@ -180,6 +182,13 @@ mod win {
     pub fn main(args: Vec<String>) -> i32 {
         let flag = |f: &str| args.iter().any(|a| a == f || a == "--all");
         match args.first().map(String::as_str) {
+            Some("history") => {
+                let hist = report_file().with_file_name("session-history.txt");
+                for l in summary(&std::fs::read_to_string(&hist).unwrap_or_default()) {
+                    println!("{l}");
+                }
+                0
+            }
             Some("restore") => {
                 let mut s = State::parse(&std::fs::read_to_string(state_file()).unwrap_or_default());
                 if s.is_empty() {
@@ -223,7 +232,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-session run <game.exe> [--display 1280x960] | auto [--borderless] [--display game.exe=1280x960]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--standby] [--all] | restore"
+                    "usage: rs-session run <game.exe> [--display 1280x960] | auto [--borderless] [--display game.exe=1280x960]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--standby] [--all] | history | restore"
                 );
                 2
             }

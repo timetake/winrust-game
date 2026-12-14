@@ -64,6 +64,7 @@ WinRust.exe rollback --yes                          全部还原
 
 ```
 rs-session run VALORANT-Win64-Shipping.exe --all    游戏期间收起外壳、后台降速、内存紧张时清备用列表，退出就改回
+rs-session history                                  最近 20 局里常在后台占 CPU 的程序和建议的 --eco-list（只读）
 rs-session restore                                  上次会话没正常结束时改回
 ```
 

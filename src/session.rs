@@ -166,6 +166,54 @@ pub fn history(old: &str, new: &str, keep: usize) -> String {
     blocks.iter().map(|b| b.trim_end().to_owned() + "\r\n").collect()
 }
 
+/// v1.3: across the games in session-history.txt, the background programs that were busy (1% of one core or more) in at
+/// least half of them, most often first: firmer ground for `--eco-list` than a single game.
+pub fn summary(hist: &str) -> Vec<String> {
+    let mut games = 0usize;
+    let mut seen: Vec<(String, usize, f64)> = vec![]; // program, games busy in, sum of %
+    for l in hist.lines() {
+        if l.starts_with("== ") {
+            games += 1;
+            continue;
+        }
+        let f: Vec<&str> = l.split_whitespace().collect();
+        let (Some(exe), Some(&"s"), Some(p)) = (f.first(), f.get(2), f.get(3).and_then(|p| p.strip_suffix('%'))) else { continue };
+        let (Ok(_), Ok(p)) = (f[1].parse::<f64>(), p.parse::<f64>()) else { continue };
+        if games == 0 || !l.starts_with("  ") || p < 1.0 {
+            continue;
+        }
+        match seen.iter_mut().find(|s| s.0.eq_ignore_ascii_case(exe)) {
+            Some(s) => {
+                s.1 += 1;
+                s.2 += p;
+            }
+            None => seen.push((exe.to_string(), 1, p)),
+        }
+    }
+    if games == 0 {
+        return vec!["no games in session-history.txt yet".into()];
+    }
+    let mut often: Vec<_> = seen.into_iter().filter(|s| s.1 * 2 >= games).collect();
+    often.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.total_cmp(&a.2)));
+    if often.is_empty() {
+        return vec![format!("no background program was busy in half of the {games} game(s)")];
+    }
+    let mut out = vec![format!("{games} game(s); busy in the background (1% of one core or more) in at least half of them:")];
+    for (exe, k, sum) in &often {
+        out.push(format!("  {exe:<32} in {k} of {games}, {:.1}% on average", sum / *k as f64));
+    }
+    let quiet: Vec<&str> = often
+        .iter()
+        .map(|s| s.0.as_str())
+        .filter(|e| !keep(e) && e.to_ascii_lowercase().ends_with(".exe") && !e.to_ascii_lowercase().starts_with("rs-"))
+        .take(5)
+        .collect();
+    if !quiet.is_empty() {
+        out.push(format!("  to quiet them: --eco-list {} (only if nothing in the game needs them)", quiet.join(",")));
+    }
+    out
+}
+
 /// What a running session changed.
 #[derive(Debug, Default, PartialEq)]
 pub struct State {
@@ -225,6 +273,21 @@ mod tests {
         let c = super::history(&b, "== 12-14 12:00 c.exe\r\nz", 3);
         let d = super::history(&c, "== 12-14 13:00 d.exe\r\nw", 3);
         assert_eq!(d, "== 12-14 13:00 d.exe\r\nw\r\n== 12-14 12:00 c.exe\r\nz\r\n== 12-14 11:00 b.exe\r\ny\r\n");
+    }
+
+    #[test]
+    fn history_summary() {
+        let h = "== 12-14 13:00 g.exe\r\nbackground CPU over 600 s: 9.0 s in all (1.5% of one core); the game itself 300.0 s\r\n  updater.exe                         6.0 s    1.0%\r\n  chrome.exe                         30.0 s    5.0%\r\n  to quiet them next time: --eco-list chrome.exe\r\n== 12-14 12:00 g.exe\r\n  chrome.exe                         18.0 s    3.0%\r\n  audiodg.exe                        12.0 s    2.0%\r\n== 12-14 11:00 g.exe\r\n  audiodg.exe                        12.0 s    2.0%\r\n  updater.exe                         3.0 s    0.5%\r\n";
+        assert_eq!(
+            super::summary(h),
+            vec![
+                "3 game(s); busy in the background (1% of one core or more) in at least half of them:",
+                "  chrome.exe                       in 2 of 3, 4.0% on average",
+                "  audiodg.exe                      in 2 of 3, 2.0% on average",
+                "  to quiet them: --eco-list chrome.exe (only if nothing in the game needs them)",
+            ]
+        );
+        assert_eq!(super::summary(""), vec!["no games in session-history.txt yet"]);
     }
 
     #[test]

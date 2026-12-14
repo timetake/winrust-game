@@ -335,6 +335,10 @@ jobs:
           if (-not ($rep -match '^\s+to quiet them next time: --eco-list \S*pwsh\.exe')) { $rep; throw 'session report did not offer --eco-list for the hog' }
           $hist = Get-Content "$env:LOCALAPPDATA\WinRust\session-history.txt"
           if ($hist[0] -notmatch '^== \d{4}-\d\d-\d\d \d\d:\d\d game\.exe$' -or $hist[1] -notmatch '^background CPU over') { $hist; throw 'session-history.txt: newest report missing' }
+          # rs-session history: one game so far, the hog busy in it
+          $sum = & $rs history
+          $sum
+          if ($sum[0] -notmatch '^1 game\(s\)' -or -not ($sum -match '^\s+pwsh\.exe\s+in 1 of 1') -or -not ($sum -match 'to quiet them: --eco-list \S*pwsh\.exe')) { throw 'rs-session history: the hog is not named' }
 
           # restore after a session that did not end: an entry for the hog, set to Idle by hand
           $old = [int]$hog.PriorityClass
