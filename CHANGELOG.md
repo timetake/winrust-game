@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.35（2026-12-14）
+
+- 新命令 `rs-bench ab a1.json a2.json a3.json vs b1.json b2.json b3.json`：每边跑几次（比如 PresentMon 3 次不开、3 次开），
+  每一项给出两边平均、变化百分比和每边自己的波动（最大减最小），变化比波动大才写 `bigger than the spread`。
+  实体机第 3、4 项“开/不开”的判断不用手算。类型：**已实现**；CI 验证。
+
 ## v2.0.0-alpha.34（2026-12-14）
 
 - `baseline.cmd` 的 zip 里多了：`rs-session history` 的汇总，以及已有的 session-report.txt、session-history.txt、

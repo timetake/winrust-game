@@ -3,12 +3,13 @@
 //! `rs-bench idle [seconds] [--env ci|physical] [--label text] [--out file]`  system snapshot as JSON
 //! `rs-bench frames <presentmon.csv> [--app game.exe] [--out file]`            frame-time statistics as JSON
 //! `rs-bench diff <before.json> <after.json>`                                  change of every shared number
+//! `rs-bench ab a1.json a2.json .. vs b1.json b2.json ..`                     A/B over repeated runs: means, spread, and whether the change beats it
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
 //! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder
 
-use winrust_game::bench::{boot_report, diff, frame_stats, js, presentmon_frames, presentmon_modes};
+use winrust_game::bench::{ab, boot_report, diff, frame_stats, js, presentmon_frames, presentmon_modes};
 #[cfg(windows)]
 use winrust_game::bench::{driver_report, service_report};
 
@@ -123,9 +124,21 @@ fn main() {
             }
         }
         Some("diff") if args.len() >= 3 => table(&read(&args[1]), &read(&args[2])),
+        // repeated runs on each side: rs-bench ab a1.json a2.json a3.json vs b1.json b2.json b3.json
+        Some("ab") if args.iter().any(|a| a == "vs") => {
+            let at = args.iter().position(|a| a == "vs").unwrap_or(0);
+            let (a, b): (Vec<String>, Vec<String>) =
+                (args[1..at].iter().map(|f| read(f)).collect(), args[at + 1..].iter().map(|f| read(f)).collect());
+            if a.is_empty() || b.is_empty() {
+                fail("usage: rs-bench ab a1.json a2.json ... vs b1.json b2.json ...");
+            }
+            for l in ab(&a, &b) {
+                println!("{l}");
+            }
+        }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> (two files, or two `all` folders) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> (two files, or two `all` folders) | ab a1.json a2.json .. vs b1.json b2.json .. | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | all [seconds] [--out dir] [--label x]"
             )
         }
     }

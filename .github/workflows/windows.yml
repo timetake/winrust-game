@@ -120,6 +120,10 @@ jobs:
           if ($f.frames -ne 1000 -or $f.low1_fps -ne 25 -or $f.stutters -ne 10) { throw "rs-bench frames: $($f | ConvertTo-Json -Compress)" }
           if ($null -ne $f.input_latency_ms -or $f.composed_pct -ne 1 -or $f.display_latency_ms -ne 5 -or $f.present_modes.'Hardware: Independent Flip' -ne 99) { throw "rs-bench frames modes: $($f | ConvertTo-Json -Compress)" }
           & $b diff ci-idle.json ci-idle.json
+          # A/B over repeated runs: the same file on both sides is never a result
+          $abo = & $b ab frames.json frames.json vs frames.json frames.json
+          $abo
+          if ($LASTEXITCODE -or -not ($abo -match '^low1_fps\s.*within the spread$') -or ($abo -match 'bigger than')) { throw 'rs-bench ab' }
 
           # boot report: the real log (a fresh VM may hold no boot event, which is fine) and a known sample
           & $b boot --out boot.json

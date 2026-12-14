@@ -130,6 +130,42 @@ pub fn diff(a: &str, b: &str) -> Vec<(String, f64, f64, f64)> {
         .collect()
 }
 
+/// A/B over repeated runs (e.g. three PresentMon runs without and three with a change): per key all files have, the mean
+/// of each side, the change, and whether the change is bigger than the spread (max - min) inside either side. A change
+/// inside the spread is not a result.
+pub fn ab(a: &[String], b: &[String]) -> Vec<String> {
+    let (av, bv): (Vec<_>, Vec<_>) = (a.iter().map(|t| json_numbers(t)).collect(), b.iter().map(|t| json_numbers(t)).collect());
+    let Some(first) = av.first() else { return vec![] };
+    let mut out = vec![format!(
+        "{:<22}{:>11}{:>11}{:>9}{:>9}{:>9}  ({} vs {} runs)",
+        "metric",
+        "A mean",
+        "B mean",
+        "change",
+        "A range",
+        "B range",
+        a.len(),
+        b.len()
+    )];
+    for (k, _) in first {
+        let pick = |v: &[Vec<(String, f64)>]| -> Option<Vec<f64>> { v.iter().map(|f| f.iter().find(|x| x.0 == *k).map(|x| x.1)).collect() };
+        let (Some(x), Some(y)) = (pick(&av), pick(&bv)) else { continue };
+        if y.is_empty() {
+            continue;
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let range = |v: &[f64]| v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min);
+        let (ma, mb, ra, rb) = (mean(&x), mean(&y), range(&x), range(&y));
+        let pct = if ma == 0.0 { 0.0 } else { (mb - ma) / ma * 100.0 };
+        let real = (mb - ma).abs() > ra.max(rb);
+        out.push(format!(
+            "{k:<22}{ma:>11.2}{mb:>11.2}{pct:>+8.1}%{ra:>9.2}{rb:>9.2}  {}",
+            if real { "bigger than the spread" } else { "within the spread" }
+        ));
+    }
+    out
+}
+
 /// JSON string literal.
 pub fn js(s: &str) -> String {
     let mut o = String::from("\"");
@@ -445,6 +481,22 @@ mod tests {
         let b = "{\n  \"processes\": 150,\n  \"threads\": 3\n}";
         assert_eq!(diff(a, b), [("processes".to_owned(), 200.0, 150.0, -25.0)]);
         assert_eq!(js("a\"b\\c"), r#""a\"b\\c""#);
+    }
+
+    #[test]
+    fn ab_runs() {
+        let j = |fps: f64, low: f64| format!("{{\n  \"fps_avg\": {fps},\n  \"low_1pct_fps\": {low}\n}}");
+        let a = vec![j(200.0, 120.0), j(204.0, 110.0), j(202.0, 130.0)];
+        let b = vec![j(210.0, 125.0), j(212.0, 118.0), j(211.0, 122.0)];
+        let r = super::ab(&a, &b);
+        assert_eq!(r.len(), 3);
+        assert!(r[0].ends_with("(3 vs 3 runs)"));
+        assert!(
+            r[1].starts_with("fps_avg") && r[1].contains("202.00") && r[1].contains("211.00") && r[1].ends_with("bigger than the spread"),
+            "{}",
+            r[1]
+        );
+        assert!(r[2].starts_with("low_1pct_fps") && r[2].ends_with("within the spread"), "{}", r[2]);
     }
 
     #[test]

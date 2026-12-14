@@ -44,6 +44,7 @@ rs-session restore                                    上次会话没正常结�
 3. **B（开）**：先 `rs-session run VALORANT-Win64-Shipping.exe --all --verbose`，再进游戏，同样录 3 次（b1、b2、b3）。
 4. 每个文件 `rs-bench frames a1.csv --app VALORANT-Win64-Shipping.exe --out a1.json`，再 `rs-bench diff a1.json b1.json`。
 5. 判定：平均 FPS 不降；1% Low、0.1% Low、P99 帧时间的差异要大于 3 次之间的波动才算有用。哪一项测不出差别就从默认里去掉。
+   alpha.35 起一条命令直接判：`rs-bench ab a1.json a2.json a3.json vs b1.json b2.json b3.json`，每项给出两边平均、变化和组内波动，最后一列写 `bigger than the spread`（算数）或 `within the spread`（不算）。
 6. 再加一组“有后台负载”：一边下载大文件或开着视频网页，一边重复 A/B，后台降速最可能在这里看出差别。
 7. Vanguard：会话开着打一局匹配，确认没有被踢、没有报错。
 
