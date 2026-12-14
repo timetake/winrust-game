@@ -1,5 +1,14 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.14（2026-12-14）
+
+- v2.0 “可重复部署”：`rs-vhd create --wim <install.wim> --on <分区> --like <旧的 build.txt>` 照着之前那次的
+  build.txt 再做一遍：版本号（index）、`--trim`、`--setup` 档位、`--host-drivers` 自动带上（命令行写了的以命令行为准），
+  而且先核对 install.wim 的 SHA-256 和 build.txt 的 source 行一样，不一样就拒绝。换电脑或删掉重做都能得到同样的镜像。
+  用驱动文件夹做的会提示再给一次 `--drivers <文件夹>`（build.txt 不记路径）。类型：**已实现**。CI 验证：选项带上、
+  换一个镜像被拒绝（都是试运行，不加 --yes）。
+- rs-replay 每帧耗时一行：p99 超过 20 ms 时写“over 20”，不再显示成 20.05。
+
 ## v2.0.0-alpha.13（2026-12-14）
 
 - v1.4：`rs-display watch` 同时记下每次切到前台的程序，以及它的窗口是不是盖满整块屏（`covers \\.\DISPLAY1` 就是全屏游戏）。

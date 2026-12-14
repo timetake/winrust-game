@@ -248,6 +248,26 @@ pub fn manifest_source(t: &str) -> Option<Tool> {
     })
 }
 
+/// v2.0 repeat a build: the create options a build.txt records (edition, --trim, --setup, --host-drivers) that the
+/// command line does not already give, and notes for what build.txt cannot bring back (a driver folder's path).
+pub fn like_args(t: &str, given: &[String]) -> (Vec<String>, Vec<String>) {
+    let has = |f: &str| given.iter().any(|a| a == f);
+    let (mut add, mut notes) = (vec![], vec![]);
+    for l in t.lines() {
+        match l.split_whitespace().collect::<Vec<_>>()[..] {
+            ["image", _, "index", i] if !has("--index") => add.extend(["--index".into(), i.to_owned()]),
+            ["trim", "yes"] if !has("--trim") => add.push("--trim".into()),
+            ["setup", tier] if !has("--setup") => add.extend(["--setup".into(), tier.to_owned()]),
+            ["drivers", "host"] if !has("--drivers") && !has("--host-drivers") => add.push("--host-drivers".into()),
+            ["drivers", "folder"] if !has("--drivers") && !has("--host-drivers") => {
+                notes.push("that build added drivers from a folder: give --drivers <folder> again to do the same".into())
+            }
+            _ => {}
+        }
+    }
+    (add, notes)
+}
+
 /// Each promised program against what is in the image now (None: missing). Empty when all match.
 pub fn verify_tools(promised: &[Tool], found: &[(String, Option<Tool>)]) -> Vec<String> {
     let mut bad = vec![];
@@ -354,6 +374,12 @@ mod tests {
         let m2 = build_manifest("2.0.0", "a.wim", "1", Some(&src), false, Some("safe"), &[]);
         assert_eq!(m2, "rs-vhd 2.0.0\nimage a.wim index 1\nsource 5000000000 cd34\ntrim no\nsetup safe\n");
         assert_eq!((manifest_source(&m2), manifest_source(&m)), (Some(src), None));
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let (add, notes) = like_args(&(m2.clone() + "drivers host\n"), &[]);
+        assert_eq!((add, notes), (s(&["--index", "1", "--setup", "safe", "--host-drivers"]), vec![]));
+        let (add, notes) = like_args(&(m.clone() + "drivers folder\n"), &s(&["--index", "2"]));
+        assert_eq!(add, s(&["--trim"]));
+        assert_eq!(notes.len(), 1);
         assert_eq!(parse_manifest(&m), (true, None, vec![t.clone()]));
         assert_eq!(parse_manifest(&m2), (false, Some("safe".into()), vec![]));
         let other = Tool { sha256: "ff00".into(), ..t.clone() };

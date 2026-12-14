@@ -11,7 +11,8 @@
 //!     makes the image's first start register a task that runs `rs-env firstlogon <tier>` once, at the first sign-in of
 //!     an administrator: the whole environment with no command typed (log in \WinRustGame\first-logon.log).
 //!     --host-drivers (v2.0) adds this PC's third-party drivers to the image offline, --drivers <dir> those in a folder,
-//!     so the first start already has the graphics and network drivers.
+//!     so the first start already has the graphics and network drivers. --like <build.txt> (v2.0) repeats an earlier
+//!     build: its edition, --trim, --setup and --host-drivers, and only from the same official image (SHA-256).
 //!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd capture --out <file.wim> [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
 //!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
@@ -49,9 +50,9 @@ mod win {
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
         FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
-        diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, manifest_source,
-        needed_bytes, offline_mode, parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, start_value, utf16_file,
-        verify_tools, vhd_device,
+        diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, like_args,
+        manifest_source, needed_bytes, offline_mode, parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, start_value,
+        utf16_file, verify_tools, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -621,10 +622,31 @@ mod win {
         if !recorded()?.is_empty() {
             return Err("rs-vhd already made a VHDX; run rs-vhd remove --yes first".into());
         }
+        // --like <build.txt>: the same build again (another PC, or after remove), from the same official image
+        let mut all = args.to_vec();
+        let like = match opt(args, "--like") {
+            Some(p) => {
+                let t = fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?;
+                let (add, notes) = like_args(&t, args);
+                println!("as in {p}: {}", if add.is_empty() { "(nothing to add)".into() } else { add.join(" ") });
+                notes.iter().for_each(|n| println!("note: {n}"));
+                all.extend(add);
+                Some(t)
+            }
+            None => None,
+        };
+        let args = &all[..];
         let vol = volume(args)?;
         let wim = opt(args, "--wim").ok_or("--wim <install.wim or install.esd> is needed (from your own Windows 11 ISO)")?;
         if !Path::new(wim).is_file() {
             return Err(format!("{wim} not found"));
+        }
+        if let Some(s) = like.as_deref().and_then(manifest_source) {
+            let w = tool(Path::new(wim), "source")?;
+            if (w.size, &w.sha256) != (s.size, &s.sha256) {
+                return Err(format!("{wim} is not the image that build was made from (sha256 {}, build.txt has {})", w.sha256, s.sha256));
+            }
+            println!("{wim}: same image as that build (sha256 {})", w.sha256);
         }
         let Some(index) = opt(args, "--index") else {
             println!("editions in {wim} (pick one with --index):");
@@ -795,7 +817,7 @@ mod win {
             Some("verify") => return verify(args),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }

@@ -46,6 +46,15 @@ if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'creat
 # v1.1 --trim: the plan names the apps; DISM's list format on this Windows (read-only) is what rs-vhd parses
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--trim') vhd-trim-dry.txt
 if ($code -ne 2 -or -not (Select-String -Path vhd-trim-dry.txt -Pattern '2b\. remove preinstalled apps' -Quiet)) { throw 'create --trim dry run did not list the apps' }
+# v2.0 --like: the options of an earlier build.txt, only from the same official image
+$wsha0 = (Get-FileHash $wim -Algorithm SHA256).Hash.ToLower()
+Set-Content like.txt "rs-vhd 0`nimage vhd-tiny.wim index 1`nsource $((Get-Item $wim).Length) $wsha0`ntrim yes`n" -Encoding ascii -NoNewline
+$code = V @('create', '--wim', $wim, '--on', $on, '--size', '2', '--like', 'like.txt') vhd-like-dry.txt
+if ($code -ne 2 -or -not (Select-String -Quiet 'as in like.txt: --index 1 --trim' vhd-like-dry.txt) -or -not (Select-String -Quiet 'same image as that build' vhd-like-dry.txt) -or -not (Select-String -Quiet '2b\. remove preinstalled apps' vhd-like-dry.txt)) { throw "create --like dry run exited with $code or did not take the options" }
+Set-Content like-other.txt "image x index 1`nsource 1 00`n" -Encoding ascii
+$code = V @('create', '--wim', $wim, '--on', $on, '--size', '2', '--like', 'like-other.txt') vhd-like-other.txt
+if ($code -eq 0 -or $code -eq 2 -or -not (Select-String -Quiet 'is not the image that build was made from' vhd-like-other.txt)) { throw "create --like with another image's build.txt exited with $code" }
+Write-Host 'create --like: options taken from build.txt, another image refused: ok'
 # v2.0 --host-drivers / --drivers: plan line only (the test image is not a real Windows to add drivers to)
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--host-drivers') vhd-drv-dry.txt
 if ($code -ne 2 -or -not (Select-String -Path vhd-drv-dry.txt -Pattern "2f\. this PC's third-party drivers" -Quiet)) { throw 'create --host-drivers dry run did not plan the drivers step' }

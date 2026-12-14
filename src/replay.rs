@@ -102,11 +102,12 @@ impl Hist {
         if self.n == 0 {
             return format!("{what}: no frames");
         }
+        let p99 = self.pct(99.0);
         format!(
-            "{what}: {} frames, average {:.2} ms, p99 {:.2} ms, max {:.2} ms",
+            "{what}: {} frames, average {:.2} ms, p99 {} ms, max {:.2} ms",
             self.n,
             self.sum as f64 / self.n as f64 / 1000.0,
-            self.pct(99.0) as f64 / 1000.0,
+            if p99 > 20_000 { "over 20".to_owned() } else { format!("{:.2}", p99 as f64 / 1000.0) },
             self.max as f64 / 1000.0
         )
     }

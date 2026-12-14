@@ -79,10 +79,10 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if ($r.frames -lt $secs) { throw "only $($r.frames) frames" }
   if ($r.keyframes -lt 1) { throw 'no key frame' }
   # v1.5: the cost per frame is reported when it stops
-  $costLine = (Select-String 'frame cost \(hand-off to the encoder\): (\d+) frames, average ([\d.]+) ms, p99 ([\d.]+) ms' $log).Matches
+  $costLine = (Select-String 'frame cost \(hand-off to the encoder\): (\d+) frames, average ([\d.]+) ms, p99 (over 20|[\d.]+) ms' $log).Matches
   if (-not $costLine -or [int]$costLine[0].Groups[1].Value -lt $secs) { throw 'no frame cost line at stop' }
   $r.cost_avg_ms = [double]$costLine[0].Groups[2].Value
-  $r.cost_p99_ms = [double]$costLine[0].Groups[3].Value
+  $r.cost_p99_ms = $costLine[0].Groups[3].Value
   # v1.5: with a key frame every 2 s the save starts at most ~2 s before the chosen length
   $r.keys_2s = [bool](Select-String -Quiet 'key frames: every 2 s' $log)
   if ($r.keys_2s) {
