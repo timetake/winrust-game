@@ -50,3 +50,6 @@ rs-session restore                                    上次会话没正常结�
 7. Vanguard：会话开着打一局匹配，确认没有被踢、没有报错。
 
 把 `rs-session` 的输出和 json 发回来，我来整理结果。
+
+alpha.47 起可以写 `--eco-list history`：直接用 `rs-session history` 给出的那串名单（最近几局里一半以上的局都占 CPU 的后台程序），
+不用自己复制。名单为空时什么都不降级。反作弊、声音、语音、显卡程序照样不碰。

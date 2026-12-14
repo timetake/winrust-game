@@ -362,6 +362,18 @@ jobs:
           $sum = & $rs history
           $sum
           if ($sum[0] -notmatch '^1 game\(s\)' -or -not ($sum -match '^\s+pwsh\.exe\s+in 1 of 1') -or -not ($sum -match 'to quiet them: --eco-list \S*pwsh\.exe')) { throw 'rs-session history: the hog is not named' }
+          # alpha.47 --eco-list history: a short second game takes that list and quiets the hog for the whole game
+          $s2 = Start-Process $rs -ArgumentList 'run', 'game.exe', '--eco-list', 'history' -PassThru -NoNewWindow -RedirectStandardOutput session2.txt -RedirectStandardError session2.err
+          Start-Sleep 3
+          $g2 = Start-Process "$env:RUNNER_TEMP\game.exe" -ArgumentList '-n', '8', '127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 4
+          $hog.Refresh(); $during2 = "$($hog.PriorityClass)"
+          $g2.WaitForExit()
+          if (-not $s2.WaitForExit(30000)) { Get-Content session2.txt; throw 'rs-session (history list) did not end after the game' }
+          Get-Content session2.txt, session2.err
+          if (-not (Select-String -Quiet '^--eco-list history: \S*pwsh\.exe' session2.txt)) { throw '--eco-list history did not take pwsh.exe from the history' }
+          if ($during2 -ne 'Idle') { throw "--eco-list history: the hog was $during2 during the game" }
+          $hog.Refresh(); if ("$($hog.PriorityClass)" -ne $before) { throw "--eco-list history: the hog is $($hog.PriorityClass) after, was $before" }
 
           # restore after a session that did not end: an entry for the hog, set to Idle by hand
           $old = [int]$hog.PriorityClass

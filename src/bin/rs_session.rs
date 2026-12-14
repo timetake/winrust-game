@@ -6,7 +6,8 @@
 //!   --eco         background programs that keep over half a core busy get efficiency mode (EcoQoS + idle priority),
 //!                 as Windows' own efficiency mode does; never the game, anti-cheat, sound or voice chat
 //!   --standby     empties the standby list when free memory runs low (as ISLC does); needs administrator rights
-//!   --eco-list a.exe,b.exe  efficiency mode for these programs for the whole game, busy or not (pick them from
+//!   --eco-list a.exe,b.exe  efficiency mode for these programs for the whole game, busy or not; `--eco-list history`
+//!                       takes the list `rs-session history` gives (or pick them from
 //!                 session-report.txt); anti-cheat, sound, voice chat and graphics programs are refused
 //!   --verbose     every 5 s, the three busiest background programs
 //! `rs-session auto [same options] [--borderless]`
@@ -43,7 +44,9 @@ mod win {
     use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
-    use winrust_game::session::{LEAN, Snap, State, auto_game, background, display_for, eco_list, history, hog, keep, summary};
+    use winrust_game::session::{
+        LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, keep, summary,
+    };
 
     const TICK: Duration = Duration::from_secs(1);
     const AUTO_TICK: Duration = Duration::from_secs(2);
@@ -212,6 +215,21 @@ mod win {
                         eprintln!("rs-session: {e}");
                         return 2;
                     }
+                };
+                // --eco-list history: the list `rs-session history` gives, read from the last games
+                let args: Vec<String> = match args.iter().position(|a| a == "--eco-list") {
+                    Some(i) if args.get(i + 1).is_some_and(|v| v == "history") => {
+                        let h = std::fs::read_to_string(report_file().with_file_name("session-history.txt")).unwrap_or_default();
+                        let l = history_list(&h).join(",");
+                        println!(
+                            "--eco-list history: {}",
+                            if l.is_empty() { "no program busy in half the games, none listed" } else { &l }
+                        );
+                        let mut a = args.clone();
+                        a[i + 1] = l;
+                        a
+                    }
+                    _ => args.clone(),
                 };
                 let (listed, refused) = eco_list(&args);
                 for r in &refused {

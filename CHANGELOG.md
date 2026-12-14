@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.47（2026-12-14）
+
+- v1.3：`rs-session run 游戏.exe --eco-list history`（`auto` 也可以）直接用 `rs-session history` 给出的名单，开局时打印用了哪些。
+  类型：**已实现**；CI 验证（第二局从历史里拿到 CPU 占用程序并在整局降级、结束后还原）；帧时间收益待实体机。
+
 ## v2.0.0-alpha.46（2026-12-14）
 
 - v1.4：`rs-display watch` 结束时多一行 `second screen: ...`，直接按你的验收写副屏（主屏以外的屏）有没有黑过：

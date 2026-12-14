@@ -60,6 +60,14 @@ pub fn eco_list(args: &[String]) -> (Vec<String>, Vec<String>) {
         .partition(|s| !keep(s))
 }
 
+/// `--eco-list history`: the programs `rs-session history` would name for `--eco-list`, from session-history.txt.
+pub fn history_list(hist: &str) -> Vec<String> {
+    summary(hist)
+        .iter()
+        .find_map(|l| l.trim_start().strip_prefix("to quiet them: --eco-list ")?.split(' ').next().map(str::to_owned))
+        .map_or(vec![], |l| l.split(',').map(str::to_owned).collect())
+}
+
 /// `SHQueryUserNotificationState` values: 3 is a Direct3D exclusive-fullscreen app (what a game in "fullscreen" mode
 /// reports), 2 is any other app covering the whole screen, which is also a fullscreen video or a presentation.
 pub const QUNS_BUSY: i32 = 2;
@@ -288,6 +296,8 @@ mod tests {
             ]
         );
         assert_eq!(super::summary(""), vec!["no games in session-history.txt yet"]);
+        assert_eq!(super::history_list(h), vec!["chrome.exe"]);
+        assert!(super::history_list("").is_empty());
     }
 
     #[test]
