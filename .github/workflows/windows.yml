@@ -450,6 +450,7 @@ jobs:
           if (Test-Path target\release\a1.csv) { throw 'frames.cmd wrote a csv without PresentMon' }
           Remove-Item target\release\frames.cmd
           'frames.cmd: usage and missing PresentMon: ok'
+          exit 0  # the last cmd /c above exits 1 on purpose
 
       - name: Publish screenshots to the screens branch
         if: github.ref == 'refs/heads/main'
