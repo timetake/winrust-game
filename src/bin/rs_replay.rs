@@ -47,7 +47,7 @@ mod win {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
     use winrust_game::replay::{
-        AUDIO_RATE, Resampler, SEGMENT, Seg, keep, next_slot, parse_hotkey, parse_len, pick, save_start, to_stereo,
+        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, keep, next_slot, parse_hotkey, parse_len, pick, save_start, to_stereo,
     };
 
     const SAVE_EV: &str = r"Local\rs-replay-save";
@@ -865,6 +865,7 @@ mod win {
         let mut enc: Option<Enc> = None;
         let (mut slot, mut last_write, mut last_tex, mut next_tex) = (0i64, 0i64, None::<usize>, 0usize);
         let (mut index, mut announced) = (0u64, false);
+        let (mut cost, mut restarts) = (Hist::default(), 0u32);
         println!(
             "rs-replay: keeping the last {} s at up to {} fps, {} Mbit/s; save with `rs-replay save`{}",
             o.len,
@@ -894,6 +895,7 @@ mod win {
             let Some(c) = cap.as_ref() else {
                 match open() {
                     Ok(c) => {
+                        restarts += 1;
                         println!("capture: {}x{}, frames stay on the GPU: {}", c.size.0, c.size.1, c.manager.is_some());
                         cap = Some(c);
                         last_tex = None;
@@ -970,7 +972,10 @@ mod win {
                 }
             }
             let Some(e) = enc.as_mut() else { break };
-            match write(e, &c.pool[next_tex], t, period) {
+            let spent = Instant::now();
+            let wrote = write(e, &c.pool[next_tex], t, period);
+            cost.add(spent.elapsed().as_micros() as u64);
+            match wrote {
                 Ok(()) => {
                     e.seg.end = t + period;
                     last_write = t;
@@ -997,6 +1002,8 @@ mod win {
         }
         let _ = worker.join();
         let _ = std::fs::remove_dir_all(&ring);
+        println!("{}", cost.line("frame cost (hand-off to the encoder)"));
+        println!("capture started {restarts} time(s) (more than 1: display mode changes, fullscreen switches, lock screen)");
         println!("rs-replay: stopped");
         0
     }

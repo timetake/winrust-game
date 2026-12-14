@@ -63,6 +63,55 @@ pub fn save_start(picked: &[Seg], len: u64) -> i64 {
 
 /// Where the next frame may go with a frame-rate cap: one period after the last slot, or one period after `t` when
 /// the source fell behind (a still screen), so a fast source is thinned to the cap and a slow one is not bunched.
+/// Time per frame in 50 µs steps up to 20 ms, one count each: fixed size, so hours of recording use no more memory.
+pub struct Hist {
+    b: [u32; 401],
+    n: u64,
+    sum: u64,
+    max: u64,
+}
+
+impl Default for Hist {
+    fn default() -> Self {
+        Hist { b: [0; 401], n: 0, sum: 0, max: 0 }
+    }
+}
+
+impl Hist {
+    pub fn add(&mut self, us: u64) {
+        self.b[(us / 50).min(400) as usize] += 1;
+        self.n += 1;
+        self.sum += us;
+        self.max = self.max.max(us);
+    }
+    /// The p-th percentile in µs (the top of its 50 µs step; 20000+ means over 20 ms).
+    pub fn pct(&self, p: f64) -> u64 {
+        let want = ((self.n as f64 * p / 100.0).ceil() as u64).max(1);
+        let mut seen = 0u64;
+        for (i, &c) in self.b.iter().enumerate() {
+            seen += c as u64;
+            if seen >= want {
+                return (i as u64 + 1) * 50;
+            }
+        }
+        0
+    }
+    /// v1.5: what recording costs this program per frame (copy on the GPU + handing it to the encoder), measured on the PC
+    /// itself; its effect on the game's frame time is still measured with PresentMon.
+    pub fn line(&self, what: &str) -> String {
+        if self.n == 0 {
+            return format!("{what}: no frames");
+        }
+        format!(
+            "{what}: {} frames, average {:.2} ms, p99 {:.2} ms, max {:.2} ms",
+            self.n,
+            self.sum as f64 / self.n as f64 / 1000.0,
+            self.pct(99.0) as f64 / 1000.0,
+            self.max as f64 / 1000.0
+        )
+    }
+}
+
 pub fn next_slot(slot: i64, t: i64, period: i64) -> i64 {
     if slot + period > t { slot + period } else { t + period }
 }
@@ -148,6 +197,21 @@ impl Resampler {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hist() {
+        let mut h = super::Hist::default();
+        assert_eq!(h.line("x"), "x: no frames");
+        for _ in 0..98 {
+            h.add(1_000);
+        }
+        h.add(5_020);
+        h.add(90_000);
+        assert_eq!(h.pct(50.0), 1_050);
+        assert_eq!(h.pct(99.0), 5_050);
+        assert_eq!(h.pct(100.0), 20_050);
+        assert_eq!(h.line("frame cost"), "frame cost: 100 frames, average 1.93 ms, p99 5.05 ms, max 90.00 ms");
+    }
+
     use super::*;
 
     fn seg(i: u64, w: u32) -> Seg {
