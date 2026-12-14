@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.21（2026-12-14）
+
+- v1.2：`rs-bench services`，和 drivers 一样只读：列出开机启动或正在运行的服务、启动类型、程序文件和厂商，
+  跑在 svchost 里的服务记它真正的 DLL（Parameters\\ServiceDll），不是 svchost.exe；非微软的排前面。
+  `rs-bench all` 多出 services.json，`rs-bench diff` 也比较它。精简服务之前先用它在你的电脑上拿到数据。
+  类型：**已实现**（只读）；CI 验证运行数和 Windows 自己的一致、RpcSs 记到 rpcss.dll。
+
 ## v2.0.0-alpha.20（2026-12-14）
 
 - `rs-bench diff <文件夹A> <文件夹B>`：两次 `rs-bench all` 的结果文件夹直接对比（idle、boot、drivers 三个文件逐项给前后和变化百分比），

@@ -143,11 +143,18 @@ jobs:
           # one command for the physical tests: drivers, boot and idle into one folder
           & $b all 5 --out allres --label ci
           if ($LASTEXITCODE) { throw "rs-bench all exited with $LASTEXITCODE" }
-          foreach ($f in 'drivers', 'boot', 'idle') { $null = Get-Content "allres\$f.json" -Raw | ConvertFrom-Json }
+          foreach ($f in 'drivers', 'services', 'boot', 'idle') { $null = Get-Content "allres\$f.json" -Raw | ConvertFrom-Json }
+          # v1.2 services: the running count must match Windows' own, and a svchost service must name its DLL, not svchost.exe
+          $sj = Get-Content allres\services.json -Raw | ConvertFrom-Json
+          $srun = @(Get-CimInstance Win32_Service -Filter "State='Running'").Count
+          if ([math]::Abs($sj.running - $srun) -gt 3) { throw "rs-bench services: $($sj.running) running, Windows says $srun" }
+          $rpc = $sj.services | Where-Object name -eq 'RpcSs'
+          if (-not $rpc -or $rpc.file -notmatch 'rpcss\.dll$' -or $rpc.company -notmatch 'Microsoft') { throw "rs-bench services: RpcSs $($rpc | ConvertTo-Json -Compress)" }
+          "services on this VM: $($sj.running) running, $($sj.start_with_windows) start with Windows, $($sj.running_not_microsoft) running not from Microsoft" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           if ((Get-Content allres\idle.json -Raw | ConvertFrom-Json).processes -lt 10) { throw 'rs-bench all: idle.json looks empty' }
           # two result folders compare in one command (stock Windows vs the WinRust image on the same PC)
           $fd = & $b diff allres allres
-          if ($LASTEXITCODE -or @($fd | Select-String '^(idle|drivers)\.json$').Count -ne 2 -or -not ($fd | Select-String '^processes\s')) { $fd; throw 'rs-bench diff on two folders' }
+          if ($LASTEXITCODE -or @($fd | Select-String '^(idle|drivers|services)\.json$').Count -ne 3 -or -not ($fd | Select-String '^processes\s')) { $fd; throw 'rs-bench diff on two folders' }
           "drivers on this VM: $($dj.running) running, $($dj.start_with_windows) start with Windows, $($dj.running_not_microsoft) running not from Microsoft" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '

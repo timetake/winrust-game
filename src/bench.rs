@@ -179,6 +179,22 @@ pub fn driver_file(image: Option<&str>, name: &str, sysroot: &str) -> String {
     }
 }
 
+/// A service's program file: its ServiceDll when it runs inside svchost.exe (that DLL is the service), otherwise the
+/// program in its ImagePath command line (quoted, or up to ".exe").
+pub fn service_file(image: Option<&str>, dll: Option<&str>) -> String {
+    if let Some(d) = dll.map(str::trim).filter(|d| !d.is_empty()) {
+        return d.to_owned();
+    }
+    let i = image.unwrap_or("").trim();
+    if let Some(q) = i.strip_prefix('"') {
+        return q.split('"').next().unwrap_or("").to_owned();
+    }
+    match i.to_ascii_lowercase().find(".exe") {
+        Some(k) => i[..k + 4].to_owned(),
+        None => i.split_whitespace().next().unwrap_or("").to_owned(),
+    }
+}
+
 /// One kernel driver service: name, Start (0 boot, 1 system, 2 automatic, 3 on demand, 4 off), running, file, the
 /// file's CompanyName.
 pub struct Driver {
@@ -192,6 +208,16 @@ pub struct Driver {
 /// v1.2 drivers, measured before anything is changed: every driver that starts with Windows or is running now, with its
 /// maker; those not from Microsoft first, since they are the ones a game PC adds (graphics, anti-cheat, RGB, VPN…).
 pub fn driver_report(drivers: &[Driver], version: &str) -> String {
+    report("drivers", drivers, version)
+}
+
+/// v1.2 services, the same way: every service that starts with Windows or is running now, with the maker of its program
+/// (or of its DLL for the ones inside svchost.exe), those not from Microsoft first.
+pub fn service_report(services: &[Driver], version: &str) -> String {
+    report("services", services, version)
+}
+
+fn report(kind: &str, drivers: &[Driver], version: &str) -> String {
     let ms = |d: &Driver| d.company.to_ascii_lowercase().contains("microsoft");
     let mut v: Vec<&Driver> = drivers.iter().filter(|d| d.start <= 2 || d.running).collect();
     v.sort_by_key(|d| (ms(d), !d.running, d.start, d.name.to_ascii_lowercase()));
@@ -212,7 +238,7 @@ pub fn driver_report(drivers: &[Driver], version: &str) -> String {
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"drivers\",\n  \"listed\": {},\n  \"running\": {},\n  \"start_with_windows\": {},\n  \"running_not_microsoft\": {},\n  \"drivers\": [{rows}{}]\n}}",
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"{kind}\",\n  \"listed\": {},\n  \"running\": {},\n  \"start_with_windows\": {},\n  \"running_not_microsoft\": {},\n  \"{kind}\": [{rows}{}]\n}}",
         v.len(),
         count(&|d| d.running),
         count(&|d| d.start <= 2),
@@ -260,6 +286,35 @@ pub fn boot_report(xml: &str, log: &str, version: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn services() {
+        assert_eq!(
+            service_file(Some(r"C:\Windows\system32\svchost.exe -k netsvcs -p"), Some(r"C:\Windows\System32\wuaueng.dll")),
+            r"C:\Windows\System32\wuaueng.dll"
+        );
+        assert_eq!(service_file(Some(r#""C:\Program Files\Riot Vanguard\vgc.exe""#), None), r"C:\Program Files\Riot Vanguard\vgc.exe");
+        assert_eq!(service_file(Some(r"C:\Windows\System32\spoolsv.exe"), Some("")), r"C:\Windows\System32\spoolsv.exe");
+        assert_eq!(service_file(Some(r"C:\Windows\system32\lsass.exe /x"), None), r"C:\Windows\system32\lsass.exe");
+        assert_eq!(service_file(None, None), "");
+        let s = |name: &str, start, running, company: &str| Driver {
+            name: name.into(),
+            start,
+            running,
+            file: String::new(),
+            company: company.into(),
+        };
+        let r = service_report(
+            &[
+                s("Spooler", 2, true, "Microsoft Corporation"),
+                s("vgc", 3, true, "Riot Games, Inc."),
+                s("Fax", 3, false, "Microsoft Corporation"),
+            ],
+            "t",
+        );
+        assert!(r.contains("\"kind\": \"services\"") && r.contains("\"services\": [") && r.contains("\"running_not_microsoft\": 1"), "{r}");
+        assert!(r.find("vgc").unwrap() < r.find("Spooler").unwrap() && !r.contains("Fax"), "{r}");
+    }
+
     #[test]
     fn drivers() {
         use super::{Driver, driver_file, driver_report, json_numbers};
