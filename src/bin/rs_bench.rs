@@ -4,7 +4,10 @@
 //! `rs-bench frames <presentmon.csv> [--app game.exe] [--out file]`            frame-time statistics as JSON
 //! `rs-bench diff <before.json> <after.json>`                                  change of every shared number
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
+//! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
 
+#[cfg(windows)]
+use winrust_game::bench::driver_report;
 use winrust_game::bench::{boot_report, diff, frame_stats, js, presentmon_frames};
 
 fn opt(args: &[String], name: &str) -> Option<String> {
@@ -68,6 +71,8 @@ fn main() {
             };
             emit(&boot_report(&xml, log, env!("CARGO_PKG_VERSION")), &args);
         }
+        #[cfg(windows)]
+        Some("drivers") => emit(&driver_report(&sys::drivers(), env!("CARGO_PKG_VERSION")), &args),
         Some("diff") if args.len() >= 3 => {
             println!("{:<22}{:>12}{:>12}{:>10}", "metric", "before", "after", "change");
             for (k, a, b, pct) in diff(&read(&args[1]), &read(&args[2])) {
@@ -76,7 +81,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> | boot [--file xml] [--out f]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> | boot [--file xml] [--out f] | drivers [--out f]"
             )
         }
     }
@@ -189,6 +194,79 @@ mod sys {
         }
         out.sort_by_key(|s| s.to_lowercase());
         out
+    }
+
+    /// Every kernel driver service with its start type, state, file and maker (read-only).
+    pub fn drivers() -> Vec<winrust_game::bench::Driver> {
+        use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+        let mut names = vec![];
+        unsafe {
+            let scm = OpenSCManagerW(null(), null(), SC_MANAGER_ENUMERATE_SERVICE);
+            if scm.is_null() {
+                return vec![];
+            }
+            let mut buf = vec![0u8; 512 * 1024];
+            let (mut need, mut count, mut resume) = (0u32, 0u32, 0u32);
+            let ok = EnumServicesStatusExW(
+                scm,
+                SC_ENUM_PROCESS_INFO,
+                SERVICE_DRIVER,
+                SERVICE_STATE_ALL,
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+                &mut need,
+                &mut count,
+                &mut resume,
+                null(),
+            );
+            if ok != 0 {
+                let items = std::slice::from_raw_parts(buf.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>(), count as usize);
+                for s in items {
+                    let p = s.lpServiceName;
+                    let len = (0..).take_while(|&i| *p.add(i) != 0).count();
+                    names.push((
+                        String::from_utf16_lossy(std::slice::from_raw_parts(p, len)),
+                        s.ServiceStatusProcess.dwCurrentState == SERVICE_RUNNING,
+                    ));
+                }
+            }
+            CloseServiceHandle(scm);
+        }
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let company = |file: &str| -> String {
+            let f = w(file);
+            unsafe {
+                let size = GetFileVersionInfoSizeW(f.as_ptr(), null_mut());
+                if size == 0 {
+                    return String::new();
+                }
+                let mut data = vec![0u8; size as usize];
+                if GetFileVersionInfoW(f.as_ptr(), 0, size, data.as_mut_ptr().cast()) == 0 {
+                    return String::new();
+                }
+                let (mut p, mut n) = (null_mut(), 0u32);
+                let tr = if VerQueryValueW(data.as_ptr().cast(), w(r"\VarFileInfo\Translation").as_ptr(), &mut p, &mut n) != 0 && n >= 4 {
+                    let t = *(p as *const [u16; 2]);
+                    format!("{:04x}{:04x}", t[0], t[1])
+                } else {
+                    "040904b0".into()
+                };
+                let q = w(&format!(r"\StringFileInfo\{tr}\CompanyName"));
+                if VerQueryValueW(data.as_ptr().cast(), q.as_ptr(), &mut p, &mut n) == 0 || n == 0 {
+                    return String::new();
+                }
+                let s = std::slice::from_raw_parts(p as *const u16, n as usize);
+                String::from_utf16_lossy(s).trim_end_matches('\0').trim().to_owned()
+            }
+        };
+        names
+            .into_iter()
+            .map(|(name, running)| {
+                let key = format!(r"SYSTEM\CurrentControlSet\Services\{name}");
+                let file = winrust_game::bench::driver_file(reg_str(&key, "ImagePath").as_deref(), &name, &root);
+                winrust_game::bench::Driver { start: reg_dword(&key, "Start").unwrap_or(3), company: company(&file), running, file, name }
+            })
+            .collect()
     }
 
     fn working_set(pid: u32) -> Option<usize> {

@@ -131,6 +131,17 @@ jobs:
           if ($bt.log -notin "ok", "absent") { throw "rs-bench boot log: $($bt.log)" }
           "boot log on this VM ($($bt.log)): $($bt.boot_events) boot event(s), last boot $($bt.boot_ms) ms, $($bt.slow.Count) slow item(s)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
+          # v1.2 drivers: every driver that starts with Windows or runs, with its maker (read-only)
+          & $b drivers --out drivers.json
+          if ($LASTEXITCODE) { throw "rs-bench drivers exited with $LASTEXITCODE" }
+          $dj = Get-Content drivers.json -Raw | ConvertFrom-Json
+          $loaded = (Get-CimInstance Win32_SystemDriver -Filter "State='Running'").Count
+          $acpi = $dj.drivers | Where-Object name -eq 'ACPI'
+          if ($dj.running -ne $loaded) { throw "rs-bench drivers: $($dj.running) running, Windows says $loaded" }
+          if (-not $acpi -or $acpi.start -ne 'boot' -or $acpi.company -notmatch 'Microsoft' -or -not (Test-Path $acpi.file)) { throw "rs-bench drivers: ACPI $($acpi | ConvertTo-Json -Compress)" }
+          if (($dj.drivers | Where-Object { $_.running -and -not $_.company }).Count -gt 5) { throw 'rs-bench drivers: many running drivers without a maker (version info not read)' }
+          "drivers on this VM: $($dj.running) running, $($dj.start_with_windows) start with Windows, $($dj.running_not_microsoft) running not from Microsoft" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+
           $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '
           @"
 

@@ -163,6 +163,64 @@ pub fn parse_events(xml: &str) -> Vec<Event> {
         .collect()
 }
 
+/// A driver's file from its service ImagePath (already expanded), the way the kernel reads it: none means
+/// System32\drivers\<name>.sys; \SystemRoot\ and a bare System32\ are under the Windows folder; \??\ is dropped.
+pub fn driver_file(image: Option<&str>, name: &str, sysroot: &str) -> String {
+    let i = image.unwrap_or("").trim().trim_start_matches(r"\??\");
+    let low = i.to_ascii_lowercase();
+    if i.is_empty() {
+        format!(r"{sysroot}\System32\drivers\{name}.sys")
+    } else if low.starts_with(r"\systemroot\") {
+        format!(r"{sysroot}\{}", &i[12..])
+    } else if low.starts_with(r"system32\") {
+        format!(r"{sysroot}\{i}")
+    } else {
+        i.to_owned()
+    }
+}
+
+/// One kernel driver service: name, Start (0 boot, 1 system, 2 automatic, 3 on demand, 4 off), running, file, the
+/// file's CompanyName.
+pub struct Driver {
+    pub name: String,
+    pub start: u32,
+    pub running: bool,
+    pub file: String,
+    pub company: String,
+}
+
+/// v1.2 drivers, measured before anything is changed: every driver that starts with Windows or is running now, with its
+/// maker; those not from Microsoft first, since they are the ones a game PC adds (graphics, anti-cheat, RGB, VPN…).
+pub fn driver_report(drivers: &[Driver], version: &str) -> String {
+    let ms = |d: &Driver| d.company.to_ascii_lowercase().contains("microsoft");
+    let mut v: Vec<&Driver> = drivers.iter().filter(|d| d.start <= 2 || d.running).collect();
+    v.sort_by_key(|d| (ms(d), !d.running, d.start, d.name.to_ascii_lowercase()));
+    let count = |f: &dyn Fn(&Driver) -> bool| v.iter().filter(|d| f(d)).count();
+    let start = |s: u32| ["boot", "system", "automatic", "demand", "disabled"].get(s as usize).copied().unwrap_or("?");
+    let rows: String = v
+        .iter()
+        .map(|d| {
+            format!(
+                "\n    {{\"name\": {}, \"start\": \"{}\", \"running\": {}, \"company\": {}, \"file\": {}}}",
+                js(&d.name),
+                start(d.start),
+                d.running,
+                js(&d.company),
+                js(&d.file)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"drivers\",\n  \"listed\": {},\n  \"running\": {},\n  \"start_with_windows\": {},\n  \"running_not_microsoft\": {},\n  \"drivers\": [{rows}{}]\n}}",
+        v.len(),
+        count(&|d| d.running),
+        count(&|d| d.start <= 2),
+        count(&|d| d.running && !ms(d)),
+        if rows.is_empty() { "" } else { "\n  " }
+    )
+}
+
 /// The boot report from Diagnostics-Performance events (newest first): the last boot's times and, from the newest events,
 /// the apps (101), drivers (102) and services (103) that Windows itself marked as slowing boot, by delay. Empty boot
 /// fields mean the log holds no boot event (normal on a fresh VM); `log` says where the events came from, or "absent" when
@@ -202,6 +260,36 @@ pub fn boot_report(xml: &str, log: &str, version: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn drivers() {
+        use super::{Driver, driver_file, driver_report, json_numbers};
+        let r = r"C:\Windows";
+        assert_eq!(driver_file(None, "acpi", r), r"C:\Windows\System32\drivers\acpi.sys");
+        assert_eq!(driver_file(Some(r"\SystemRoot\System32\drivers\nvlddmkm.sys"), "x", r), r"C:\Windows\System32\drivers\nvlddmkm.sys");
+        assert_eq!(driver_file(Some(r"System32\drivers\vgk.sys"), "x", r), r"C:\Windows\System32\drivers\vgk.sys");
+        assert_eq!(driver_file(Some(r"\??\C:\Program Files\x\y.sys"), "x", r), r"C:\Program Files\x\y.sys");
+        let d = |name: &str, start, running, company: &str| Driver {
+            name: name.into(),
+            start,
+            running,
+            file: String::new(),
+            company: company.into(),
+        };
+        let all = [
+            d("acpi", 0, true, "Microsoft Corporation"),
+            d("vgk", 1, true, "Riot Games, Inc."),
+            d("nvlddmkm", 3, true, "NVIDIA Corporation"),
+            d("idle", 3, false, "Microsoft Corporation"),
+            d("oldrgb", 2, false, "Some RGB Co"),
+        ];
+        let j = driver_report(&all, "t");
+        let n: std::collections::HashMap<String, f64> = json_numbers(&j).into_iter().collect();
+        assert_eq!((n["listed"], n["running"], n["start_with_windows"], n["running_not_microsoft"]), (4.0, 3.0, 3.0, 2.0));
+        let order: Vec<usize> = ["\"vgk\"", "\"nvlddmkm\"", "\"oldrgb\"", "\"acpi\""].iter().map(|k| j.find(k).unwrap()).collect();
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{j}");
+        assert!(!j.contains("\"idle\""));
+    }
+
     use super::*;
 
     #[test]
