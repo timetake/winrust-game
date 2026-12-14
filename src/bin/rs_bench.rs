@@ -369,7 +369,9 @@ mod sys {
         let r = unsafe {
             RegGetValueW(HKEY_LOCAL_MACHINE, k.as_ptr(), n.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut len)
         };
-        (r == 0).then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]))
+        // an expanded REG_EXPAND_SZ can report the unexpanded size: the string ends at its first NUL
+        let s = &buf[..(len as usize / 2).min(buf.len())];
+        (r == 0).then(|| String::from_utf16_lossy(&s[..s.iter().position(|&c| c == 0).unwrap_or(s.len())]))
     }
 
     fn reg_dword(key: &str, name: &str) -> Option<u32> {
