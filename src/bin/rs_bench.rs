@@ -5,6 +5,7 @@
 //! `rs-bench diff <before.json> <after.json>`                                  change of every shared number
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
 //! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
+//! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, boot and idle (60 s) into one folder
 
 #[cfg(windows)]
 use winrust_game::bench::driver_report;
@@ -67,12 +68,33 @@ fn main() {
         Some("boot") => {
             let (xml, log) = match opt(&args, "--file") {
                 Some(p) => (read(&p), "file"),
-                None => boot_events(),
+                None => boot_events().unwrap_or_else(|e| fail(&e)),
             };
             emit(&boot_report(&xml, log, env!("CARGO_PKG_VERSION")), &args);
         }
         #[cfg(windows)]
         Some("drivers") => emit(&driver_report(&sys::drivers(), env!("CARGO_PKG_VERSION")), &args),
+        // everything read-only in one go, for the physical tests: one folder to send back
+        #[cfg(windows)]
+        Some("all") => {
+            let dir = opt(&args, "--out").unwrap_or_else(|| "rs-bench-results".into());
+            let secs = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(60u64);
+            std::fs::create_dir_all(&dir).unwrap_or_else(|e| fail(&format!("{dir}: {e}")));
+            let put = |name: &str, json: &str| {
+                std::fs::write(format!("{dir}/{name}"), format!("{json}\n")).unwrap_or_else(|e| fail(&format!("{dir}/{name}: {e}")));
+                println!("{dir}/{name}");
+            };
+            put("drivers.json", &driver_report(&sys::drivers(), env!("CARGO_PKG_VERSION")));
+            match boot_events() {
+                Ok((xml, log)) => put("boot.json", &boot_report(&xml, log, env!("CARGO_PKG_VERSION"))),
+                Err(e) => println!("boot.json skipped: {e}"),
+            }
+            println!("measuring the idle machine for {secs} s: leave it alone");
+            put(
+                "idle.json",
+                &sys::idle(secs, &opt(&args, "--env").unwrap_or_else(|| "physical".into()), &opt(&args, "--label").unwrap_or_default()),
+            );
+        }
         Some("diff") if args.len() >= 3 => {
             println!("{:<22}{:>12}{:>12}{:>10}", "metric", "before", "after", "change");
             for (k, a, b, pct) in diff(&read(&args[1]), &read(&args[2])) {
@@ -81,7 +103,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> | boot [--file xml] [--out f] | drivers [--out f]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> | boot [--file xml] [--out f] | drivers [--out f] | all [seconds] [--out dir] [--label x]"
             )
         }
     }
@@ -89,20 +111,20 @@ fn main() {
 
 /// The newest 200 boot events from Windows' own boot diagnostics log. Reading it needs an administrator prompt. Windows
 /// Server has no such log: then the report says "absent" instead of failing.
-fn boot_events() -> (String, &'static str) {
+fn boot_events() -> Result<(String, &'static str), String> {
     let log = "Microsoft-Windows-Diagnostics-Performance/Operational";
     let exists = std::process::Command::new("wevtutil").args(["gl", log]).output().is_ok_and(|o| o.status.success());
     if !exists {
-        return (String::new(), "absent");
+        return Ok((String::new(), "absent"));
     }
     let out = std::process::Command::new("wevtutil")
         .args(["qe", log, "/q:*[System[EventID>=100 and EventID<=103]]", "/c:200", "/rd:true", "/f:xml"])
         .output()
-        .unwrap_or_else(|e| fail(&format!("wevtutil: {e}")));
+        .map_err(|e| format!("wevtutil: {e}"))?;
     if !out.status.success() {
-        fail(&format!("cannot read {log} (run as administrator): {}", String::from_utf8_lossy(&out.stderr).trim()))
+        return Err(format!("cannot read {log} (run as administrator): {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
-    (String::from_utf8_lossy(&out.stdout).into_owned(), "ok")
+    Ok((String::from_utf8_lossy(&out.stdout).into_owned(), "ok"))
 }
 
 #[cfg(windows)]

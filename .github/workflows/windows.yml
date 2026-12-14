@@ -140,6 +140,11 @@ jobs:
           if ($dj.running -ne $loaded) { throw "rs-bench drivers: $($dj.running) running, Windows says $loaded" }
           if (-not $acpi -or $acpi.start -ne 'boot' -or $acpi.company -notmatch 'Microsoft' -or -not (Test-Path $acpi.file)) { throw "rs-bench drivers: ACPI $($acpi | ConvertTo-Json -Compress)" }
           if (($dj.drivers | Where-Object { $_.running -and -not $_.company }).Count -gt 5) { throw 'rs-bench drivers: many running drivers without a maker (version info not read)' }
+          # one command for the physical tests: drivers, boot and idle into one folder
+          & $b all 5 --out allres --label ci
+          if ($LASTEXITCODE) { throw "rs-bench all exited with $LASTEXITCODE" }
+          foreach ($f in 'drivers', 'boot', 'idle') { $null = Get-Content "allres\$f.json" -Raw | ConvertFrom-Json }
+          if ((Get-Content allres\idle.json -Raw | ConvertFrom-Json).processes -lt 10) { throw 'rs-bench all: idle.json looks empty' }
           "drivers on this VM: $($dj.running) running, $($dj.start_with_windows) start with Windows, $($dj.running_not_microsoft) running not from Microsoft" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '

@@ -7,6 +7,8 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 `KIT.txt` 里有版本和每个文件的 SHA-256。不用自己构建 WinRust。
 都不碰 Vanguard、VBS、内存完整性、安全启动。
 
+开始前先在管理员终端跑一次 `rs-bench all --out 原始 --label 原始`（只读，约 1 分钟），把“原始”文件夹留着，之后每项的对比都用它。
+
 | # | 测什么 | 大约 | 要准备 | 记下哪些数 | 一条命令还原 | 详细步骤 |
 |---|---|---|---|---|---|---|
 | 1 | 4:3 拉伸（无黑边）+ Alt+Tab | 20 分钟 | 手机能录 120–240 帧；Valorant 设成 1280x960 全屏 | Alt+Tab 切出和切回各 5 次：主屏黑屏多少毫秒、副屏有没有闪/卡；画面是不是拉满没黑边 | `rs-display restore` | [display-test.md](display-test.md)（v1.4 起可加做 C：`rs-session --display` 自动设置和还原；alpha.7 起做的时候另开终端跑 `rs-display watch`，输出一起发我） |
