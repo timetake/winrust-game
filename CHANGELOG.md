@@ -1,5 +1,16 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.4（2026-12-14）
+
+- v1.1 第二步，离线关掉/删掉旧组件：`--trim` 在删预装应用之后，还在镜像里关掉 **Windows PowerShell 2.0** 引擎（可选功能，
+  只关不删文件，“启用或关闭 Windows 功能”里能再打开），删掉 **步骤记录器** 和 **写字板**（按需功能，“设置 > 可选功能”里能装回）。
+  只收微软自己列为“已弃用/已移除”的：PowerShell 2.0（1709 起弃用，2025 年 8 月起 24H2 不再带）、步骤记录器（2023 年 11 月弃用）、
+  写字板（24H2 起移除，只有旧镜像里还有）。来源：learn.microsoft.com 的 Deprecated features / Removed features 两页。
+  数学输入面板、工作文件夹、XPS 打印机找不到微软的弃用说明，**不删**。镜像里没有的就跳过；关掉的写进 `WinRustGame-trim.txt`。类型：**配置（离线）**。
+- 收益预期很小（少几个旧组件和一个旧的 PowerShell 引擎），主要是减少不用的旧东西；不宣称性能提升。
+- CI 验证：解析 DISM 输出的单元测试；在 CI 机上只读跑一次 `dism /Online /Get-Features` 和 `/Get-Capabilities`，确认输出格式和解析的一致。
+  **真实 Windows 11 镜像里的效果，待实体机第 8 项。**
+
 ## v2.0.0-alpha.3（2026-12-14）
 
 - v2.0 第三步，第一次登录自动装好环境：`rs-vhd create ... --trim --setup recommended --yes`（`--setup` 包含 `--tools`）。

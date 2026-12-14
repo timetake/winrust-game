@@ -97,6 +97,49 @@ pub const TRIM_APPS: [(&str, &str); 13] = [
     ("Microsoft.WindowsSoundRecorder", "Sound Recorder"),
 ];
 
+/// v1.1 second step: optional features turned off in the image (DISM /Disable-Feature; payload kept, so each can be
+/// turned back on in "Turn Windows features on or off"). Only what Microsoft lists as deprecated or removed, with
+/// where it says so (learn.microsoft.com/windows/whats-new/deprecated-features and removed-features).
+pub const TRIM_FEATURES: [(&str, &str); 1] = [(
+    "MicrosoftWindowsPowerShellV2Root",
+    "Windows PowerShell 2.0 engine: deprecated since Windows 10 1709, removed from Windows 11 24H2 in August 2025",
+)];
+
+/// v1.1 second step: Features on Demand removed from the image (DISM /Remove-Capability; each can be added back in
+/// Settings > Optional features). Same rule and sources as TRIM_FEATURES.
+pub const TRIM_CAPS: [(&str, &str); 2] = [
+    ("App.StepsRecorder", "Steps Recorder: deprecated November 2023, to be removed"),
+    ("Microsoft.Windows.WordPad", "WordPad: deprecated 2023, removed from Windows 11 24H2 (only older images still have it)"),
+];
+
+/// From `dism /English /Image:<dir> /Get-Features` (list format): the TRIM_FEATURES that are on, in the image's order.
+pub fn features_to_disable(dism: &str) -> Vec<String> {
+    listed(dism, "Feature Name", "Enabled", |n| TRIM_FEATURES.iter().any(|(f, _)| *f == n))
+}
+
+/// From `dism /English /Image:<dir> /Get-Capabilities`: the full identities (`App.StepsRecorder~~~~0.0.1.0`) of the
+/// TRIM_CAPS that are installed.
+pub fn caps_to_remove(dism: &str) -> Vec<String> {
+    listed(dism, "Capability Identity", "Installed", |n| TRIM_CAPS.iter().any(|(c, _)| n.split('~').next() == Some(*c)))
+}
+
+fn listed(dism: &str, key: &str, on: &str, keep: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut out = vec![];
+    let mut name: Option<&str> = None;
+    for l in dism.lines() {
+        match l.split_once(':').map(|(k, v)| (k.trim(), v.trim())) {
+            Some((k, v)) if k == key => name = Some(v),
+            Some(("State", v)) => {
+                if let Some(n) = name.take().filter(|n| v == on && keep(n)) {
+                    out.push(n.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// From `dism /English /Image:<dir> /Get-ProvisionedAppxPackages`: the full package names whose DisplayName is in
 /// TRIM_APPS, in the image's order.
 pub fn appx_to_remove(dism: &str) -> Vec<String> {
@@ -209,6 +252,19 @@ mod tests {
         assert!(profiles(&n(&["Default", "Public", "All Users", "Default User", "desktop.ini"])).is_empty());
         assert_eq!(profiles(&n(&["Default", "Vincent"])), ["Vincent"]);
         assert!(diskpart_attach(r"D:\WinRustGame\game.vhdx", 'W').contains("assign letter=W"));
+    }
+
+    #[test]
+    fn features_and_caps() {
+        let f = "Feature Name : MicrosoftWindowsPowerShellV2Root\r\nState : Enabled\r\n\r\n\
+                 Feature Name : Microsoft-Hyper-V-All\r\nState : Enabled\r\n";
+        assert_eq!(features_to_disable(f), ["MicrosoftWindowsPowerShellV2Root"]);
+        assert!(features_to_disable(&f.replace("State : Enabled", "State : Disabled")).is_empty());
+        let c = "Capability Identity : App.StepsRecorder~~~~0.0.1.0\r\nState : Installed\r\n\r\n\
+                 Capability Identity : Microsoft.Windows.WordPad.Extra~~~~0.0.1.0\r\nState : Installed\r\n\r\n\
+                 Capability Identity : Media.WindowsMediaPlayer~~~~0.0.12.0\r\nState : Installed\r\n\r\n\
+                 Capability Identity : Microsoft.Windows.WordPad~~~~0.0.1.0\r\nState : Installed\r\n";
+        assert_eq!(caps_to_remove(c), ["App.StepsRecorder~~~~0.0.1.0", "Microsoft.Windows.WordPad~~~~0.0.1.0"]);
     }
 
     #[test]

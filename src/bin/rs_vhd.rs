@@ -43,9 +43,9 @@ mod win {
     use winrust_game::env::journal_dir;
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
-        FIRST_LOGON_TASK, Rec, TRIM_APPS, appx_to_remove, build_manifest, diskpart_attach, diskpart_create, diskpart_detach,
-        first_logon_task, guid, is_tool, needed_bytes, offline_mode, parse_record, profiles, reg_query_dword, setup_complete, start_value,
-        utf16_file, vhd_device,
+        FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
+        diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, needed_bytes, offline_mode, parse_record,
+        profiles, reg_query_dword, setup_complete, start_value, utf16_file, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -214,6 +214,15 @@ mod win {
 
     /// v1.1: offline, in the image mounted at `letter`, before its first start. A package that fails is reported and
     /// skipped (the rest of the system is unaffected); the list of what went is left in the image's root.
+    fn dism_out(image: &str, what: &str) -> Result<String, String> {
+        println!("> dism /English {image} {what}");
+        let o = Command::new("dism.exe").args(["/English", image, what]).output().map_err(|e| format!("dism: {e}"))?;
+        if !o.status.success() {
+            return Err(format!("dism {what} failed on the image (exit {})", o.status.code().unwrap_or(-1)));
+        }
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    }
+
     fn trim(letter: char) -> Result<(), String> {
         let image = format!("/Image:{letter}:\\");
         println!("> dism /English {image} /Get-ProvisionedAppxPackages");
@@ -233,9 +242,25 @@ mod win {
             }
         }
         println!("removed {} of {} preinstalled app(s) found from the list; put any back from the Microsoft Store", gone.len(), pkgs.len());
+        // optional features off (payload kept) and deprecated Features on Demand removed; one that fails is kept
+        let mut off = vec![];
+        for f in features_to_disable(&dism_out(&image, "/Get-Features")?) {
+            match run("dism.exe", &["/English", &image, "/Disable-Feature", &format!("/FeatureName:{f}"), "/NoRestart"]) {
+                Ok(()) => off.push(format!("feature {f}")),
+                Err(e) => println!("warning: {e}; kept"),
+            }
+        }
+        for c in caps_to_remove(&dism_out(&image, "/Get-Capabilities")?) {
+            match run("dism.exe", &["/English", &image, "/Remove-Capability", &format!("/CapabilityName:{c}")]) {
+                Ok(()) => off.push(format!("capability {c}")),
+                Err(e) => println!("warning: {e}; kept"),
+            }
+        }
+        println!("turned off {} optional feature(s) and capability(ies) found from the list", off.len());
         let tuned = tune_image(&format!("{letter}:"), Tier::Recommended)?;
         tuned.iter().for_each(|t| println!("  {t}"));
-        let list: String = gone.iter().map(|p| format!("app {p}\r\n")).chain(tuned.iter().map(|t| t.clone() + "\r\n")).collect();
+        let list: String =
+            gone.iter().map(|p| format!("app {p}\r\n")).chain(off.iter().chain(&tuned).map(|t| t.clone() + "\r\n")).collect();
         fs::write(format!("{letter}:\\WinRustGame-trim.txt"), list).map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -484,6 +509,8 @@ mod win {
                 "  2b. remove preinstalled apps from the image (Store, Xbox, Game Bar, Photos, Paint, Notepad stay): {}",
                 names.join(", ")
             );
+            let off: Vec<&str> = TRIM_FEATURES.iter().chain(&TRIM_CAPS).map(|(n, _)| *n).collect();
+            println!("  2c. turn off old optional features and remove deprecated ones (each can be put back): {}", off.join(", "));
         }
         if with_tools {
             println!("  2d. copy the rs-*.exe programs next to rs-vhd into the image's \\WinRustGame folder and write build.txt there");

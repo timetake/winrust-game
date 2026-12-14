@@ -6,6 +6,11 @@ $vhd = (Resolve-Path target\release\rs-vhd.exe).Path
 $rsvhdCopy = "$PWD\vhd-fake-launcher.exe" # stands in for WinRust's plugin-launcher.exe (--setup only copies it)
 Copy-Item $vhd $rsvhdCopy
 $record = "$env:ProgramFiles\WinRust Game\journal\game-vhd.txt"
+# v1.1 step 2 reads DISM's feature and capability lists by their English labels; check those labels on a real Windows (read-only)
+$feat = dism.exe /English /Online /Get-Features | Out-String
+$caps = dism.exe /English /Online /Get-Capabilities | Out-String
+if ($feat -notmatch '(?m)^Feature Name : \S+\r?\nState : (Enabled|Disabled)' -or $caps -notmatch '(?m)^Capability Identity : \S+~~~~\S*\r?\nState : (Installed|Not Present)') { throw 'DISM list format is not the one rs-vhd reads' }
+Write-Host "DISM feature/capability list format: ok ($(([regex]::Matches($feat, 'Feature Name')).Count) features, $(([regex]::Matches($caps, 'Capability Identity')).Count) capabilities)"
 
 function V([string[]]$a, $log) {
   & $vhd @a *>&1 | Tee-Object $log | Write-Host
