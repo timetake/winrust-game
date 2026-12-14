@@ -341,6 +341,42 @@ fn running_names(json: &str) -> Vec<String> {
         .collect()
 }
 
+/// The running drivers or services of a drivers.json or services.json that are not from Microsoft, one line each with
+/// maker and file: the short list to look at first when the idle machine is busier than it should be. Read-only advice,
+/// nothing is changed; a heading line counts them.
+pub fn not_microsoft(kind: &str, json: &str) -> Vec<String> {
+    let field = |l: &str, k: &str| -> String {
+        let Some(rest) = l.split_once(&format!("\"{k}\": \"")) else { return String::new() };
+        let mut out = String::new();
+        let mut esc = false;
+        for c in rest.1.chars() {
+            match (esc, c) {
+                (true, c) => {
+                    out.push(c);
+                    esc = false
+                }
+                (false, '\\') => esc = true,
+                (false, '"') => break,
+                (false, c) => out.push(c),
+            }
+        }
+        out
+    };
+    let mut rows: Vec<String> = json
+        .lines()
+        .filter(|l| l.contains("\"running\": true"))
+        .filter(|l| !field(l, "company").to_ascii_lowercase().contains("microsoft"))
+        .map(|l| {
+            let c = field(l, "company");
+            format!("  {}  ({})  {}", field(l, "name"), if c.is_empty() { "no maker given" } else { &c }, field(l, "file"))
+        })
+        .collect();
+    rows.sort_by_key(|r| r.to_ascii_lowercase());
+    let mut v = vec![format!("{kind} running, not from Microsoft: {}", rows.len())];
+    v.extend(rows);
+    v
+}
+
 /// For two drivers.json or services.json: which ones run only in the first and which only in the second (the image
 /// against stock Windows, or before and after rs-tune), by name.
 pub fn list_diff(a: &str, b: &str) -> Vec<String> {
@@ -524,6 +560,27 @@ mod tests {
             r[1]
         );
         assert!(r[2].starts_with("low_1pct_fps") && r[2].ends_with("within the spread"), "{}", r[2]);
+    }
+
+    #[test]
+    fn not_from_microsoft() {
+        let ds = [
+            Driver {
+                name: "nvlddmkm".into(),
+                start: 3,
+                running: true,
+                company: "NVIDIA Corporation".into(),
+                file: "C:\\x\\nvlddmkm.sys".into(),
+            },
+            Driver { name: "disk".into(), start: 0, running: true, company: "Microsoft Corporation".into(), file: "disk.sys".into() },
+            Driver { name: "vgk".into(), start: 1, running: false, company: "Riot Games, Inc.".into(), file: "vgk.sys".into() },
+            Driver { name: "odd\"one".into(), start: 2, running: true, company: String::new(), file: "odd.sys".into() },
+        ];
+        let v = not_microsoft("drivers", &driver_report(&ds, "t"));
+        assert_eq!(v[0], "drivers running, not from Microsoft: 2");
+        assert_eq!(v[1], "  nvlddmkm  (NVIDIA Corporation)  C:\\x\\nvlddmkm.sys");
+        assert_eq!(v[2], "  odd\"one  (no maker given)  odd.sys");
+        assert_eq!(not_microsoft("services", "{}"), vec!["services running, not from Microsoft: 0"]);
     }
 
     #[test]

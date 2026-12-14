@@ -8,11 +8,12 @@
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
 //! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
-//! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder
+//! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder,
+//!     plus not-microsoft.txt: the running drivers and services from other makers
 
 use winrust_game::bench::{ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes};
 #[cfg(windows)]
-use winrust_game::bench::{driver_report, service_report};
+use winrust_game::bench::{driver_report, not_microsoft, service_report};
 
 fn opt(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
@@ -96,8 +97,15 @@ fn main() {
                 std::fs::write(format!("{dir}/{name}"), format!("{json}\n")).unwrap_or_else(|e| fail(&format!("{dir}/{name}: {e}")));
                 println!("{dir}/{name}");
             };
-            put("drivers.json", &driver_report(&sys::drivers(), env!("CARGO_PKG_VERSION")));
-            put("services.json", &service_report(&sys::services(), env!("CARGO_PKG_VERSION")));
+            let (dj, sj) =
+                (driver_report(&sys::drivers(), env!("CARGO_PKG_VERSION")), service_report(&sys::services(), env!("CARGO_PKG_VERSION")));
+            put("drivers.json", &dj);
+            put("services.json", &sj);
+            // the short list to read first: what runs and is not from Microsoft
+            let mut nm = not_microsoft("drivers", &dj);
+            nm.extend(not_microsoft("services", &sj));
+            std::fs::write(format!("{dir}/not-microsoft.txt"), nm.join("\r\n") + "\r\n").unwrap_or_else(|e| fail(&format!("{dir}: {e}")));
+            println!("{dir}/not-microsoft.txt");
             match boot_events() {
                 Ok((xml, log)) => put("boot.json", &boot_report(&xml, log, env!("CARGO_PKG_VERSION"))),
                 Err(e) => println!("boot.json skipped: {e}"),

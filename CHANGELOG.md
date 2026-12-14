@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.41（2026-12-14）
+
+- v1.2：`rs-bench all`（也就是 `baseline.cmd`）多写一个 not-microsoft.txt：正在运行、不是微软的驱动和服务，每行写厂商和文件。
+  精简前先看这张短表，比翻 drivers.json / services.json 快。只读，不改任何东西。类型：**已实现**；CI 验证（数量和 JSON 一致，不含微软项）。
+
 ## v2.0.0-alpha.40（2026-12-14）
 
 - v1.4：`rs-display watch` 打印的每一行同时写进 `%LOCALAPPDATA%\WinRust\display-watch.txt`（每次运行重新开始，按 Ctrl+C 结束也保留），
