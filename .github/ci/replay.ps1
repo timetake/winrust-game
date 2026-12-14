@@ -56,7 +56,7 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   $s = & $exe save
   if ($LASTEXITCODE) { Get-Content $log, "$log.err" | Write-Host; throw 'save failed' }
   Write-Host "save: $s"
-  if ("$s" -notmatch '^(.+\.mp4) \((\d+) ms; ([\d.]+) s of video, target <= ([\d.]+) s: (met|not met); (\d+) ms closing the newest segment, (\d+) ms joining\)$') { throw "unexpected save output: $s" }
+  if ("$s" -notmatch '^(.+\.mp4) \((\d+) ms; ([\d.]+) s of video, target <= ([\d.]+) s: (met|not met); (\d+) ms closing the newest segment, (\d+) ms joining at (\d+) MB/s\)$') { throw "unexpected save output: $s" }
   $file = $Matches[1]
   $r.save_ms = [int]$Matches[2]
   # alpha.50: the save line states METRICS.md section 4's save-time target, and the verdict agrees with the numbers
@@ -65,6 +65,10 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   $r.save_close_ms = [int]$Matches[6]; $r.save_join_ms = [int]$Matches[7]
   if ($r.save_close_ms + $r.save_join_ms -ne $r.save_ms) { throw "save parts do not add up: $s" }
   $r.file_mb = [math]::Round((Get-Item $file).Length / 1MB, 1)
+  # alpha.54: the joining speed printed is file size / joining time
+  $r.join_mbps = [int]$Matches[8]
+  $want = if ($r.save_join_ms -gt 0) { $r.file_mb * 1000 / $r.save_join_ms } else { $r.file_mb * 1000 }
+  if ([math]::Abs($r.join_mbps - $want) -gt 1 + $want * 0.02) { throw "joining speed $($r.join_mbps) MB/s, expected about $([math]::Round($want)): $s" }
   $pr = Probe $file
   $r.seconds = [double]$pr.seconds
   $r.frames = [int]$pr.frames
@@ -75,7 +79,7 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if ($secs -gt 30) {
     # a shorter save from the same buffer (alpha.37): only the last 30 s
     $s2 = & $exe save 30s
-    if ($LASTEXITCODE -or "$s2" -notmatch '^(.+\.mp4) \((\d+) ms; ([\d.]+) s of video, target <= ([\d.]+) s: (met|not met); (\d+) ms closing the newest segment, (\d+) ms joining\)$') { throw "save 30s: $s2" }
+    if ($LASTEXITCODE -or "$s2" -notmatch '^(.+\.mp4) \((\d+) ms; ([\d.]+) s of video, target <= ([\d.]+) s: (met|not met); (\d+) ms closing the newest segment, (\d+) ms joining at (\d+) MB/s\)$') { throw "save 30s: $s2" }
     $p2 = Probe $Matches[1]
     if ([double]$p2.seconds -lt 29 -or [double]$p2.seconds -gt 33) { throw "save 30s from a $len buffer saved $($p2.seconds) s" }
     $r.short_save_s = [double]$p2.seconds
@@ -141,6 +145,6 @@ $results | ForEach-Object { [pscustomobject]$_ } | Format-List | Out-String -Wid
 $results | ConvertTo-Json | Set-Content replay-ci.json
 
 $md = "### rs-replay on the CI VM (software encoder, not a performance result)`n`n"
-$md += "| length | sound | saved s | sound s | peak | frames | key frames | size | save ms | closing ms | joining ms | target | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
-foreach ($r in $results) { $md += "| $($r.len) | $($r.sound) | $($r.seconds) | $($r.audio_s) | $($r.audio_peak) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.save_close_ms) | $($r.save_join_ms) | $($r.save_target) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
+$md += "| length | sound | saved s | sound s | peak | frames | key frames | size | save ms | closing ms | joining ms | joining MB/s | target | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---||---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
+foreach ($r in $results) { $md += "| $($r.len) | $($r.sound) | $($r.seconds) | $($r.audio_s) | $($r.audio_peak) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.save_close_ms) | $($r.save_join_ms) | $($r.join_mbps) | $($r.save_target) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
 Add-Content $env:GITHUB_STEP_SUMMARY $md

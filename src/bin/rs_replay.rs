@@ -199,10 +199,13 @@ mod win {
                 let join = l.next().and_then(|v| v.trim().parse::<u128>().ok());
                 match (video, join) {
                     (Some(v), Some(j)) => {
+                        // joining copies the segments as they are, so its speed is the disk's (MB/s, MB = 2^20 bytes)
+                        let mb = std::fs::metadata(file).map_or(0, |m| m.len()) as f64 / 1048576.0;
                         println!(
-                            "{file} ({ms} ms; {}; {} ms closing the newest segment, {j} ms joining)",
+                            "{file} ({ms} ms; {}; {} ms closing the newest segment, {j} ms joining at {:.0} MB/s)",
                             save_target(v, ms),
-                            ms.saturating_sub(j)
+                            ms.saturating_sub(j),
+                            mb * 1000.0 / j.max(1) as f64
                         )
                     }
                     _ => println!("{file} ({ms} ms)"),

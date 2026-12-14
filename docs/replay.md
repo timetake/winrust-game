@@ -74,7 +74,7 @@ rs-replay probe 文件.mp4               帧数、关键帧数、时长、分辨
 
 ## 保存耗时分两段（alpha.51）
 
-`rs-replay save` 输出写成 `(总 ms; N s of video, target <= X s: met/not met; A ms closing the newest segment, B ms joining)`：
+`rs-replay save` 输出写成 `(总 ms; N s of video, target <= X s: met/not met; A ms closing the newest segment, B ms joining at C MB/s)`（C 是 alpha.54 起加的拼接速度）：
 A 是收尾正在录的那段（编码器把手里的帧写完），B 是把片段拼成一个文件。CI 虚拟机上（软件编码）30 秒回放约 4.6 秒，
 其中拼接只有约 0.5 秒，其余都在等软件编码器收尾；5 分钟回放拼接约 4.4 秒。显卡编码器收尾应快得多，实体机上看 A 这一项。
 alpha.52 试过打开 Media Foundation 的低延迟模式（MF_LOW_LATENCY），CI 上 A 没有变短（4.1 → 4.5 秒），alpha.53 已撤回。
