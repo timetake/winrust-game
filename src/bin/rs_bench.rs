@@ -95,17 +95,36 @@ fn main() {
                 &sys::idle(secs, &opt(&args, "--env").unwrap_or_else(|| "physical".into()), &opt(&args, "--label").unwrap_or_default()),
             );
         }
-        Some("diff") if args.len() >= 3 => {
-            println!("{:<22}{:>12}{:>12}{:>10}", "metric", "before", "after", "change");
-            for (k, a, b, pct) in diff(&read(&args[1]), &read(&args[2])) {
-                println!("{k:<22}{a:>12.2}{b:>12.2}{pct:>+9.1}%");
+        // two `all` folders (before and after a change, or stock Windows and the WinRust image): every file both have
+        Some("diff") if args.len() >= 3 && std::path::Path::new(&args[1]).is_dir() => {
+            let mut any = false;
+            for f in ["idle.json", "boot.json", "drivers.json"] {
+                let (a, b) = (format!("{}/{f}", args[1]), format!("{}/{f}", args[2]));
+                if std::path::Path::new(&a).is_file() && std::path::Path::new(&b).is_file() {
+                    println!("{f}");
+                    table(&read(&a), &read(&b));
+                    any = true;
+                } else {
+                    println!("{f}: not in both folders, skipped");
+                }
+            }
+            if !any {
+                fail("the two folders have no result file in common");
             }
         }
+        Some("diff") if args.len() >= 3 => table(&read(&args[1]), &read(&args[2])),
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> | boot [--file xml] [--out f] | drivers [--out f] | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> (two files, or two `all` folders) | boot [--file xml] [--out f] | drivers [--out f] | all [seconds] [--out dir] [--label x]"
             )
         }
+    }
+}
+
+fn table(a: &str, b: &str) {
+    println!("{:<22}{:>12}{:>12}{:>10}", "metric", "before", "after", "change");
+    for (k, a, b, pct) in diff(a, b) {
+        println!("{k:<22}{a:>12.2}{b:>12.2}{pct:>+9.1}%");
     }
 }
 

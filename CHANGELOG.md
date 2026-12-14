@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.20（2026-12-14）
+
+- `rs-bench diff <文件夹A> <文件夹B>`：两次 `rs-bench all` 的结果文件夹直接对比（idle、boot、drivers 三个文件逐项给前后和变化百分比），
+  比如同一台电脑上原版 Windows 和 WinRust 镜像各跑一次 `rs-bench all`，一条命令出对比表。类型：**已实现**；CI 验证。
+
 ## v2.0.0-alpha.19（2026-12-14）
 
 - v1.3：session-report.txt 最后一行直接给下一局可用的 `--eco-list`：本局占一个核心 1% 以上、又不在保留名单
