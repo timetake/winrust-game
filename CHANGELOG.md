@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.27（2026-12-14）
+
+- 套件多一个 `baseline.cmd`：以管理员运行，只读，一次拍下这台电脑的开机时间、空闲占用、驱动、服务、反作弊前提
+  （rs-tune check）、显示器（rs-display status）、rs-vhd 状态，打包成一个 zip 发我。`baseline.cmd 改后` 再拍一份，
+  `rs-bench diff baseline 改后` 对比。类型：**已实现**；CI 在 Windows 上跑一遍并检查 zip 里的文件。
+
 ## v2.0.0-alpha.26（2026-12-14）
 
 - v1.3：每局的后台 CPU 报告同时追加到 `%LOCALAPPDATA%\WinRust\session-history.txt`，保留最近 20 局，最新的在最上面，

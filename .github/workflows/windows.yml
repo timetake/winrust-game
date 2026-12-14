@@ -388,6 +388,23 @@ jobs:
           A CPU hog went to efficiency mode while the fake game ran ($during) and back afterwards ($after); the state file was
           written during the session and removed at its end; ``restore`` undid a session left behind. Lean shell skipped (Explorer is the shell here).
           "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Kit baseline.cmd (read-only snapshot and zip)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item tools\baseline.cmd target\release\
+          cmd /c "target\release\baseline.cmd ci-base 3"
+          if ($LASTEXITCODE) { throw "baseline.cmd exited with $LASTEXITCODE" }
+          $z = 'target\release\ci-base.zip'
+          if (-not (Test-Path $z)) { throw 'no zip' }
+          Expand-Archive $z ci-base-unzip -Force
+          $got = (Get-ChildItem ci-base-unzip\ci-base).Name
+          foreach ($f in 'idle.json', 'drivers.json', 'services.json', 'anti-cheat.txt', 'displays.txt', 'vhd.txt', 'version.txt') {
+            if ($got -notcontains $f) { throw "baseline zip has no $f (has: $($got -join ', '))" }
+          }
+          Remove-Item -Recurse -Force target\release\ci-base, $z, ci-base-unzip
+          "baseline.cmd: $($got.Count) files zipped: ok"
+
       - name: Publish screenshots to the screens branch
         if: github.ref == 'refs/heads/main'
         shell: pwsh
@@ -489,7 +506,7 @@ jobs:
           # the artifact keeps target/release/ (its files have different roots): flatten it
           mv kit/target/release/*.exe kit/ && rm -rf kit/target
           rm -f kit/frame-*.bmp kit/ci-idle.json
-          cp docs/physical-tests.md kit/
+          cp docs/physical-tests.md tools/baseline.cmd kit/
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           {
             echo "WinRust Game $v ($GITHUB_SHA)"
@@ -500,6 +517,7 @@ jobs:
           } > kit/KIT.txt
           ls -l kit
           for f in rs-bench rs-tune rs-display rs-session rs-replay rs-env rs-vhd plugin-launcher; do test -s kit/$f.exe || { echo "missing $f.exe"; exit 1; }; done
+          test -s kit/baseline.cmd
       - uses: actions/upload-artifact@v4
         with:
           name: winrust-game-kit
