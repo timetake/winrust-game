@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.42（2026-12-14）
+
+- `baseline.cmd 改后` 这类第二次快照：如果旁边已有第一次的 baseline 文件夹，自动跑 `rs-bench diff baseline 改后`，
+  结果 diff-vs-baseline.txt 放进同一个 zip。改前改后的对比不用自己敲命令。类型：**已实现**；CI 验证（第一次不生成，第二次生成并含 4 行运行差异）。
+
 ## v2.0.0-alpha.41（2026-12-14）
 
 - v1.2：`rs-bench all`（也就是 `baseline.cmd`）多写一个 not-microsoft.txt：正在运行、不是微软的驱动和服务，每行写厂商和文件。

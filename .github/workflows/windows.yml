@@ -420,19 +420,25 @@ jobs:
           Copy-Item tools\baseline.cmd target\release\
           # a KIT.txt like the kit job writes (sha256sum format), to check the kit check
           (Get-ChildItem target\release\rs-*.exe | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }) | Set-Content target\release\KIT.txt
+          # a first snapshot named baseline, then the one checked below: its zip must carry the comparison
+          cmd /c "target\release\baseline.cmd baseline 3"
+          if ($LASTEXITCODE) { throw "baseline.cmd baseline exited with $LASTEXITCODE" }
+          if (Test-Path target\release\baseline\diff-vs-baseline.txt) { throw 'the first snapshot compared itself' }
           cmd /c "target\release\baseline.cmd ci-base 3"
           if ($LASTEXITCODE) { throw "baseline.cmd exited with $LASTEXITCODE" }
           $z = 'target\release\ci-base.zip'
           if (-not (Test-Path $z)) { throw 'no zip' }
           Expand-Archive $z ci-base-unzip -Force
           $got = (Get-ChildItem ci-base-unzip\ci-base).Name
-          foreach ($f in 'idle.json', 'drivers.json', 'services.json', 'anti-cheat.txt', 'displays.txt', 'vhd.txt', 'version.txt', 'session-history-summary.txt', 'kit-check.txt', 'not-microsoft.txt') {
+          foreach ($f in 'idle.json', 'drivers.json', 'services.json', 'anti-cheat.txt', 'displays.txt', 'vhd.txt', 'version.txt', 'session-history-summary.txt', 'kit-check.txt', 'not-microsoft.txt', 'diff-vs-baseline.txt') {
             if ($got -notcontains $f) { throw "baseline zip has no $f (has: $($got -join ', '))" }
           }
           $kc = Get-Content ci-base-unzip\ci-base\kit-check.txt
           if ("$kc" -notmatch '^kit: all \d+ programs match KIT\.txt$') { throw "kit check: $kc" }
+          $dv = Get-Content ci-base-unzip\ci-base\diff-vs-baseline.txt
+          if (-not ($dv | Select-String '^idle\.json$') -or @($dv | Select-String '^\s+running only (before|after) \(\d+\)').Count -ne 4) { $dv; throw 'diff-vs-baseline.txt' }
           Remove-Item target\release\KIT.txt
-          Remove-Item -Recurse -Force target\release\ci-base, $z, ci-base-unzip
+          Remove-Item -Recurse -Force target\release\ci-base, target\release\baseline, target\release\baseline.zip, $z, ci-base-unzip
           "baseline.cmd: $($got.Count) files zipped: ok"
 
       - name: Publish screenshots to the screens branch

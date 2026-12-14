@@ -2,7 +2,7 @@
 rem WinRust Game: one read-only snapshot of this PC for the physical tests. It changes nothing.
 rem Run it as administrator (the boot times need it) from the kit folder:
 rem   baseline            -> folder and zip named "baseline"
-rem   baseline after-tune -> another name, to compare with: rs-bench diff baseline after-tune
+rem   baseline after-tune -> another name; its zip also holds diff-vs-baseline.txt (rs-bench diff baseline after-tune)
 rem A second argument sets the idle measurement in seconds (default 60). Leave the PC alone while it runs.
 setlocal
 cd /d "%~dp0"
@@ -21,6 +21,9 @@ type "%name%\kit-check.txt"
 rem what the tools wrote after earlier tests, if any: game sessions, the last replay save
 rs-session.exe history > "%name%\session-history-summary.txt"
 for %%f in (session-report.txt session-history.txt display-watch.txt replay\last.txt) do if exist "%LOCALAPPDATA%\WinRust\%%f" copy /y "%LOCALAPPDATA%\WinRust\%%f" "%name%\" > nul
+rem a later snapshot next to the first one: put the comparison in the zip too, nothing to type
+if /i not "%name%"=="baseline" if exist "baseline\idle.json" rs-bench.exe diff baseline "%name%" > "%name%\diff-vs-baseline.txt"
+if exist "%name%\diff-vs-baseline.txt" echo compared with the first snapshot: %name%\diff-vs-baseline.txt
 if exist "%name%.zip" del "%name%.zip"
 tar.exe -a -cf "%name%.zip" "%name%" || exit /b 1
 echo.
