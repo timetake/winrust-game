@@ -160,6 +160,7 @@ jobs:
           # two result folders compare in one command (stock Windows vs the WinRust image on the same PC)
           $fd = & $b diff allres allres
           if ($LASTEXITCODE -or @($fd | Select-String '^(idle|drivers|services)\.json$').Count -ne 3 -or -not ($fd | Select-String '^processes\s')) { $fd; throw 'rs-bench diff on two folders' }
+          if (@($fd | Select-String '^\s+running only (before|after) \(0\): none$').Count -ne 4) { $fd; throw 'rs-bench diff: the same folder should differ in no running driver or service' }
           "drivers on this VM: $($dj.running) running, $($dj.start_with_windows) start with Windows, $($dj.running_not_microsoft) running not from Microsoft" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '

@@ -330,6 +330,33 @@ fn report(kind: &str, drivers: &[Driver], version: &str) -> String {
     )
 }
 
+/// The names of the running entries in a drivers.json or services.json.
+fn running_names(json: &str) -> Vec<String> {
+    json.lines()
+        .filter(|l| l.contains("\"running\": true"))
+        .filter_map(|l| {
+            let rest = l.split_once("{\"name\": \"")?.1;
+            Some(rest[..rest.find("\", \"start\"")?].replace("\\\"", "\"").replace("\\\\", "\\"))
+        })
+        .collect()
+}
+
+/// For two drivers.json or services.json: which ones run only in the first and which only in the second (the image
+/// against stock Windows, or before and after rs-tune), by name.
+pub fn list_diff(a: &str, b: &str) -> Vec<String> {
+    let (x, y) = (running_names(a), running_names(b));
+    let only = |p: &[String], q: &[String]| -> Vec<String> {
+        let mut v: Vec<String> = p.iter().filter(|n| !q.iter().any(|m| m.eq_ignore_ascii_case(n))).cloned().collect();
+        v.sort_by_key(|n| n.to_ascii_lowercase());
+        v
+    };
+    let line = |what: &str, v: Vec<String>| {
+        let more = if v.len() > 40 { format!(" and {} more", v.len() - 40) } else { String::new() };
+        format!("running only {what} ({}): {}{more}", v.len(), if v.is_empty() { "none".into() } else { v[..v.len().min(40)].join(", ") })
+    };
+    vec![line("before", only(&x, &y)), line("after", only(&y, &x))]
+}
+
 /// The boot report from Diagnostics-Performance events (newest first): the last boot's times and, from the newest events,
 /// the apps (101), drivers (102) and services (103) that Windows itself marked as slowing boot, by delay. Empty boot
 /// fields mean the log holds no boot event (normal on a fresh VM); `log` says where the events came from, or "absent" when
@@ -497,6 +524,18 @@ mod tests {
             r[1]
         );
         assert!(r[2].starts_with("low_1pct_fps") && r[2].ends_with("within the spread"), "{}", r[2]);
+    }
+
+    #[test]
+    fn running_lists() {
+        let d = |v: &[(&str, bool)]| -> Vec<Driver> {
+            v.iter().map(|(n, r)| Driver { name: n.to_string(), start: 3, running: *r, company: "x".into(), file: "f".into() }).collect()
+        };
+        let a = service_report(&d(&[("Spooler", true), ("WSearch", true), ("Fax", false), ("Ab\"c", true)]), "t");
+        let b = service_report(&d(&[("spooler", true), ("WSearch", false), ("Vgc", true)]), "t");
+        assert_eq!(super::running_names(&a), ["Ab\"c", "Spooler", "WSearch"]);
+        assert_eq!(super::list_diff(&a, &b), ["running only before (2): Ab\"c, WSearch", "running only after (1): Vgc"]);
+        assert_eq!(super::list_diff(&b, &b), ["running only before (0): none", "running only after (0): none"]);
     }
 
     #[test]

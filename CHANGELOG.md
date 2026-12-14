@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.36（2026-12-14）
+
+- `rs-bench diff <文件夹A> <文件夹B>` 比较驱动和服务时，除了数量，还按名字列出“只在 A 里运行”和“只在 B 里运行”的
+  （各最多 40 个）。方式 B 比较原系统和镜像、或者 rs-tune 前后，能直接看到少了哪些服务和驱动。类型：**已实现**；CI 验证。
+
 ## v2.0.0-alpha.35（2026-12-14）
 
 - 新命令 `rs-bench ab a1.json a2.json a3.json vs b1.json b2.json b3.json`：每边跑几次（比如 PresentMon 3 次不开、3 次开），

@@ -9,7 +9,7 @@
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder
 
-use winrust_game::bench::{ab, boot_report, diff, frame_stats, js, presentmon_frames, presentmon_modes};
+use winrust_game::bench::{ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes};
 #[cfg(windows)]
 use winrust_game::bench::{driver_report, service_report};
 
@@ -113,7 +113,13 @@ fn main() {
                 let (a, b) = (format!("{}/{f}", args[1]), format!("{}/{f}", args[2]));
                 if std::path::Path::new(&a).is_file() && std::path::Path::new(&b).is_file() {
                     println!("{f}");
-                    table(&read(&a), &read(&b));
+                    let (a, b) = (read(&a), read(&b));
+                    table(&a, &b);
+                    if f == "drivers.json" || f == "services.json" {
+                        for l in list_diff(&a, &b) {
+                            println!("  {l}");
+                        }
+                    }
                     any = true;
                 } else {
                     println!("{f}: not in both folders, skipped");
