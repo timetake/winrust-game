@@ -1,7 +1,7 @@
 # rs-replay on the CI VM: records the screen while something moves on it, saves 30 s and 5 min replays and checks
 # the files (length, frames, key frames, sound track), then stops it and checks the segment folder is gone.
 # The VM has no sound device: the 30 s run records a test tone through the whole sound path (resample, AAC, segments,
-# joining); the 2 min run uses the real loopback, which finds no device here and records silence.
+# joining); the 5 min run uses the real loopback, which finds no device here and records silence.
 # The VM has no GPU encoder (Media Foundation's software H.264 encoder runs instead), so CPU and memory here are not a
 # performance result; they only show the numbers are collected. Real numbers come from docs/replay.md on a PC.
 $ErrorActionPreference = 'Stop'
@@ -110,10 +110,10 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
 $results = @()
 try {
   $results += Test-Len '30s' 30 45 'tone'
-  # 5 min without sound, 2 min with the (failing, retried) loopback: tells whether memory growth in a long run comes
-  # from the loopback retries or from the video path
-  $results += Test-Len '5m' 300 320 'off'
-  $results += Test-Len '2m' 120 150 'on'
+  # 5 min with the loopback, which finds no device here and is retried every 2 s: up to alpha.30 private memory rose
+  # by ~60 MB at about 3.5 min and stayed there in this run, and not in a 5 min run without sound (alpha.30)
+  $results += Test-Len '5m' 300 320 'on'
+  $results += Test-Len '2m' 120 150 'off'
 } finally {
   Stop-Process -Id $anim.Id -Force -ErrorAction SilentlyContinue
 }

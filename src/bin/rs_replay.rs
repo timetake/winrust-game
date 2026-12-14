@@ -260,9 +260,17 @@ mod win {
             }
             return;
         }
+        // one enumerator for the whole run: without a device the loopback is retried every 2 s for hours
+        let devices: IMMDeviceEnumerator = match unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) } {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("rs-replay: sound: {e} (recording silence)");
+                return;
+            }
+        };
         let mut said = false;
         while !STOP.load(Ordering::SeqCst) {
-            if let Err(e) = loopback(&tx, t0) {
+            if let Err(e) = loopback(&devices, &tx, t0) {
                 if !said {
                     eprintln!("rs-replay: sound: {e} (recording silence; retrying every 2 s)");
                     said = true;
@@ -275,9 +283,8 @@ mod win {
     }
 
     /// Runs until the device goes away (headset unplugged) or the program stops.
-    fn loopback(tx: &mpsc::Sender<Packet>, t0: i64) -> Result<()> {
+    fn loopback(devices: &IMMDeviceEnumerator, tx: &mpsc::Sender<Packet>, t0: i64) -> Result<()> {
         unsafe {
-            let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let client: IAudioClient = devices.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?;
             let fmt = client.GetMixFormat()?;
             let (rate, channels, bits) = ((*fmt).nSamplesPerSec, usize::from((*fmt).nChannels), (*fmt).wBitsPerSample);
