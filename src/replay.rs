@@ -77,6 +77,17 @@ impl Default for Hist {
     }
 }
 
+/// v1.5: what the recorder itself cost over its whole run: CPU time (100 ns units, all threads) and memory (bytes).
+pub fn own_line(cpu: u64, secs: f64, peak_ws: usize, ws: usize) -> String {
+    format!(
+        "rs-replay itself: {:.1} s CPU over {secs:.0} s ({:.1}% of one core), memory {} MB now, {} MB at most",
+        cpu as f64 / 1e7,
+        cpu as f64 / 1e7 / secs.max(1.0) * 100.0,
+        ws >> 20,
+        peak_ws >> 20
+    )
+}
+
 impl Hist {
     pub fn add(&mut self, us: u64) {
         self.b[(us / 50).min(400) as usize] += 1;
@@ -290,6 +301,14 @@ mod tests {
         assert_eq!(to_stereo(&[0.1, 0.2], 1), vec![0.1, 0.1, 0.2, 0.2]);
         assert_eq!(to_stereo(&[1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12.], 6), vec![1., 2., 7., 8.]);
         assert_eq!(to_stereo(&[1., 2.], 2), vec![1., 2.]);
+    }
+
+    #[test]
+    fn own_cost() {
+        assert_eq!(
+            own_line(30_000_000, 600.0, 120 << 20, 95 << 20),
+            "rs-replay itself: 3.0 s CPU over 600 s (0.5% of one core), memory 95 MB now, 120 MB at most"
+        );
     }
 
     #[test]

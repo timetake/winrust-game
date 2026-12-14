@@ -47,7 +47,7 @@ mod win {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
     use winrust_game::replay::{
-        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, keep, next_slot, parse_hotkey, parse_len, pick, save_start, to_stereo,
+        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, keep, next_slot, own_line, parse_hotkey, parse_len, pick, save_start, to_stereo,
     };
 
     const SAVE_EV: &str = r"Local\rs-replay-save";
@@ -65,6 +65,22 @@ mod win {
     unsafe extern "system" fn on_ctrl(_: u32) -> i32 {
         STOP.store(true, Ordering::SeqCst);
         1
+    }
+
+    /// This program's own CPU time (all threads) and memory since `began`.
+    fn own_cost(began: Instant) -> String {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+        let z = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut a, mut b, mut k, mut u) = (z, z, z, z);
+        let mut m = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+        let ft = |f: FILETIME| (u64::from(f.dwHighDateTime) << 32) | u64::from(f.dwLowDateTime);
+        unsafe {
+            GetProcessTimes(GetCurrentProcess(), &mut a, &mut b, &mut k, &mut u);
+            K32GetProcessMemoryInfo(GetCurrentProcess(), &mut m, m.cb);
+        }
+        own_line(ft(k) + ft(u), began.elapsed().as_secs_f64(), m.PeakWorkingSetSize, m.WorkingSetSize)
     }
 
     pub fn main(args: Vec<String>) -> i32 {
@@ -865,7 +881,7 @@ mod win {
         let mut enc: Option<Enc> = None;
         let (mut slot, mut last_write, mut last_tex, mut next_tex) = (0i64, 0i64, None::<usize>, 0usize);
         let (mut index, mut announced) = (0u64, false);
-        let (mut cost, mut restarts) = (Hist::default(), 0u32);
+        let (mut cost, mut restarts, began) = (Hist::default(), 0u32, Instant::now());
         println!(
             "rs-replay: keeping the last {} s at up to {} fps, {} Mbit/s; save with `rs-replay save`{}",
             o.len,
@@ -1004,6 +1020,7 @@ mod win {
         let _ = std::fs::remove_dir_all(&ring);
         println!("{}", cost.line("frame cost (hand-off to the encoder)"));
         println!("capture started {restarts} time(s) (more than 1: display mode changes, fullscreen switches, lock screen)");
+        println!("{}", own_cost(began));
         println!("rs-replay: stopped");
         0
     }
