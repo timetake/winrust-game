@@ -15,6 +15,9 @@ rs-tune.exe check > "%name%\anti-cheat.txt"
 rs-display.exe status > "%name%\displays.txt"
 rs-vhd.exe status > "%name%\vhd.txt"
 rs-bench.exe --version > "%name%\version.txt"
+rem what the tools wrote after earlier tests, if any: game sessions, the last replay save
+rs-session.exe history > "%name%\session-history-summary.txt"
+for %%f in (session-report.txt session-history.txt replay\last.txt) do if exist "%LOCALAPPDATA%\WinRust\%%f" copy /y "%LOCALAPPDATA%\WinRust\%%f" "%name%\" > nul
 if exist "%name%.zip" del "%name%.zip"
 tar.exe -a -cf "%name%.zip" "%name%" || exit /b 1
 echo.

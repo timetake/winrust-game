@@ -9,7 +9,7 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 
 开始前先在套件文件夹里右键“以管理员身份运行” `baseline.cmd`（alpha.27；只读，约 1 分钟，别动电脑），
 它把开机时间、空闲占用、驱动、服务、反作弊前提（Secure Boot/TPM/内存完整性）、显示器、rs-vhd 状态打包成 `baseline.zip`，
-把这个 zip 发我就行。也可以手动跑 `rs-bench all --out 原始 --label 原始`，把“原始”文件夹留着，之后每项的对比都用它：改完再跑一次 `rs-bench all --out 改后`，然后 `rs-bench diff 原始 改后` 直接出对比表（alpha.20）。
+把这个 zip 发我就行（alpha.34 起，做过游戏会话或回放之后再跑，zip 里也带上会话报告和回放结果）。也可以手动跑 `rs-bench all --out 原始 --label 原始`，把“原始”文件夹留着，之后每项的对比都用它：改完再跑一次 `rs-bench all --out 改后`，然后 `rs-bench diff 原始 改后` 直接出对比表（alpha.20）。
 
 | # | 测什么 | 大约 | 要准备 | 记下哪些数 | 一条命令还原 | 详细步骤 |
 |---|---|---|---|---|---|---|

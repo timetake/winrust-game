@@ -403,7 +403,7 @@ jobs:
           if (-not (Test-Path $z)) { throw 'no zip' }
           Expand-Archive $z ci-base-unzip -Force
           $got = (Get-ChildItem ci-base-unzip\ci-base).Name
-          foreach ($f in 'idle.json', 'drivers.json', 'services.json', 'anti-cheat.txt', 'displays.txt', 'vhd.txt', 'version.txt') {
+          foreach ($f in 'idle.json', 'drivers.json', 'services.json', 'anti-cheat.txt', 'displays.txt', 'vhd.txt', 'version.txt', 'session-history-summary.txt') {
             if ($got -notcontains $f) { throw "baseline zip has no $f (has: $($got -join ', '))" }
           }
           Remove-Item -Recurse -Force target\release\ci-base, $z, ci-base-unzip

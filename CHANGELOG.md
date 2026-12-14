@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.34（2026-12-14）
+
+- `baseline.cmd` 的 zip 里多了：`rs-session history` 的汇总，以及已有的 session-report.txt、session-history.txt、
+  上一次回放保存的结果（有就带上，没有就跳过）。做完实体机测试再跑一次 `baseline.cmd 改后`，一个 zip 就把要发我的都带上了。
+  类型：**已实现**；CI 验证。
+
 ## v2.0.0-alpha.33（2026-12-14）
 
 - v1.3：新命令 `rs-session history`（只读）。看 session-history.txt 里最近 20 局，列出在至少一半的局里后台占用
