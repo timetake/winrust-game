@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.15（2026-12-14）
+
+- v1.3 第三步，按报告动手：`rs-session ... --eco-list a.exe,b.exe` 让你点名的程序在整局游戏里都进效率模式
+  （EcoQoS + 最低优先级），不管它当时忙不忙；名单从 alpha.9 的 session-report.txt 里挑。切到前台的会立刻恢复，
+  游戏结束全部还原。反作弊、声音、语音（Discord 等）、显卡程序即使写了也不动，并打印出来。类型：**已实现**。
+  CI 验证：点名的安静程序游戏中是 Idle、结束后还原，audiodg.exe 被拒绝。帧时间收益待实体机第 3 项。
+
 ## v2.0.0-alpha.14（2026-12-14）
 
 - v2.0 “可重复部署”：`rs-vhd create --wim <install.wim> --on <分区> --like <旧的 build.txt>` 照着之前那次的

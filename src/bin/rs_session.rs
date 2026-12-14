@@ -6,6 +6,8 @@
 //!   --eco         background programs that keep over half a core busy get efficiency mode (EcoQoS + idle priority),
 //!                 as Windows' own efficiency mode does; never the game, anti-cheat, sound or voice chat
 //!   --standby     empties the standby list when free memory runs low (as ISLC does); needs administrator rights
+//!   --eco-list a.exe,b.exe  efficiency mode for these programs for the whole game, busy or not (pick them from
+//!                 session-report.txt); anti-cheat, sound, voice chat and graphics programs are refused
 //!   --verbose     every 5 s, the three busiest background programs
 //! `rs-session auto [same options] [--borderless]`
 //!   no game name: stays in the background (one check every 2 s, nothing else) and runs a session for whatever program
@@ -39,7 +41,7 @@ mod win {
     use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
-    use winrust_game::session::{LEAN, Snap, State, auto_game, background, display_for, hog, keep};
+    use winrust_game::session::{LEAN, Snap, State, auto_game, background, display_for, eco_list, hog, keep};
 
     const TICK: Duration = Duration::from_secs(1);
     const AUTO_TICK: Duration = Duration::from_secs(2);
@@ -202,7 +204,12 @@ mod win {
                         return 2;
                     }
                 };
+                let (listed, refused) = eco_list(&args);
+                for r in &refused {
+                    println!("--eco-list: {r} left alone (anti-cheat, sound, voice chat or graphics driver)");
+                }
                 let o = Opts {
+                    listed,
                     lean: flag("--lean-shell"),
                     eco: flag("--eco"),
                     standby: flag("--standby"),
@@ -216,7 +223,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-session run <game.exe> [--display 1280x960] | auto [--borderless] [--display game.exe=1280x960]  [--lean-shell] [--eco] [--standby] [--all] | restore"
+                    "usage: rs-session run <game.exe> [--display 1280x960] | auto [--borderless] [--display game.exe=1280x960]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--standby] [--all] | restore"
                 );
                 2
             }
@@ -245,6 +252,8 @@ mod win {
     }
 
     struct Opts {
+        /// --eco-list: efficiency mode for the whole game, busy or not
+        listed: Vec<String>,
         lean: bool,
         eco: bool,
         standby: bool,
@@ -330,7 +339,7 @@ mod win {
                     }
                 }
             }
-            if eco && tick % ECO_EVERY == 0 {
+            if (eco || !o.listed.is_empty()) && tick % ECO_EVERY == 0 {
                 let mut fg = 0u32;
                 unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut fg) };
                 // brought to the front: full speed again
@@ -351,7 +360,10 @@ mod win {
                         if let Some(&was) = cpu.get(&pid) {
                             busiest.push((used.saturating_sub(was), name.clone()));
                         }
-                        let busy = cpu.get(&pid).is_some_and(|&was| hog(used.saturating_sub(was), (TICK * ECO_EVERY).as_millis() as u64));
+                        let listed = o.listed.iter().any(|l| l.eq_ignore_ascii_case(&name));
+                        let busy = listed
+                            || eco
+                                && cpu.get(&pid).is_some_and(|&was| hog(used.saturating_sub(was), (TICK * ECO_EVERY).as_millis() as u64));
                         if busy && !s.eco.iter().any(|e| e.0 == pid) {
                             let prio = unsafe { GetPriorityClass(h) };
                             if prio != 0 && prio != REALTIME_PRIORITY_CLASS {
@@ -359,7 +371,11 @@ mod win {
                                 save(&s); // recorded before the change
                                 throttle(h, true);
                                 unsafe { SetPriorityClass(h, IDLE_PRIORITY_CLASS) };
-                                println!("{}: efficiency mode for {name} (pid {pid})", secs(start));
+                                println!(
+                                    "{}: efficiency mode for {name} (pid {pid}{})",
+                                    secs(start),
+                                    if listed { ", --eco-list" } else { "" }
+                                );
                             }
                         }
                     }

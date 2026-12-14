@@ -48,6 +48,18 @@ pub fn keep(exe: &str) -> bool {
     KEEP.iter().any(|k| k.eq_ignore_ascii_case(exe))
 }
 
+/// v1.3 `--eco-list a.exe,b.exe`: programs the user picked (from session-report.txt) that get efficiency mode for the
+/// whole game, busy or not. Programs on the keep list (anti-cheat, sound, voice chat, GPU) are refused and named.
+pub fn eco_list(args: &[String]) -> (Vec<String>, Vec<String>) {
+    let list = args.iter().position(|a| a == "--eco-list").and_then(|i| args.get(i + 1));
+    list.map_or("", |s| s.as_str())
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| if s.to_ascii_lowercase().ends_with(".exe") { s.to_owned() } else { format!("{s}.exe") })
+        .partition(|s| !keep(s))
+}
+
 /// `SHQueryUserNotificationState` values: 3 is a Direct3D exclusive-fullscreen app (what a game in "fullscreen" mode
 /// reports), 2 is any other app covering the whole screen, which is also a fullscreen video or a presentation.
 pub const QUNS_BUSY: i32 = 2;
@@ -176,6 +188,14 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn eco_listed() {
+        let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let (ok, refused) = super::eco_list(&a(&["run", "g.exe", "--eco-list", "steamwebhelper, chrome.exe,,vgc.exe,Discord"]));
+        assert_eq!((ok, refused), (a(&["steamwebhelper.exe", "chrome.exe"]), a(&["vgc.exe", "Discord.exe"])));
+        assert_eq!(super::eco_list(&a(&["auto"])), (vec![], vec![]));
+    }
+
     #[test]
     fn background_report() {
         let s = |pid, exe: &str, born, used| (pid, exe.to_string(), born, used);

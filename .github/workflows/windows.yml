@@ -281,20 +281,31 @@ jobs:
           # a CPU hog: PowerShell spinning one core
           $hog = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', 'while ($true) {}' -PassThru -WindowStyle Hidden
           $before = "$($hog.PriorityClass)" # the runner starts processes below normal
-          $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--all', '--verbose' -PassThru -NoNewWindow -RedirectStandardOutput session.txt -RedirectStandardError session.err
+          # v1.3 --eco-list: a quiet program named by the user gets efficiency mode too; a protected one is refused
+          Copy-Item "$env:SystemRoot\System32\PING.EXE" "$env:RUNNER_TEMP\quiet.exe"
+          $quiet = Start-Process "$env:RUNNER_TEMP\quiet.exe" -ArgumentList '-n', '120', '127.0.0.1' -PassThru -WindowStyle Hidden
+          $qBefore = "$($quiet.PriorityClass)"
+          $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--all', '--verbose', '--eco-list', 'quiet,audiodg.exe' -PassThru -NoNewWindow -RedirectStandardOutput session.txt -RedirectStandardError session.err
           Start-Sleep 3
           $t = [Diagnostics.Stopwatch]::StartNew()
           $g = Start-Process "$env:RUNNER_TEMP\game.exe" -ArgumentList '-n', '25', '127.0.0.1' -PassThru -WindowStyle Hidden
           Start-Sleep 15
           $hog.Refresh()
           $during = "$($hog.PriorityClass)"
+          $quiet.Refresh()
+          $qDuring = "$($quiet.PriorityClass)"
           "hog CPU so far: $([math]::Round($hog.TotalProcessorTime.TotalSeconds, 1)) s"
           $saved = Test-Path $state
           $g.WaitForExit()
           if (-not $s.WaitForExit(30000)) { Get-Content session.txt; throw 'rs-session did not end after the game' }
           $hog.Refresh()
           $after = "$($hog.PriorityClass)"
+          $quiet.Refresh()
+          $qAfter = "$($quiet.PriorityClass)"
+          Stop-Process $quiet -Force
           Get-Content session.txt, session.err
+          if ($qDuring -ne 'Idle' -or $qAfter -ne $qBefore) { throw "--eco-list: quiet.exe was $qDuring during the game and $qAfter after (before $qBefore)" }
+          if (-not (Select-String -Quiet 'eco-list: audiodg.exe left alone' session.txt)) { throw '--eco-list did not refuse audiodg.exe' }
           if ($s.ExitCode) { throw "rs-session exited with $($s.ExitCode)" }
           if ($during -ne 'Idle') { throw "the hog was $during during the game, not Idle" }
           if (-not $saved) { throw 'no state file during the session' }
