@@ -31,6 +31,14 @@ CI 虚拟机只有基础显示适配器和一块虚拟屏，只能证明“切�
 B 做完后再测一次：先运行 `rs-session run VALORANT-Win64-Shipping.exe --display 1280x960`（rs-session.exe 和 rs-display.exe 放同一个文件夹），
 再从 Riot 客户端启动游戏，同样 Alt+Tab 5 次。退出游戏后看 `rs-display status` 是否回到原样。
 
+## D（2.0.0-alpha.7）. 让程序记下哪块屏换了模式
+
+A、B 做的时候，另开一个终端先运行 `rs-display watch`，再去游戏里 Alt+Tab 切出切回各 5 次，回来按 Ctrl+C。
+它每次显示配置变化都打一行：时间、哪块屏、变了什么。`SIGNAL ... -> ...` 表示那块显示器的信号变了，就是黑一下/闪一下；
+只有 desktop、moved、scaling 变化不会让显示器黑屏。最后一行是总数。把整段输出和录屏一起发给我：
+副屏如果有 SIGNAL 行，就是 Windows 在 Alt+Tab 时改了整个显示配置，能知道是哪一步；如果录屏里副屏闪了但这里没有 SIGNAL 行，
+那就不是换模式，而是合成器（DWM）重绘，要换另一条路查。没有变化时它不占 CPU。
+
 ## 要记下的结果
 
 | 项 | A 不用 | B 用 rs-display |

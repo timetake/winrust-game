@@ -9,6 +9,9 @@
 //! `rs-display modes`              desktop sizes the primary display offers
 //! `rs-display set 1280x960`       primary desktop to that size, stretched (the original is saved first)
 //! `rs-display restore`            back to the saved configuration
+//! `rs-display watch [--secs N]`   (v1.4) until Ctrl+C or N seconds: every display configuration change, with the time
+//!     and, per display, what changed. A SIGNAL change is a monitor going black (the flicker); a desktop, place or
+//!     scaling change alone is not. Run it, then Alt+Tab in and out of the game: it shows which screen changed mode.
 //!
 //! Nothing is written to Windows' display database: after a restart or a monitor replug the original comes back anyway.
 
@@ -28,7 +31,7 @@ mod win {
     use std::time::Instant;
     use windows_sys::Win32::Devices::Display::*;
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
-    use winrust_game::display::{View, aspect, parse_size, resize};
+    use winrust_game::display::{Disp, View, aspect, changes, parse_size, resize};
 
     type Config = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
 
@@ -136,6 +139,109 @@ mod win {
         same && a.0.len() == b.0.len()
     }
 
+    fn displays(c: &Config) -> Vec<Disp> {
+        (0..c.0.len())
+            .map(|i| {
+                let s = src(c, i);
+                Disp {
+                    name: gdi_name(&c.0[i]),
+                    desk: View { x: s.position.x, y: s.position.y, w: s.width, h: s.height },
+                    signal: signal(c, i),
+                    scaling: scaling(c.0[i].targetInfo.scaling),
+                }
+            })
+            .collect()
+    }
+
+    const WM_LOOK: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 1;
+
+    unsafe extern "system" fn wndproc(h: windows_sys::Win32::Foundation::HWND, m: u32, w: usize, l: isize) -> isize {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, PostMessageW, WM_DISPLAYCHANGE};
+        if m == WM_DISPLAYCHANGE {
+            // sent, not posted: look from the message loop
+            unsafe { PostMessageW(h, WM_LOOK, 0, 0) };
+        }
+        unsafe { DefWindowProcW(h, m, w, l) }
+    }
+
+    /// A hidden top-level window (message-only windows get no broadcasts) and its loop: one look per WM_DISPLAYCHANGE.
+    /// Uses no CPU while nothing changes.
+    fn watch(secs: Option<u32>) -> Result<i32, String> {
+        use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let mut last = displays(&query()?);
+        let t0 = Instant::now();
+        println!(
+            "watching {} display(s); Alt+Tab in and out of the game now{}",
+            last.len(),
+            secs.map_or(" (Ctrl+C ends)".into(), |s| format!(" ({s} s)"))
+        );
+        for d in &last {
+            let (w, h, hz) = d.signal;
+            println!(
+                "  {}: desktop {}x{} at {},{}  signal {w}x{h} @ {}.{:03} Hz  scaling {}",
+                d.name,
+                d.desk.w,
+                d.desk.h,
+                d.desk.x,
+                d.desk.y,
+                hz / 1000,
+                hz % 1000,
+                d.scaling
+            );
+        }
+        let class: Vec<u16> = "rs-display-watch\0".encode_utf16().collect();
+        let (mut looks, mut signals) = (0u32, 0u32);
+        unsafe {
+            let inst = GetModuleHandleW(std::ptr::null());
+            let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst, lpszClassName: class.as_ptr(), ..std::mem::zeroed() };
+            RegisterClassW(&wc);
+            let h = CreateWindowExW(
+                0,
+                class.as_ptr(),
+                class.as_ptr(),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                inst,
+                std::ptr::null(),
+            );
+            if h.is_null() {
+                return Err("cannot create the watch window".into());
+            }
+            if let Some(s) = secs {
+                SetTimer(h, 1, s.saturating_mul(1000), None);
+            }
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                match msg.message {
+                    WM_TIMER => break,
+                    WM_LOOK => {
+                        let now = displays(&query()?);
+                        let c = changes(&last, &now);
+                        if !c.is_empty() {
+                            looks += 1;
+                            signals += c.iter().filter(|l| l.contains("SIGNAL")).count() as u32;
+                            let t = t0.elapsed().as_millis();
+                            c.iter().for_each(|l| println!("+{}.{:03} s  {l}", t / 1000, t % 1000));
+                        }
+                        last = now;
+                    }
+                    _ => {
+                        DispatchMessageW(&msg);
+                    }
+                }
+            }
+            DestroyWindow(h);
+        }
+        println!("{looks} change(s), {signals} signal change(s) (a signal change is a screen going black)");
+        Ok(0)
+    }
+
     fn saved() -> PathBuf {
         PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into())).join(r"WinRust\display-restore.bin")
     }
@@ -173,6 +279,13 @@ mod win {
         match args.first().map(String::as_str) {
             Some("--version") => println!("rs-display {}", env!("CARGO_PKG_VERSION")),
             Some("status") => status(&query()?),
+            Some("watch") => {
+                let secs = match args.iter().position(|a| a == "--secs") {
+                    Some(i) => Some(args.get(i + 1).and_then(|s| s.parse().ok()).ok_or("--secs takes whole seconds")?),
+                    None => None,
+                };
+                return watch(secs);
+            }
             Some("modes") => {
                 let c = query()?;
                 let p = primary(&c).ok_or("no primary display")?;
@@ -249,7 +362,7 @@ mod win {
                 compare(&before, &query()?);
             }
             _ => {
-                eprintln!("usage: rs-display status | modes | set <width>x<height> | restore");
+                eprintln!("usage: rs-display status | modes | set <width>x<height> | restore | watch [--secs N]");
                 return Ok(2);
             }
         }

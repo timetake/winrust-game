@@ -49,9 +49,77 @@ pub fn resize(views: &mut [View], p: usize, w: u32, h: u32) -> Vec<usize> {
     moved
 }
 
+/// One display as `rs-display watch` sees it: GDI name, desktop (size and place), the signal to the monitor
+/// (size, refresh in mHz) and the scaling.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Disp {
+    pub name: String,
+    pub desk: View,
+    pub signal: (u32, u32, u64),
+    pub scaling: &'static str,
+}
+
+/// What changed between two looks, one line per display. A changed signal means that monitor goes black for a moment
+/// (the flicker); a changed desktop or scaling alone does not change the signal.
+pub fn changes(a: &[Disp], b: &[Disp]) -> Vec<String> {
+    let mut out = vec![];
+    for d in b {
+        let Some(o) = a.iter().find(|o| o.name == d.name) else {
+            out.push(format!("{} added", d.name));
+            continue;
+        };
+        let mut what = vec![];
+        if o.signal != d.signal {
+            what.push(format!("SIGNAL {} -> {}", hz(o.signal), hz(d.signal)));
+        }
+        if (o.desk.w, o.desk.h) != (d.desk.w, d.desk.h) {
+            what.push(format!("desktop {}x{} -> {}x{}", o.desk.w, o.desk.h, d.desk.w, d.desk.h));
+        }
+        if (o.desk.x, o.desk.y) != (d.desk.x, d.desk.y) {
+            what.push(format!("moved {},{} -> {},{}", o.desk.x, o.desk.y, d.desk.x, d.desk.y));
+        }
+        if o.scaling != d.scaling {
+            what.push(format!("scaling {} -> {}", o.scaling, d.scaling));
+        }
+        if !what.is_empty() {
+            out.push(format!("{}: {}", d.name, what.join(", ")));
+        }
+    }
+    out.extend(a.iter().filter(|o| !b.iter().any(|d| d.name == o.name)).map(|o| format!("{} removed", o.name)));
+    out
+}
+
+fn hz((w, h, mhz): (u32, u32, u64)) -> String {
+    format!("{w}x{h}@{}.{:03}", mhz / 1000, mhz % 1000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watch_changes() {
+        let d = |n: &str, w, sig: (u32, u32, u64), x| Disp {
+            name: n.into(),
+            desk: View { x, y: 0, w, h: 1080 },
+            signal: sig,
+            scaling: "identity",
+        };
+        let a = vec![d("DISPLAY1", 1920, (1920, 1080, 240000), 0), d("DISPLAY2", 1920, (1920, 1080, 60000), 1920)];
+        assert!(changes(&a, &a).is_empty());
+        // 4:3 on the primary, stretched: its desktop and scaling change, the second only moves; no signal changes
+        let mut b = vec![d("DISPLAY1", 1440, (1920, 1080, 240000), 0), d("DISPLAY2", 1920, (1920, 1080, 60000), 1440)];
+        b[0].desk.h = 1080;
+        b[0].scaling = "stretched";
+        assert_eq!(
+            changes(&a, &b),
+            ["DISPLAY1: desktop 1920x1080 -> 1440x1080, scaling identity -> stretched", "DISPLAY2: moved 1920,0 -> 1440,0"]
+        );
+        // the second monitor's signal changes: that is the flicker
+        let c = vec![a[0].clone(), d("DISPLAY2", 1920, (1920, 1080, 59940), 1920)];
+        assert_eq!(changes(&a, &c), ["DISPLAY2: SIGNAL 1920x1080@60.000 -> 1920x1080@59.940"]);
+        assert_eq!(changes(&a, &a[..1]), ["DISPLAY2 removed"]);
+    }
 
     #[test]
     fn sizes() {
