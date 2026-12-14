@@ -71,3 +71,9 @@ rs-replay probe 文件.mp4               帧数、关键帧数、时长、分辨
 8. 开着录制 5 分钟以上，每分钟记一次 rs-replay 的内存，看是一直涨还是涨到一个数就停。
 
 把输出、json 和第 2 步的结论发回来。
+
+## 保存耗时分两段（alpha.51）
+
+`rs-replay save` 输出写成 `(总 ms; N s of video, target <= X s: met/not met; A ms closing the newest segment, B ms joining)`：
+A 是收尾正在录的那段（编码器把手里的帧写完），B 是把片段拼成一个文件。CI 虚拟机上（软件编码）30 秒回放约 4.6 秒，
+其中拼接只有约 0.5 秒，其余都在等软件编码器收尾；5 分钟回放拼接约 4.4 秒。显卡编码器收尾应快得多，实体机上看 A 这一项。

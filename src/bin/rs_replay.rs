@@ -190,13 +190,22 @@ mod win {
         }
         match std::fs::read_to_string(ring_dir().join("last.txt")) {
             Ok(s) if !s.starts_with("error") => {
-                // last.txt: the file, then the seconds of video in it
+                // last.txt: the file, the seconds of video in it, the ms spent joining the segments; the rest of the wait
+                // was the newest segment being closed (the encoder flushing what it still held)
                 let ms = t.elapsed().as_millis();
                 let mut l = s.lines();
                 let file = l.next().unwrap_or_default();
-                match l.next().and_then(|v| v.trim().parse::<f64>().ok()) {
-                    Some(v) => println!("{file} ({ms} ms; {})", save_target(v, ms)),
-                    None => println!("{file} ({ms} ms)"),
+                let video = l.next().and_then(|v| v.trim().parse::<f64>().ok());
+                let join = l.next().and_then(|v| v.trim().parse::<u128>().ok());
+                match (video, join) {
+                    (Some(v), Some(j)) => {
+                        println!(
+                            "{file} ({ms} ms; {}; {} ms closing the newest segment, {j} ms joining)",
+                            save_target(v, ms),
+                            ms.saturating_sub(j)
+                        )
+                    }
+                    _ => println!("{file} ({ms} ms)"),
                 }
                 0
             }
@@ -669,7 +678,7 @@ mod win {
                     let msg = match done {
                         Ok(secs) => {
                             println!("saved {} ({secs:.1} s of video, {} ms)", out.display(), t.elapsed().as_millis());
-                            format!("{}\n{secs:.1}", out.display())
+                            format!("{}\n{secs:.1}\n{}", out.display(), t.elapsed().as_millis())
                         }
                         Err(e) => {
                             eprintln!("rs-replay: save: {e}");
