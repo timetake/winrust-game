@@ -134,6 +134,17 @@ pub fn background(before: &[Snap], after: &[Snap], started: u64, secs: f64, game
     if !late.is_empty() {
         out.push(format!("  also started during the game: {}", late.join(", ")));
     }
+    // the closing of the loop: the busy ones efficiency mode may take (1% of one core or more, not on the keep list)
+    let busy: Vec<&str> = rest
+        .iter()
+        .filter(|p| pct(p.1) >= 1.0 && !keep(&p.0) && p.0.to_ascii_lowercase().ends_with(".exe"))
+        .filter(|p| !p.0.to_ascii_lowercase().starts_with("rs-"))
+        .take(5)
+        .map(|p| p.0.as_str())
+        .collect();
+    if !busy.is_empty() {
+        out.push(format!("  to quiet them next time: --eco-list {} (only if nothing in the game needs them)", busy.join(",")));
+    }
     out
 }
 
@@ -214,7 +225,9 @@ mod tests {
         assert!(r[1].starts_with("  updater.exe") && r[1].contains("4.0 s") && r[1].ends_with(", 1 started during the game"), "{r:?}");
         assert!(r[2].starts_with("  Discord.exe") && r[2].contains("3.0 s") && !r[2].contains("started"), "{r:?}");
         assert_eq!(r[3], "  also started during the game: quiet.exe");
-        assert_eq!(r.len(), 4);
+        // Discord is on the keep list, so only the updater is offered
+        assert_eq!(r[4], "  to quiet them next time: --eco-list updater.exe (only if nothing in the game needs them)");
+        assert_eq!(r.len(), 5);
     }
 
     use super::*;
