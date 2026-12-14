@@ -35,7 +35,8 @@
 | 经合成器的帧占比 | PresentMode 以 Composed 开头的帧占比，`composed_pct`（alpha.23）：独占全屏/独立翻转应接近 0；高说明游戏画面走了 DWM，多一帧延迟，Alt+Tab 体验也不同 |
 | 输入延迟 | PresentMon 2.x 的 AllInputToPhotonLatency（或 ClickToPhotonLatency）平均，`input_latency_ms`（alpha.25；CSV 里没有就是 null） |
 
-目标：平均 FPS 不下降；**1% / 0.1% Low 和 P99 帧时间改善超过噪声**（差异 > 2 倍标准差）才算优化成功。
+目标：平均 FPS 不下降；**1% / 0.1% Low 和 P99 帧时间改善超过噪声**才算优化成功。噪声的判法（alpha.35 起 `rs-bench ab` 自动判）：
+两边各至少 3 次，平均值的差大于任一边组内的波动（最大减最小），写 `bigger than the spread`；否则 `within the spread`，不算结果。
 后台有负载（下载、浏览器）时也测一遍，这是精简最可能体现差别的场景。
 
 ## 3. 切换体验
