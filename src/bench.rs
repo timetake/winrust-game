@@ -42,11 +42,23 @@ pub fn frame_stats(ms: &[f64]) -> Option<FrameStats> {
     })
 }
 
+/// What [`presentmon_modes`] reads: present modes with their share (%), the composed share, average display and input
+/// latency (ms).
+#[derive(Debug, PartialEq)]
+pub struct Present {
+    pub modes: Vec<(String, f64)>,
+    pub composed: Option<f64>,
+    pub display: Option<f64>,
+    pub input: Option<f64>,
+}
+
 /// v1.4: how the game's frames reached the screen, from the same PresentMon CSV: each `PresentMode` with its share of
 /// frames (%, most first), the share that went through the desktop compositor (modes starting "Composed": the game is
 /// not in exclusive fullscreen or independent flip, which adds a frame of latency), and the average present-to-display
 /// time (`MsUntilDisplayed` 1.x, `DisplayLatency` 2.x; "NA" rows skipped). Empty / None when the columns are missing.
-pub fn presentmon_modes(csv: &str, app: Option<&str>) -> (Vec<(String, f64)>, Option<f64>, Option<f64>) {
+/// The fourth value is the average input-to-photon time (`AllInputToPhotonLatency` or `ClickToPhotonLatency`, PresentMon
+/// 2.x, only on frames that carried an input).
+pub fn presentmon_modes(csv: &str, app: Option<&str>) -> Present {
     let mut lines = csv.lines();
     let head: Vec<&str> = lines.next().unwrap_or("").split(',').map(str::trim).collect();
     let col = |name: &str| head.iter().position(|h| h.eq_ignore_ascii_case(name));
@@ -69,9 +81,12 @@ pub fn presentmon_modes(csv: &str, app: Option<&str>) -> (Vec<(String, f64)>, Op
     modes.iter_mut().for_each(|x| x.1 = x.1 / n * 100.0);
     modes.sort_by(|x, y| y.1.total_cmp(&x.1));
     let composed = (n > 0.0).then(|| modes.iter().filter(|x| x.0.starts_with("Composed")).map(|x| x.1).sum());
-    let lat: Vec<f64> = d.map_or(vec![], |d| rows.iter().filter_map(|f| f.get(d)?.parse::<f64>().ok()).filter(|v| *v > 0.0).collect());
-    let avg = (!lat.is_empty()).then(|| lat.iter().sum::<f64>() / lat.len() as f64);
-    (modes, composed, avg)
+    let avg = |c: Option<usize>| {
+        let v: Vec<f64> = c.map_or(vec![], |c| rows.iter().filter_map(|f| f.get(c)?.parse::<f64>().ok()).filter(|v| *v > 0.0).collect());
+        (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
+    };
+    let input = col("AllInputToPhotonLatency").or_else(|| col("ClickToPhotonLatency"));
+    Present { modes, composed, display: avg(d), input: avg(input) }
 }
 
 /// Frame times (ms) from a PresentMon CSV: `MsBetweenPresents` (1.x) or `FrameTime` (2.x), optionally for one
@@ -415,11 +430,13 @@ mod tests {
         let v2 = "Application,ProcessID,PresentMode,FrameTime,DisplayLatency\ncs2.exe,7,Hardware: Independent Flip,3.9,NA\n";
         assert_eq!(presentmon_frames(v2, None).unwrap(), [3.9]);
         assert!(presentmon_frames("a,b\n1,2\n", None).is_err());
-        assert_eq!(presentmon_modes(v1, None), (vec![], None, None));
+        assert_eq!(presentmon_modes(v1, None), Present { modes: vec![], composed: None, display: None, input: None });
         let v3 = "Application,PresentMode,MsBetweenPresents,MsUntilDisplayed\ng.exe,Hardware: Independent Flip,4,6\ng.exe,Hardware: Independent Flip,4,8\ng.exe,Composed: Flip,4,NA\ng.exe,Hardware: Independent Flip,4,7\nx.exe,Composed: Flip,4,30\n";
-        let (modes, composed, lat) = presentmon_modes(v3, Some("g.exe"));
+        let Present { modes, composed, display: lat, input } = presentmon_modes(v3, Some("g.exe"));
         assert_eq!(modes, [("Hardware: Independent Flip".to_string(), 75.0), ("Composed: Flip".to_string(), 25.0)]);
-        assert_eq!((composed, lat), (Some(25.0), Some(7.0)));
+        assert_eq!((composed, lat, input), (Some(25.0), Some(7.0), None));
+        let v4 = "Application,FrameTime,AllInputToPhotonLatency\ng.exe,4,NA\ng.exe,4,20\ng.exe,4,30\n";
+        assert_eq!(presentmon_modes(v4, None).input, Some(25.0));
     }
 
     #[test]

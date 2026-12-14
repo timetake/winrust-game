@@ -819,6 +819,13 @@ mod win {
                 } else {
                     println!("made by rs-vhd (undo: rs-vhd remove --yes):");
                     made.iter().for_each(|r| println!("  {}", r.line()));
+                    // reading {bootmgr} needs an administrator; without one this line is left out
+                    if let Ok(o) = Command::new("bcdedit.exe").args(["/enum", "{bootmgr}"]).output() {
+                        let o = String::from_utf8_lossy(&o.stdout).to_lowercase();
+                        if made.iter().any(|r| matches!(r, Rec::Boot(g) if o.lines().any(|l| l.starts_with("bootsequence") && l.contains(&g.to_lowercase())))) {
+                            println!("  the next restart goes into it once (rs-vhd next)");
+                        }
+                    }
                 }
             }
             Some("create") => return create(args, yes),

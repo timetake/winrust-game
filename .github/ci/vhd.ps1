@@ -91,7 +91,9 @@ $code = V @('next', '--yes') vhd-next.txt
 $seq = (bcdedit /enum '{bootmgr}' | Select-String '^bootsequence').Line
 if ($code -or $seq -notmatch [regex]::Escape($g)) { throw "next --yes exited with $code; bootsequence: $seq" }
 if ((bcdedit /enum '{bootmgr}' | Select-String '^default').Line -ne $default0) { throw 'next changed the default boot entry' }
-Write-Host "next: one-time start set ($seq), default unchanged: ok"
+$null = V @('status') vhd-status-next.txt
+if (-not (Select-String -Quiet 'the next restart goes into it once' vhd-status-next.txt)) { throw 'status does not show the one-time start' }
+Write-Host "next: one-time start set ($seq), shown by status, default unchanged: ok"
 $size = (Get-Item $file).Length
 Write-Host "VHDX: $([math]::Round($size / 1GB, 2)) GB"
 if ($size -lt 2GB) { throw "VHDX is $size bytes, expected a fixed 2 GB" }

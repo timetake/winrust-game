@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.25（2026-12-14）
+
+- `rs-bench frames` 多给 `input_latency_ms`：PresentMon 2.x 的 AllInputToPhotonLatency（或 ClickToPhotonLatency）平均，
+  只算带输入的帧；CSV 里没有这一列就是 null。METRICS 的“输入延迟”从此有数。类型：**已实现**；CI 用已知 CSV 验证。
+- `rs-vhd status` 会写出“下一次重启会进游戏系统”（`next` 设了还没用掉时；要管理员才能看到）。CI 验证。
+
 ## v2.0.0-alpha.24（2026-12-14）
 
 - v2.0 和现有 Windows 11 共存：`rs-vhd next --yes`（管理员）让**只有下一次重启**进 WinRust 游戏系统，再重启就回到原来的默认系统；
