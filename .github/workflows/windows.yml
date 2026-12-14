@@ -291,6 +291,9 @@ jobs:
           if ($cpu -gt 1000) { throw "watch used $cpu ms CPU in 20 s" }
           if (-not ($watch | Select-String 'program switch\(es\)$')) { throw 'watch summary line changed' }
           if (-not ($watch | Select-String ': (never went black|went black \d+ time)')) { throw 'watch gave no per-display verdict' }
+          # alpha.40: the same lines in a file baseline.cmd packs
+          $wl = Get-Content "$env:LOCALAPPDATA\WinRust\display-watch.txt"
+          if ($wl[0] -notmatch '^watching \d+ display' -or -not ($wl | Select-String ': (never went black|went black \d+ time)')) { $wl; throw 'display-watch.txt' }
           $fronts = @($watch | Select-String 'front: ').Count
           "watch: both changes logged, $cpu ms CPU in 20 s, $fronts program switch line(s) (notepad.exe expected where the runner lets it come to the front)"
           @"

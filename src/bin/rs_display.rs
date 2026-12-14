@@ -12,6 +12,7 @@
 //! `rs-display watch [--secs N]`   (v1.4) until Ctrl+C or N seconds: every display configuration change, with the time
 //!     and, per display, what changed. A SIGNAL change is a monitor going black (the flicker); a desktop, place or
 //!     scaling change alone is not. Run it, then Alt+Tab in and out of the game: it shows which screen changed mode.
+//!     The same lines go to %LOCALAPPDATA%\WinRust\display-watch.txt (each run starts it afresh).
 //!
 //! Nothing is written to Windows' display database: after a restart or a monitor replug the original comes back anyway.
 
@@ -173,6 +174,20 @@ mod win {
 
     /// Which program came to the front, and whether its window covers a whole screen (a fullscreen game), so the display
     /// changes line up with each Alt+Tab.
+    /// The watch log: every line also goes to %LOCALAPPDATA%\WinRust\display-watch.txt (written as it comes, so Ctrl+C
+    /// keeps it), for baseline.cmd to pack.
+    fn watch_log() -> PathBuf {
+        PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into())).join(r"WinRust\display-watch.txt")
+    }
+
+    fn say(l: &str) {
+        use std::io::Write;
+        println!("{l}");
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(watch_log()) {
+            let _ = writeln!(f, "{l}");
+        }
+    }
+
     unsafe extern "system" fn on_foreground(
         _: windows_sys::Win32::UI::Accessibility::HWINEVENTHOOK,
         _: u32,
@@ -206,7 +221,7 @@ mod win {
         };
         SWITCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let t = T0.get().map_or(0, |t| t.elapsed().as_millis());
-        println!("+{}.{:03} s  front: {exe}{screen}", t / 1000, t % 1000);
+        say(&format!("+{}.{:03} s  front: {exe}{screen}", t / 1000, t % 1000));
         LOG.lock().unwrap().push((t, None));
     }
 
@@ -215,14 +230,16 @@ mod win {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let mut last = displays(&query()?);
         let t0 = *T0.get_or_init(Instant::now);
-        println!(
+        let _ = std::fs::create_dir_all(watch_log().parent().unwrap_or(std::path::Path::new(".")));
+        let _ = std::fs::write(watch_log(), "");
+        say(&format!(
             "watching {} display(s); Alt+Tab in and out of the game now{}",
             last.len(),
             secs.map_or(" (Ctrl+C ends)".into(), |s| format!(" ({s} s)"))
-        );
+        ));
         for d in &last {
             let (w, h, hz) = d.signal;
-            println!(
+            say(&format!(
                 "  {}: desktop {}x{} at {},{}  signal {w}x{h} @ {}.{:03} Hz  scaling {}",
                 d.name,
                 d.desk.w,
@@ -232,7 +249,7 @@ mod win {
                 hz / 1000,
                 hz % 1000,
                 d.scaling
-            );
+            ));
         }
         let class: Vec<u16> = "rs-display-watch\0".encode_utf16().collect();
         let (mut looks, mut signals) = (0u32, 0u32);
@@ -281,7 +298,7 @@ mod win {
                             looks += 1;
                             signals += c.iter().filter(|l| l.contains("SIGNAL")).count() as u32;
                             let t = t0.elapsed().as_millis();
-                            c.iter().for_each(|l| println!("+{}.{:03} s  {l}", t / 1000, t % 1000));
+                            c.iter().for_each(|l| say(&format!("+{}.{:03} s  {l}", t / 1000, t % 1000)));
                             LOG.lock().unwrap().extend(c.into_iter().map(|l| (t, Some(l))));
                         }
                         last = now;
@@ -296,12 +313,12 @@ mod win {
             }
             DestroyWindow(h);
         }
-        println!(
+        say(&format!(
             "{looks} change(s), {signals} signal change(s) (a signal change is a screen going black), {} program switch(es)",
             SWITCHES.load(std::sync::atomic::Ordering::Relaxed)
-        );
+        ));
         let names: Vec<String> = last.iter().map(|d| d.name.clone()).collect();
-        verdict(&names, &LOG.lock().unwrap()).iter().for_each(|l| println!("{l}"));
+        verdict(&names, &LOG.lock().unwrap()).iter().for_each(|l| say(l));
         Ok(0)
     }
 

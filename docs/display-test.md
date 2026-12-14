@@ -35,7 +35,7 @@ B 做完后再测一次：先运行 `rs-session run VALORANT-Win64-Shipping.exe 
 
 A、B 做的时候，另开一个终端先运行 `rs-display watch`，再去游戏里 Alt+Tab 切出切回各 5 次，回来按 Ctrl+C。
 它每次显示配置变化都打一行：时间、哪块屏、变了什么。`SIGNAL ... -> ...` 表示那块显示器的信号变了，就是黑一下/闪一下；
-只有 desktop、moved、scaling 变化不会让显示器黑屏。最后一行是总数。把整段输出和录屏一起发给我：
+只有 desktop、moved、scaling 变化不会让显示器黑屏。最后一行是总数。把整段输出和录屏一起发给我（alpha.40 起输出同时存在 `%LOCALAPPDATA%\WinRust\display-watch.txt`，跑一次 `baseline.cmd 改后` 就会打包进去）：
 副屏如果有 SIGNAL 行，就是 Windows 在 Alt+Tab 时改了整个显示配置，能知道是哪一步；如果录屏里副屏闪了但这里没有 SIGNAL 行，
 那就不是换模式，而是合成器（DWM）重绘，要换另一条路查。没有变化时它不占 CPU。
 alpha.13 起还会打 `front: 程序名` 行：每次切到前台的程序，盖满整块屏时后面跟 `covers \\.\DISPLAY1`，

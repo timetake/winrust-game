@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.40（2026-12-14）
+
+- v1.4：`rs-display watch` 打印的每一行同时写进 `%LOCALAPPDATA%\WinRust\display-watch.txt`（每次运行重新开始，按 Ctrl+C 结束也保留），
+  `baseline.cmd` 会把它一起打包。Alt+Tab 测试完不用复制终端输出。类型：**已实现**；CI 验证。
+
 ## v2.0.0-alpha.39（2026-12-14）
 
 - `baseline.cmd` 先用 KIT.txt 里的 SHA-256 核对套件里每个程序，结果写进 zip 的 kit-check.txt 并显示在屏幕上：
