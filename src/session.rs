@@ -148,6 +148,24 @@ pub fn background(before: &[Snap], after: &[Snap], started: u64, secs: f64, game
     out
 }
 
+/// session-history.txt: the newest report first, then the older ones, at most `keep` in all. Each report starts with a
+/// line "== <when> <game>".
+pub fn history(old: &str, new: &str, keep: usize) -> String {
+    let mut blocks: Vec<String> = vec![new.trim_end().to_owned()];
+    for l in old.lines() {
+        if l.starts_with("== ") {
+            blocks.push(String::new());
+        }
+        if blocks.len() > 1 {
+            let b = blocks.last_mut().unwrap();
+            b.push_str(l);
+            b.push_str("\r\n");
+        }
+    }
+    blocks.truncate(keep.max(1));
+    blocks.iter().map(|b| b.trim_end().to_owned() + "\r\n").collect()
+}
+
 /// What a running session changed.
 #[derive(Debug, Default, PartialEq)]
 pub struct State {
@@ -199,6 +217,16 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn session_history() {
+        let a = super::history("", "== 12-14 10:00 a.exe\r\nx", 3);
+        assert_eq!(a, "== 12-14 10:00 a.exe\r\nx\r\n");
+        let b = super::history(&a, "== 12-14 11:00 b.exe\r\ny", 3);
+        let c = super::history(&b, "== 12-14 12:00 c.exe\r\nz", 3);
+        let d = super::history(&c, "== 12-14 13:00 d.exe\r\nw", 3);
+        assert_eq!(d, "== 12-14 13:00 d.exe\r\nw\r\n== 12-14 12:00 c.exe\r\nz\r\n== 12-14 11:00 b.exe\r\ny\r\n");
+    }
+
     #[test]
     fn eco_listed() {
         let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();

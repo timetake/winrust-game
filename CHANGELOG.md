@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.26（2026-12-14）
+
+- v1.3：每局的后台 CPU 报告同时追加到 `%LOCALAPPDATA%\WinRust\session-history.txt`，保留最近 20 局，最新的在最上面，
+  每局一行 `== 日期 时间 游戏`。决定 `--eco-list` 时可以看多局，不只看最后一局。类型：**已实现**；CI 验证。
+
 ## v2.0.0-alpha.25（2026-12-14）
 
 - `rs-bench frames` 多给 `input_latency_ms`：PresentMon 2.x 的 AllInputToPhotonLatency（或 ClickToPhotonLatency）平均，

@@ -41,7 +41,7 @@ mod win {
     use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
-    use winrust_game::session::{LEAN, Snap, State, auto_game, background, display_for, eco_list, hog, keep};
+    use winrust_game::session::{LEAN, Snap, State, auto_game, background, display_for, eco_list, history, hog, keep};
 
     const TICK: Duration = Duration::from_secs(1);
     const AUTO_TICK: Duration = Duration::from_secs(2);
@@ -414,6 +414,16 @@ mod win {
             println!("{l}");
         }
         let _ = std::fs::write(report_file(), format!("{game}\r\n{}\r\n", lines.join("\r\n")));
+        // the last 20 sessions, newest first, so the choice of --eco-list can rest on more than one game
+        let st = unsafe {
+            let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = std::mem::zeroed();
+            windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
+            t
+        };
+        let head = format!("== {}-{:02}-{:02} {:02}:{:02} {game}", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+        let hist = report_file().with_file_name("session-history.txt");
+        let old = std::fs::read_to_string(&hist).unwrap_or_default();
+        let _ = std::fs::write(&hist, history(&old, &format!("{head}\r\n{}", lines.join("\r\n")), 20));
         println!(
             "{game} ended after {}: session off; shell processes ended {ended}, efficiency mode undone for {n}, standby purges {purged}{}",
             secs(start),
