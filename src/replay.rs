@@ -77,6 +77,13 @@ impl Default for Hist {
     }
 }
 
+/// METRICS.md section 4's save-time target for a replay of `video` seconds: 2 s for 30 s, 10 s for 5 min, in a straight
+/// line between, as text for the save line.
+pub fn save_target(video: f64, ms: u128) -> String {
+    let goal = 2.0 + (video.clamp(30.0, 300.0) - 30.0) / 270.0 * 8.0;
+    format!("{video:.1} s of video, target <= {goal:.1} s: {}", if ms as f64 <= goal * 1000.0 { "met" } else { "not met" })
+}
+
 /// v1.5: what the recorder itself cost over its whole run: CPU time (100 ns units, all threads) and memory (bytes).
 /// Ends with METRICS.md section 4's two recorder targets (<= 5% of one core, <= 150 MB at most), met or not.
 pub fn own_line(cpu: u64, secs: f64, peak_ws: usize, ws: usize) -> String {
@@ -333,6 +340,13 @@ mod tests {
             "memory while recording (private, every 10 s, 12 samples): 100 MB in the first minute, 150 MB in the last, +50 MB; highest 152 MB; largest rise +49 MB at about 65 s"
         );
         assert!(mem_trend(&[90, 80], 10).ends_with("90 MB in the first minute, 80 MB in the last, -10 MB; highest 90 MB"));
+    }
+
+    #[test]
+    fn save_targets() {
+        assert_eq!(save_target(30.1, 1500), "30.1 s of video, target <= 2.0 s: met");
+        assert_eq!(save_target(301.0, 10_500), "301.0 s of video, target <= 10.0 s: not met");
+        assert_eq!(save_target(165.0, 6000), "165.0 s of video, target <= 6.0 s: met");
     }
 
     #[test]

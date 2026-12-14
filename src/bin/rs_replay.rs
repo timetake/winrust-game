@@ -49,7 +49,7 @@ mod win {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
     use winrust_game::replay::{
         AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, keep, mem_trend, next_slot, own_line, parse_hotkey, parse_len, pick, save_start,
-        to_stereo,
+        save_target, to_stereo,
     };
 
     const SAVE_EV: &str = r"Local\rs-replay-save";
@@ -190,7 +190,14 @@ mod win {
         }
         match std::fs::read_to_string(ring_dir().join("last.txt")) {
             Ok(s) if !s.starts_with("error") => {
-                println!("{} ({} ms)", s.trim(), t.elapsed().as_millis());
+                // last.txt: the file, then the seconds of video in it
+                let ms = t.elapsed().as_millis();
+                let mut l = s.lines();
+                let file = l.next().unwrap_or_default();
+                match l.next().and_then(|v| v.trim().parse::<f64>().ok()) {
+                    Some(v) => println!("{file} ({ms} ms; {})", save_target(v, ms)),
+                    None => println!("{file} ({ms} ms)"),
+                }
                 0
             }
             Ok(s) => {
@@ -662,7 +669,7 @@ mod win {
                     let msg = match done {
                         Ok(secs) => {
                             println!("saved {} ({secs:.1} s of video, {} ms)", out.display(), t.elapsed().as_millis());
-                            out.display().to_string()
+                            format!("{}\n{secs:.1}", out.display())
                         }
                         Err(e) => {
                             eprintln!("rs-replay: save: {e}");

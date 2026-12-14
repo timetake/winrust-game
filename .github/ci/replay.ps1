@@ -56,9 +56,12 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   $s = & $exe save
   if ($LASTEXITCODE) { Get-Content $log, "$log.err" | Write-Host; throw 'save failed' }
   Write-Host "save: $s"
-  if ("$s" -notmatch '^(.+\.mp4) \((\d+) ms\)$') { throw "unexpected save output: $s" }
+  if ("$s" -notmatch '^(.+\.mp4) \((\d+) ms; ([\d.]+) s of video, target <= ([\d.]+) s: (met|not met)\)$') { throw "unexpected save output: $s" }
   $file = $Matches[1]
   $r.save_ms = [int]$Matches[2]
+  # alpha.50: the save line states METRICS.md section 4's save-time target, and the verdict agrees with the numbers
+  if (($Matches[5] -eq 'met') -ne ([int]$Matches[2] -le [double]$Matches[4] * 1000)) { throw "save target disagrees: $s" }
+  $r.save_target = $Matches[5]
   $r.file_mb = [math]::Round((Get-Item $file).Length / 1MB, 1)
   $pr = Probe $file
   $r.seconds = [double]$pr.seconds
@@ -70,7 +73,7 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if ($secs -gt 30) {
     # a shorter save from the same buffer (alpha.37): only the last 30 s
     $s2 = & $exe save 30s
-    if ($LASTEXITCODE -or "$s2" -notmatch '^(.+\.mp4) \((\d+) ms\)$') { throw "save 30s: $s2" }
+    if ($LASTEXITCODE -or "$s2" -notmatch '^(.+\.mp4) \((\d+) ms; ([\d.]+) s of video, target <= ([\d.]+) s: (met|not met)\)$') { throw "save 30s: $s2" }
     $p2 = Probe $Matches[1]
     if ([double]$p2.seconds -lt 29 -or [double]$p2.seconds -gt 33) { throw "save 30s from a $len buffer saved $($p2.seconds) s" }
     $r.short_save_s = [double]$p2.seconds
