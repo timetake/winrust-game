@@ -96,6 +96,11 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if (-not $own -or [int]$own[0].Groups[4].Value -lt 1) { throw 'no own-cost line at stop' }
   $r.own_cpu_pct = [double]$own[0].Groups[2].Value
   $r.own_peak_mb = [int]$own[0].Groups[4].Value
+  # alpha.45: the same line says whether METRICS.md section 4's recorder targets were met, and must agree with its numbers
+  $tg = (Select-String 'targets: CPU <= 5% (met|not met), memory <= 150 MB (met|not met)$' $log).Matches
+  if (-not $tg) { throw 'own-cost line has no targets' }
+  if (($tg[0].Groups[1].Value -eq 'met') -ne ($r.own_cpu_pct -le 5) -or ($tg[0].Groups[2].Value -eq 'met') -ne ($r.own_peak_mb -le 150)) { throw "targets disagree: $($tg[0].Value)" }
+  $r.own_targets = "$($tg[0].Groups[1].Value)/$($tg[0].Groups[2].Value)"
   # the encoder line names the kind of each transform (the VM has only Microsoft's software encoder)
   if (-not (Select-String -Quiet 'encoder: .*video encoder \((software|hardware)\)' $log) -and -not (Select-String -Quiet 'encoder: .*\(hardware\)' $log)) { throw 'encoder line names no video encoder' }
   # v1.5: memory halfway through every segment, first minute against last (growth over a long run)

@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.45（2026-12-14）
+
+- v1.5：`rs-replay stop` 的自身开销那一行末尾直接写 METRICS.md 第 4 节两项目标达到没有（CPU ≤ 一个核的 5%，内存最高 ≤ 150 MB）。
+  FPS 损失仍要用 frames.cmd 做开/关录制的 A/B。类型：**已实现**；CI 验证（结论和数字一致；CI 上开声音的 5 分钟内存超 150 MB，会写 not met）。
+
 ## v2.0.0-alpha.44（2026-12-14）
 
 - 套件加 `frames.cmd`：`frames a1` 用 PresentMon（2.x 命令行版，放在套件文件夹或 PATH 里）录 Valorant 60 秒，存 a1.csv 和帧时间 a1.json；
