@@ -15,8 +15,9 @@
 //!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd capture --out <file.wim> [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
 //!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
-//! `rs-vhd verify`                              (v2.0) the made VHDX, attached read-only, against its build.txt: each program's
-//!     size and SHA-256, the trim list, the first-logon task. 0 when all match, 1 with each problem.
+//! `rs-vhd verify [--wim <file>]`               (v2.0) the made VHDX, attached read-only, against its build.txt: each program's
+//!     size and SHA-256, the trim list, the first-logon task; with --wim also that it was made from that very image
+//!     (build.txt keeps the source image's size and SHA-256). 0 when all match, 1 with each problem.
 //! `rs-vhd tune-image <dir> [--tier safe|recommended|aggressive] [--yes]`   (v1.2) rs-tune's service start modes and
 //!     policies written offline into the Windows image at <dir> (its SYSTEM and SOFTWARE hives); create --trim runs it
 //!     at the recommended tier. Same list and reasons as rs-tune; the image is not running, so nothing else changes.
@@ -48,9 +49,9 @@ mod win {
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
         FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
-        diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, needed_bytes,
-        offline_mode, parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, start_value, utf16_file, verify_tools,
-        vhd_device,
+        diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, manifest_source,
+        needed_bytes, offline_mode, parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, start_value, utf16_file,
+        verify_tools, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -451,16 +452,32 @@ mod win {
     }
 
     /// Size and SHA-256 (Windows' own BCrypt) of a file.
+    /// Size and SHA-256 of a file of any size (an install.wim is several GB), read 1 MB at a time.
     fn tool(path: &Path, name: &str) -> Result<Tool, String> {
-        use windows_sys::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
-        let data = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut h = [0u8; 32];
-        let len = u32::try_from(data.len()).map_err(|_| format!("{name} is over 4 GB"))?;
-        let st = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, std::ptr::null(), 0, data.as_ptr(), len, h.as_mut_ptr(), 32) };
+        use std::io::Read;
+        use windows_sys::Win32::Security::Cryptography::*;
+        let mut f = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (mut h, mut out, mut buf, mut size) = (std::ptr::null_mut(), [0u8; 32], vec![0u8; 1 << 20], 0u64);
+        let fail = |st: i32| format!("SHA-256 of {name} failed (0x{st:08x})");
+        let st = unsafe { BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &mut h, std::ptr::null_mut(), 0, std::ptr::null(), 0, 0) };
         if st != 0 {
-            return Err(format!("SHA-256 of {name} failed (0x{st:08x})"));
+            return Err(fail(st));
         }
-        Ok(Tool { name: name.into(), size: data.len() as u64, sha256: h.iter().map(|b| format!("{b:02x}")).collect() })
+        let res = (|| loop {
+            let n = f.read(&mut buf).map_err(|e| format!("{}: {e}", path.display()))?;
+            if n == 0 {
+                let st = unsafe { BCryptFinishHash(h, out.as_mut_ptr(), 32, 0) };
+                return if st == 0 { Ok(()) } else { Err(fail(st)) };
+            }
+            size += n as u64;
+            let st = unsafe { BCryptHashData(h, buf.as_ptr(), n as u32, 0) };
+            if st != 0 {
+                return Err(fail(st));
+            }
+        })();
+        unsafe { BCryptDestroyHash(h) };
+        res?;
+        Ok(Tool { name: name.into(), size, sha256: out.iter().map(|b| format!("{b:02x}")).collect() })
     }
 
     fn tools(letter: char, wim: &str, index: &str, trimmed: bool, set: Option<&Setup>) -> Result<(), String> {
@@ -484,7 +501,9 @@ mod win {
         }
         copied.sort_by(|a, b| a.name.cmp(&b.name));
         let wim_name = Path::new(wim).file_name().map_or(wim.into(), |f| f.to_string_lossy());
-        let m = build_manifest(env!("CARGO_PKG_VERSION"), &wim_name, index, trimmed, set.map(|s| s.tier.as_str()), &copied);
+        // the official image itself, so a second build can show it started from the same file
+        let source = tool(Path::new(wim), "source")?;
+        let m = build_manifest(env!("CARGO_PKG_VERSION"), &wim_name, index, Some(&source), trimmed, set.map(|s| s.tier.as_str()), &copied);
         fs::write(format!(r"{dest}\build.txt"), m).map_err(|e| e.to_string())?;
         println!("copied {} program(s) into the image's \\WinRustGame", copied.len());
         Ok(())
@@ -492,7 +511,12 @@ mod win {
 
     /// v2.0: the made VHDX, attached read-only, against its build.txt: every program there with the same size and
     /// SHA-256, the trim list when it was trimmed, the first-logon task and its SetupComplete line when it has --setup.
-    fn verify() -> Result<i32, String> {
+    fn verify(args: &[String]) -> Result<i32, String> {
+        // --wim <install.wim>: also check that the VHDX was made from this very image (same size and SHA-256)
+        let wim = match opt(args, "--wim") {
+            Some(w) => Some(tool(Path::new(w), "source")?),
+            None => None,
+        };
         let Some(file) = recorded()?.into_iter().find_map(|r| if let Rec::File(f) = r { Some(f) } else { None }) else {
             return Err("rs-vhd has made no VHDX to verify".into());
         };
@@ -512,6 +536,14 @@ mod win {
                 })
                 .collect();
             let mut bad = verify_tools(&promised, &found);
+            match (&wim, manifest_source(&m)) {
+                (Some(w), Some(s)) if w.size != s.size || w.sha256 != s.sha256 => bad.push(format!(
+                    "made from another image: build.txt has {} bytes sha256 {}, --wim is {} bytes sha256 {}",
+                    s.size, s.sha256, w.size, w.sha256
+                )),
+                (Some(_), None) => bad.push("build.txt has no source SHA-256 (made before 2.0.0-alpha.12)".into()),
+                _ => {}
+            }
             if trim && !Path::new(&format!(r"{letter}:\WinRustGame-trim.txt")).exists() {
                 bad.push("build.txt says trimmed but WinRustGame-trim.txt is missing".into());
             }
@@ -760,10 +792,10 @@ mod win {
             }
             Some("remove") => return remove(yes),
             Some("capture") => return capture(args, yes),
-            Some("verify") => return verify(),
+            Some("verify") => return verify(args),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--yes] | capture --out <file.wim> [--yes] | verify | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }

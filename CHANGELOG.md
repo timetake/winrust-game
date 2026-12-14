@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.12（2026-12-14）
+
+- v2.0 “可重复”：`build.txt` 多记一行 `source <大小> <SHA-256>`，是做这个 VHDX 用的官方 install.wim 本身的指纹。
+  `rs-vhd verify --wim <install.wim>` 额外核对镜像是不是用这个文件做的；同一个 ISO 做两次，两份 build.txt 的 source 行一样。
+  计算 SHA-256 改成每次读 1 MB，几 GB 的 WIM 也不占内存。类型：**已实现**。CI 验证：source 行和 Get-FileHash 一致，
+  同一个 WIM 通过，换一个文件报“made from another image”。
+
 ## v2.0.0-alpha.11（2026-12-14）
 
 - v1.5 第二步，回放录制每帧花多少：`rs-replay` 停止时打印“每帧交给编码器用了多久”（平均、p99、最大）和捕获重开了几次

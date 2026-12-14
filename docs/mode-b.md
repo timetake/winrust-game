@@ -97,6 +97,10 @@ WinRust 的 plugin-launcher.exe（放在 rs-vhd 旁边，或 `--winrust <路径>
 两个只能选一个。`build.txt` 记 `drivers host` 或 `drivers folder`。来源：微软 DISM 驱动服务命令文档（Export-Driver、Add-Driver）。
 CI：只验证计划行和缺文件夹时拒绝；第一次开机驱动是否生效，待实体机。
 
+## v2.0 第六步：同一个源镜像（`verify --wim`）
+
+`build.txt` 记 `source <大小> <SHA-256>`（install.wim 本身）。`rs-vhd verify --wim <install.wim>` 核对 VHDX 是用这个文件做的。
+
 ## v2.0 第四步：校验（`verify`）
 
 `rs-vhd verify`：只读挂上做好的 VHDX，按 `\WinRustGame\build.txt` 核对每个程序的大小和 SHA-256、精简记录、首次登录任务。

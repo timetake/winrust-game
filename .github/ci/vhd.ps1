@@ -112,6 +112,14 @@ if (-not (Select-String -Quiet '^tool rs-vhd\.exe \d+ [0-9a-f]{64}$' vhd-verify.
 $sha = (Get-FileHash $vhd -Algorithm SHA256).Hash.ToLower()
 if (-not (Select-String -Quiet "rs-vhd\.exe \d+ $sha" vhd-verify.txt)) { throw "build.txt SHA-256 of rs-vhd.exe differs from Get-FileHash ($sha)" }
 Write-Host 'verify: fresh image matches build.txt, SHA-256 agrees with Get-FileHash: ok'
+# v2.0 repeatable: build.txt records the source image; verify --wim checks the VHDX came from that very file
+$wsha = (Get-FileHash $wim -Algorithm SHA256).Hash.ToLower()
+if (-not (Select-String -Quiet "^source $((Get-Item $wim).Length) $wsha$" vhd-verify.txt)) { throw "build.txt source line differs from Get-FileHash of the WIM ($wsha)" }
+$code = V @('verify', '--wim', $wim) vhd-verify-wim.txt
+if ($code) { throw "verify --wim with the same image exited with $code" }
+$code = V @('verify', '--wim', (Resolve-Path target\release\rs-vhd.exe).Path) vhd-verify-other.txt
+if ($code -ne 1 -or -not (Select-String -Quiet 'problem: made from another image' vhd-verify-other.txt)) { throw "verify --wim with another file exited with $code or did not say so" }
+Write-Host 'verify --wim: same image accepted, another file refused: ok'
 
 # v2.0 capture: the never-started image into a WIM that create --wim can deploy elsewhere
 $cap = "$PWD\vhd-capture.wim"

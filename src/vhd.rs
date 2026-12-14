@@ -193,8 +193,20 @@ pub fn is_tool(file: &str) -> bool {
 
 /// `WinRustGame\build.txt` in the image: what it was built from, so the same command gives the same image again, and
 /// each program's size and SHA-256, so `rs-vhd verify` can show the image still holds exactly those programs.
-pub fn build_manifest(version: &str, wim: &str, index: &str, trimmed: bool, setup: Option<&str>, tools: &[Tool]) -> String {
-    let mut t = format!("rs-vhd {version}\nimage {wim} index {index}\ntrim {}\n", if trimmed { "yes" } else { "no" });
+pub fn build_manifest(
+    version: &str,
+    wim: &str,
+    index: &str,
+    source: Option<&Tool>,
+    trimmed: bool,
+    setup: Option<&str>,
+    tools: &[Tool],
+) -> String {
+    let mut t = format!("rs-vhd {version}\nimage {wim} index {index}\n");
+    if let Some(s) = source {
+        t += &format!("source {} {}\n", s.size, s.sha256);
+    }
+    t += &format!("trim {}\n", if trimmed { "yes" } else { "no" });
     if let Some(tier) = setup {
         t += &format!("setup {tier}\n");
     }
@@ -226,6 +238,14 @@ pub fn parse_manifest(t: &str) -> (bool, Option<String>, Vec<Tool>) {
         }
     }
     (trim, setup, tools)
+}
+
+/// v2.0 repeatable: the size and SHA-256 of the official image the VHDX was made from, when build.txt has them.
+pub fn manifest_source(t: &str) -> Option<Tool> {
+    t.lines().find_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+        ["source", size, hash] => Some(Tool { name: "source".into(), size: size.parse().ok()?, sha256: hash.into() }),
+        _ => None,
+    })
 }
 
 /// Each promised program against what is in the image now (None: missing). Empty when all match.
@@ -328,10 +348,12 @@ mod tests {
         assert!(is_tool("rs-session.exe") && is_tool("RS-VHD.EXE"));
         assert!(!is_tool("rs-session.pdb") && !is_tool("WinRust.exe") && !is_tool("rs-.txt"));
         let t = Tool { name: "rs-vhd.exe".into(), size: 1000, sha256: "ab12".into() };
-        let m = build_manifest("2.0.0", "install.wim", "6", true, None, std::slice::from_ref(&t));
+        let m = build_manifest("2.0.0", "install.wim", "6", None, true, None, std::slice::from_ref(&t));
         assert_eq!(m, "rs-vhd 2.0.0\nimage install.wim index 6\ntrim yes\ntool rs-vhd.exe 1000 ab12\n");
-        let m2 = build_manifest("2.0.0", "a.wim", "1", false, Some("safe"), &[]);
-        assert!(m2.ends_with("trim no\nsetup safe\n"));
+        let src = Tool { name: "source".into(), size: 5_000_000_000, sha256: "cd34".into() };
+        let m2 = build_manifest("2.0.0", "a.wim", "1", Some(&src), false, Some("safe"), &[]);
+        assert_eq!(m2, "rs-vhd 2.0.0\nimage a.wim index 1\nsource 5000000000 cd34\ntrim no\nsetup safe\n");
+        assert_eq!((manifest_source(&m2), manifest_source(&m)), (Some(src), None));
         assert_eq!(parse_manifest(&m), (true, None, vec![t.clone()]));
         assert_eq!(parse_manifest(&m2), (false, Some("safe".into()), vec![]));
         let other = Tool { sha256: "ff00".into(), ..t.clone() };
