@@ -14,7 +14,9 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 1. 右键“以管理员身份运行” `baseline.cmd`（约 1 分钟，别动电脑），屏幕上应显示 `kit: all ... match KIT.txt`。
 2. 关掉游戏，`rs-display set 1280x960`；另开一个终端 `rs-display watch`。
 3. 开 Valorant（1280x960 全屏），手机 120 帧以上录屏，Alt+Tab 切出切回各 5 次，盯副屏有没有闪；回到 watch 那个终端按 Ctrl+C，再 `rs-display restore`。
+   watch 最后几行直接写结论：`second screen: ... never went black` / `went black ... not met`，以及切换有没有改动显示器（target none）。
 4. `rs-replay run --len 5m`，打 5 分钟以上，`rs-replay save 30s`，再 `rs-replay save`（存满 5 分钟），最后 `rs-replay stop`。
+   每次 save 会写是否达到保存耗时目标；stop 会写 CPU、内存两项目标和编码器是不是 `(hardware)`。
 5. 管理员运行 `baseline.cmd 改后`：zip 里会带上 watch 的记录、回放结果，以及和第 1 步对比的 diff-vs-baseline.txt。
 
 
