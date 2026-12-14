@@ -113,11 +113,12 @@ jobs:
           if ($j.top_working_set.Count -lt 5) { throw 'rs-bench idle: too few processes in top_working_set' }
 
           # frame statistics on a known PresentMon-style file: 990 frames of 10 ms and 10 of 40 ms
-          $rows = @('Application,ProcessID,MsBetweenPresents') + (1..990 | ForEach-Object { 'game.exe,1,10' }) + (1..10 | ForEach-Object { 'game.exe,1,40' })
+          $rows = @('Application,ProcessID,PresentMode,MsBetweenPresents,MsUntilDisplayed') + (1..990 | ForEach-Object { 'game.exe,1,Hardware: Independent Flip,10,5' }) + (1..10 | ForEach-Object { 'game.exe,1,Composed: Flip,40,5' })
           Set-Content pm.csv $rows -Encoding utf8
           & $b frames pm.csv --app game.exe --out frames.json
           $f = Get-Content frames.json -Raw | ConvertFrom-Json
           if ($f.frames -ne 1000 -or $f.low1_fps -ne 25 -or $f.stutters -ne 10) { throw "rs-bench frames: $($f | ConvertTo-Json -Compress)" }
+          if ($f.composed_pct -ne 1 -or $f.display_latency_ms -ne 5 -or $f.present_modes.'Hardware: Independent Flip' -ne 99) { throw "rs-bench frames modes: $($f | ConvertTo-Json -Compress)" }
           & $b diff ci-idle.json ci-idle.json
 
           # boot report: the real log (a fresh VM may hold no boot event, which is fine) and a known sample

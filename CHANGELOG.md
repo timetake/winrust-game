@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.23（2026-12-14）
+
+- v1.4：`rs-bench frames` 多给三项：每种 PresentMode 的帧占比（`present_modes`）、经桌面合成器（Composed）的帧占比
+  （`composed_pct`），和平均显示延迟（`display_latency_ms`）。你要的独占全屏 4:3 拉伸是否真的没走 DWM，看 composed_pct 是否接近 0。
+  类型：**已实现**；CI 用已知 CSV 验证，真实游戏数据待实体机。
+- 修：`rs-bench` 读注册表展开后的字符串时可能带出多余字符（CI 上 RpcSs 的 DLL 路径），现在截到第一个空字符。
+
 ## v2.0.0-alpha.22（2026-12-14）
 
 - v1.5：`rs-replay` 停止时多打一行它自己的开销：整段录制用了多少 CPU 时间（占一个核心的百分比）、现在和最高的内存。

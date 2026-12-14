@@ -8,7 +8,7 @@
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder
 
-use winrust_game::bench::{boot_report, diff, frame_stats, js, presentmon_frames};
+use winrust_game::bench::{boot_report, diff, frame_stats, js, presentmon_frames, presentmon_modes};
 #[cfg(windows)]
 use winrust_game::bench::{driver_report, service_report};
 
@@ -48,9 +48,12 @@ fn main() {
             let ms = presentmon_frames(&read(path), app.as_deref()).unwrap_or_else(|e| fail(&e));
             let s = frame_stats(&ms).unwrap_or_else(|| fail("fewer than 10 frames"));
             let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
+            let (modes, composed, lat) = presentmon_modes(&read(path), app.as_deref());
+            let num = |v: Option<f64>| v.map_or("null".into(), |v| format!("{v:.2}"));
+            let modes = modes.iter().map(|(m, p)| format!("{}: {p:.1}", js(m))).collect::<Vec<_>>().join(", ");
             emit(
                 &format!(
-                    "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"frames\",\n  \"file\": {},\n  \"app\": {},\n  \"frames\": {},\n  \"avg_fps\": {:.1},\n  \"low1_fps\": {:.1},\n  \"low01_fps\": {:.1},\n  \"p50_ms\": {:.2},\n  \"p99_ms\": {:.2},\n  \"stdev_ms\": {:.2},\n  \"stutters\": {}\n}}",
+                    "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"frames\",\n  \"file\": {},\n  \"app\": {},\n  \"frames\": {},\n  \"avg_fps\": {:.1},\n  \"low1_fps\": {:.1},\n  \"low01_fps\": {:.1},\n  \"p50_ms\": {:.2},\n  \"p99_ms\": {:.2},\n  \"stdev_ms\": {:.2},\n  \"stutters\": {},\n  \"composed_pct\": {},\n  \"display_latency_ms\": {},\n  \"present_modes\": {{{modes}}}\n}}",
                     env!("CARGO_PKG_VERSION"),
                     js(name),
                     js(app.as_deref().unwrap_or("")),
@@ -61,7 +64,9 @@ fn main() {
                     s.p50_ms,
                     s.p99_ms,
                     s.stdev_ms,
-                    s.stutters
+                    s.stutters,
+                    num(composed),
+                    num(lat)
                 ),
                 &args,
             );

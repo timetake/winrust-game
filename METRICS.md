@@ -29,7 +29,9 @@
 | P99 帧时间 | 第 99 百分位帧时间（ms） |
 | 帧时间标准差 | 越小越稳 |
 | 卡顿帧数 | 帧时间 > 2 × 中位数 的帧数 |
-| 显示延迟 / 输入延迟 | PresentMon 的 DisplayLatency / InputLatency（如果 CSV 里有） |
+| 显示延迟 | PresentMon 的 MsUntilDisplayed（1.x）/ DisplayLatency（2.x）平均，`display_latency_ms`（alpha.23） |
+| 经合成器的帧占比 | PresentMode 以 Composed 开头的帧占比，`composed_pct`（alpha.23）：独占全屏/独立翻转应接近 0；高说明游戏画面走了 DWM，多一帧延迟，Alt+Tab 体验也不同 |
+| 输入延迟 | PresentMon 的 InputLatency（如果 CSV 里有，手动看） |
 
 目标：平均 FPS 不下降；**1% / 0.1% Low 和 P99 帧时间改善超过噪声**（差异 > 2 倍标准差）才算优化成功。
 后台有负载（下载、浏览器）时也测一遍，这是精简最可能体现差别的场景。
