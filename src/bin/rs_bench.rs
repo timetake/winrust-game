@@ -198,6 +198,7 @@ mod sys {
 
     /// Every kernel driver service with its start type, state, file and maker (read-only).
     pub fn drivers() -> Vec<winrust_game::bench::Driver> {
+        use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, GetLastError};
         use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
         let mut names = vec![];
         unsafe {
@@ -205,21 +206,24 @@ mod sys {
             if scm.is_null() {
                 return vec![];
             }
-            let mut buf = vec![0u8; 512 * 1024];
-            let (mut need, mut count, mut resume) = (0u32, 0u32, 0u32);
-            let ok = EnumServicesStatusExW(
-                scm,
-                SC_ENUM_PROCESS_INFO,
-                SERVICE_DRIVER,
-                SERVICE_STATE_ALL,
-                buf.as_mut_ptr(),
-                buf.len() as u32,
-                &mut need,
-                &mut count,
-                &mut resume,
-                null(),
-            );
-            if ok != 0 {
+            // at most 256 KB per call (a larger buffer is refused); the rest comes with the resume handle
+            let mut buf = vec![0u8; 256 * 1024];
+            let mut resume = 0u32;
+            loop {
+                let (mut need, mut count) = (0u32, 0u32);
+                let ok = EnumServicesStatusExW(
+                    scm,
+                    SC_ENUM_PROCESS_INFO,
+                    SERVICE_DRIVER,
+                    SERVICE_STATE_ALL,
+                    buf.as_mut_ptr(),
+                    buf.len() as u32,
+                    &mut need,
+                    &mut count,
+                    &mut resume,
+                    null(),
+                );
+                let more = ok == 0 && GetLastError() == ERROR_MORE_DATA;
                 let items = std::slice::from_raw_parts(buf.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>(), count as usize);
                 for s in items {
                     let p = s.lpServiceName;
@@ -228,6 +232,9 @@ mod sys {
                         String::from_utf16_lossy(std::slice::from_raw_parts(p, len)),
                         s.ServiceStatusProcess.dwCurrentState == SERVICE_RUNNING,
                     ));
+                }
+                if !more {
+                    break;
                 }
             }
             CloseServiceHandle(scm);
