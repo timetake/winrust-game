@@ -15,6 +15,9 @@ rs-tune.exe check > "%name%\anti-cheat.txt"
 rs-display.exe status > "%name%\displays.txt"
 rs-vhd.exe status > "%name%\vhd.txt"
 rs-bench.exe --version > "%name%\version.txt"
+rem the kit itself against KIT.txt (sha256 of every program, written when CI built it): a broken download shows here
+powershell -NoProfile -Command "$k='KIT.txt'; if (-not (Test-Path $k)) { 'no KIT.txt next to baseline.cmd'; exit }; $bad=@(); $n=0; foreach ($l in Get-Content $k) { if ($l -match '^([0-9a-f]{64})\s+\*?(\S+\.exe)$') { $n++; if (-not (Test-Path $Matches[2]) -or (Get-FileHash $Matches[2]).Hash -ne $Matches[1].ToUpper()) { $bad += $Matches[2] } } }; if ($bad) { 'kit: does NOT match KIT.txt: ' + ($bad -join ', ') } else { 'kit: all ' + $n + ' programs match KIT.txt' }" > "%name%\kit-check.txt"
+type "%name%\kit-check.txt"
 rem what the tools wrote after earlier tests, if any: game sessions, the last replay save
 rs-session.exe history > "%name%\session-history-summary.txt"
 for %%f in (session-report.txt session-history.txt replay\last.txt) do if exist "%LOCALAPPDATA%\WinRust\%%f" copy /y "%LOCALAPPDATA%\WinRust\%%f" "%name%\" > nul

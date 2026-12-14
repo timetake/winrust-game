@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.39（2026-12-14）
+
+- `baseline.cmd` 先用 KIT.txt 里的 SHA-256 核对套件里每个程序，结果写进 zip 的 kit-check.txt 并显示在屏幕上：
+  下载坏了或被改过会直接写出是哪个文件。类型：**已实现**；CI 验证。
+
 ## v2.0.0-alpha.38（2026-12-14）
 
 - `rs-bench ab` 直接吃 PresentMon 的 csv：`rs-bench ab a1.csv a2.csv a3.csv vs b1.csv b2.csv b3.csv --app 游戏.exe`，
