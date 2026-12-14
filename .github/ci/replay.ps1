@@ -67,6 +67,14 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   $r.size = $pr.size
   $r.audio_s = [double]$pr.audio_seconds
   $r.audio_peak = [double]$pr.audio_peak
+  if ($secs -gt 30) {
+    # a shorter save from the same buffer (alpha.37): only the last 30 s
+    $s2 = & $exe save 30s
+    if ($LASTEXITCODE -or "$s2" -notmatch '^(.+\.mp4) \((\d+) ms\)$') { throw "save 30s: $s2" }
+    $p2 = Probe $Matches[1]
+    if ([double]$p2.seconds -lt 29 -or [double]$p2.seconds -gt 33) { throw "save 30s from a $len buffer saved $($p2.seconds) s" }
+    $r.short_save_s = [double]$p2.seconds
+  }
 
   & $exe stop
   if ($LASTEXITCODE) { throw 'stop failed' }

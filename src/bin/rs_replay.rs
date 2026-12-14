@@ -2,7 +2,8 @@
 //!
 //! `rs-replay run [--len 2m] [--fps 60] [--mbps 20] [--dir <folder>] [--hotkey ctrl+alt+f10] [--sound off]`
 //!   (`--sound tone` records a 440 Hz test tone instead of the output: checks the sound path on a PC without sound)
-//! `rs-replay save`   save now (same as the hotkey); prints the file
+//! `rs-replay save [30s]`   save now (same as the hotkey); prints the file. With a length, only that much of the end
+//!   (at most the --len it runs with): keep 5 min, save 30 s when that is enough
 //! `rs-replay stop`   end a running rs-replay
 //! `rs-replay probe <file.mp4>`  frames, key frames, length and size of an MP4
 //!
@@ -103,7 +104,7 @@ mod win {
         }
         match args.first().map(String::as_str) {
             Some("run") => run(&args[1..]),
-            Some("save") => save_cmd(),
+            Some("save") => save_cmd(&args[1..]),
             Some("stop") => signal(STOP_EV).map_or(1, |_| 0),
             Some("probe") if args.len() == 2 => match probe(Path::new(&args[1])) {
                 Ok(p) => {
@@ -162,7 +163,22 @@ mod win {
         PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"WinRust\replay")
     }
 
-    fn save_cmd() -> i32 {
+    fn save_cmd(args: &[String]) -> i32 {
+        // `rs-replay save 30s`: only the last 30 s of a longer buffer; the recorder reads it from the ring folder
+        if let Some(a) = args.first() {
+            match parse_len(a) {
+                Ok(n) => {
+                    if let Err(e) = std::fs::write(ring_dir().join("save-len.txt"), n.to_string()) {
+                        eprintln!("rs-replay: {e} (is rs-replay running?)");
+                        return 1;
+                    }
+                }
+                Err(e) => {
+                    eprintln!("rs-replay: {e}");
+                    return 2;
+                }
+            }
+        }
         let (saved, _) = event(SAVED_EV);
         if signal(SAVE_EV).is_none() {
             return 1;
@@ -634,6 +650,9 @@ mod win {
                 Job::Save => {
                     let t = Instant::now();
                     let segs: Vec<Seg> = ring.iter().map(|r| r.0).collect();
+                    let asked = ring_dir().join("save-len.txt");
+                    let len = std::fs::read_to_string(&asked).ok().and_then(|n| n.trim().parse::<u64>().ok()).map_or(len, |n| n.min(len));
+                    let _ = std::fs::remove_file(&asked);
                     let picked = pick(&segs, len);
                     let files: Vec<(Seg, PathBuf)> = ring.iter().filter(|r| picked.contains(&r.0)).cloned().collect();
                     let out = dir.join(file_name());

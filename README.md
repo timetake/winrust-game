@@ -75,6 +75,7 @@ rs-session restore                                  上次会话没正常结束�
 ```
 rs-replay run --len 2m      后台录主屏幕，保留最近 2 分钟（30s 到 5m 可设）
 rs-replay save              保存（或按 Ctrl+Alt+F10），存到 Videos\Replays
+rs-replay save 30s          只存最后 30 秒（不超过 --len），录着 5 分钟也能存短的
 rs-replay stop
 ```
 
