@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.38（2026-12-14）
+
+- `rs-bench ab` 直接吃 PresentMon 的 csv：`rs-bench ab a1.csv a2.csv a3.csv vs b1.csv b2.csv b3.csv --app 游戏.exe`，
+  不用先一个个转成 json。类型：**已实现**；CI 验证（10 ms 一帧对 8 ms 一帧，判为大于波动）。
+
 ## v2.0.0-alpha.37（2026-12-14）
 
 - v1.5：`rs-replay save 30s` 只存缓冲里最后 30 秒（30 秒到录制时设的 `--len` 之间都行）。可以一直留 5 分钟，

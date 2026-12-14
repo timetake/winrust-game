@@ -124,6 +124,11 @@ jobs:
           $abo = & $b ab frames.json frames.json vs frames.json frames.json
           $abo
           if ($LASTEXITCODE -or -not ($abo -match '^low1_fps\s.*within the spread$') -or ($abo -match 'bigger than')) { throw 'rs-bench ab' }
+          # and straight from PresentMon CSVs (alpha.38): every 10 ms frame against every 8 ms one
+          Set-Content pm8.csv ((Get-Content pm.csv) -replace ',10,5$', ',8,5') -Encoding utf8
+          $abc = & $b ab pm.csv pm.csv vs pm8.csv pm8.csv --app game.exe
+          $abc
+          if ($LASTEXITCODE -or -not ($abc -match '^avg_fps\s.*bigger than the spread$')) { throw 'rs-bench ab on CSVs' }
 
           # boot report: the real log (a fresh VM may hold no boot event, which is fine) and a known sample
           & $b boot --out boot.json

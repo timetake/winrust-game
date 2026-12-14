@@ -3,7 +3,8 @@
 //! `rs-bench idle [seconds] [--env ci|physical] [--label text] [--out file]`  system snapshot as JSON
 //! `rs-bench frames <presentmon.csv> [--app game.exe] [--out file]`            frame-time statistics as JSON
 //! `rs-bench diff <before.json> <after.json>`                                  change of every shared number
-//! `rs-bench ab a1.json a2.json .. vs b1.json b2.json ..`                     A/B over repeated runs: means, spread, and whether the change beats it
+//! `rs-bench ab a1.csv a2.csv .. vs b1.csv b2.csv .. [--app game.exe]`  A/B over repeated PresentMon runs (or frames JSONs):
+//!     means, spread, and whether the change is bigger than the spread
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
 //! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
@@ -33,6 +34,33 @@ fn read(p: &str) -> String {
     std::fs::read_to_string(p).unwrap_or_else(|e| fail(&format!("{p}: {e}")))
 }
 
+/// The frame statistics of one PresentMon CSV, as the JSON `rs-bench frames` writes.
+fn frames_json(path: &str, app: Option<&str>) -> String {
+    let ms = presentmon_frames(&read(path), app).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
+    let s = frame_stats(&ms).unwrap_or_else(|| fail(&format!("{path}: fewer than 10 frames")));
+    let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    let winrust_game::bench::Present { modes, composed, display: lat, input } = presentmon_modes(&read(path), app);
+    let num = |v: Option<f64>| v.map_or("null".into(), |v| format!("{v:.2}"));
+    let modes = modes.iter().map(|(m, p)| format!("{}: {p:.1}", js(m))).collect::<Vec<_>>().join(", ");
+    format!(
+        "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"frames\",\n  \"file\": {},\n  \"app\": {},\n  \"frames\": {},\n  \"avg_fps\": {:.1},\n  \"low1_fps\": {:.1},\n  \"low01_fps\": {:.1},\n  \"p50_ms\": {:.2},\n  \"p99_ms\": {:.2},\n  \"stdev_ms\": {:.2},\n  \"stutters\": {},\n  \"composed_pct\": {},\n  \"display_latency_ms\": {},\n  \"input_latency_ms\": {},\n  \"present_modes\": {{{modes}}}\n}}",
+        env!("CARGO_PKG_VERSION"),
+        js(name),
+        js(app.unwrap_or("")),
+        s.frames,
+        s.avg_fps,
+        s.low1_fps,
+        s.low01_fps,
+        s.p50_ms,
+        s.p99_ms,
+        s.stdev_ms,
+        s.stutters,
+        num(composed),
+        num(lat),
+        num(input)
+    )
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
@@ -45,33 +73,7 @@ fn main() {
         }
         Some("frames") => {
             let path = args.get(1).unwrap_or_else(|| fail("frames needs a PresentMon CSV"));
-            let app = opt(&args, "--app");
-            let ms = presentmon_frames(&read(path), app.as_deref()).unwrap_or_else(|e| fail(&e));
-            let s = frame_stats(&ms).unwrap_or_else(|| fail("fewer than 10 frames"));
-            let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
-            let winrust_game::bench::Present { modes, composed, display: lat, input } = presentmon_modes(&read(path), app.as_deref());
-            let num = |v: Option<f64>| v.map_or("null".into(), |v| format!("{v:.2}"));
-            let modes = modes.iter().map(|(m, p)| format!("{}: {p:.1}", js(m))).collect::<Vec<_>>().join(", ");
-            emit(
-                &format!(
-                    "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"frames\",\n  \"file\": {},\n  \"app\": {},\n  \"frames\": {},\n  \"avg_fps\": {:.1},\n  \"low1_fps\": {:.1},\n  \"low01_fps\": {:.1},\n  \"p50_ms\": {:.2},\n  \"p99_ms\": {:.2},\n  \"stdev_ms\": {:.2},\n  \"stutters\": {},\n  \"composed_pct\": {},\n  \"display_latency_ms\": {},\n  \"input_latency_ms\": {},\n  \"present_modes\": {{{modes}}}\n}}",
-                    env!("CARGO_PKG_VERSION"),
-                    js(name),
-                    js(app.as_deref().unwrap_or("")),
-                    s.frames,
-                    s.avg_fps,
-                    s.low1_fps,
-                    s.low01_fps,
-                    s.p50_ms,
-                    s.p99_ms,
-                    s.stdev_ms,
-                    s.stutters,
-                    num(composed),
-                    num(lat),
-                    num(input)
-                ),
-                &args,
-            );
+            emit(&frames_json(path, opt(&args, "--app").as_deref()), &args);
         }
         Some("boot") => {
             let (xml, log) = match opt(&args, "--file") {
@@ -132,9 +134,12 @@ fn main() {
         Some("diff") if args.len() >= 3 => table(&read(&args[1]), &read(&args[2])),
         // repeated runs on each side: rs-bench ab a1.json a2.json a3.json vs b1.json b2.json b3.json
         Some("ab") if args.iter().any(|a| a == "vs") => {
-            let at = args.iter().position(|a| a == "vs").unwrap_or(0);
-            let (a, b): (Vec<String>, Vec<String>) =
-                (args[1..at].iter().map(|f| read(f)).collect(), args[at + 1..].iter().map(|f| read(f)).collect());
+            // PresentMon CSVs are read straight away (with --app), JSON from `rs-bench frames` as they are
+            let app = opt(&args, "--app");
+            let files: Vec<&String> = args.iter().skip(1).filter(|a| *a != "--app" && Some(*a) != app.as_ref()).collect();
+            let at = files.iter().position(|a| *a == "vs").unwrap_or(0);
+            let load = |f: &&String| if f.to_ascii_lowercase().ends_with(".csv") { frames_json(f, app.as_deref()) } else { read(f) };
+            let (a, b): (Vec<String>, Vec<String>) = (files[..at].iter().map(load).collect(), files[at + 1..].iter().map(load).collect());
             if a.is_empty() || b.is_empty() {
                 fail("usage: rs-bench ab a1.json a2.json ... vs b1.json b2.json ...");
             }
@@ -144,7 +149,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> (two files, or two `all` folders) | ab a1.json a2.json .. vs b1.json b2.json .. | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | all [seconds] [--out dir] [--label x]"
             )
         }
     }
