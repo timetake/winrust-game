@@ -6,6 +6,9 @@
   `frames b1 游戏.exe 90` 换游戏和时长。游戏没开、找不到 PresentMon 会直接说。A/B 6 次不用每次敲长命令。只读。
   类型：**已实现**；CI 只验证用法和没有 PresentMon 时的提示，真实录制待实体机。
 
+- 修正：baseline.cmd 的套件校验改用 .NET 直接算 SHA-256。从 PowerShell 7 窗口里运行时，旧写法的 Get-FileHash 可能加载不了
+  （CI 日志里出现过），会把好文件报成不匹配。CI 加了检查：baseline.cmd 输出里不能有“is not recognized”。
+
 ## v2.0.0-alpha.43（2026-12-14）
 
 - `rs-bench targets <原版文件夹> <新文件夹>`：按 METRICS.md 第 1 节逐项写出空闲目标达到没有（进程数 ≤ 60%，线程、句柄、已提交、

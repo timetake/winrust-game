@@ -421,7 +421,8 @@ jobs:
           # a KIT.txt like the kit job writes (sha256sum format), to check the kit check
           (Get-ChildItem target\release\rs-*.exe | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }) | Set-Content target\release\KIT.txt
           # a first snapshot named baseline, then the one checked below: its zip must carry the comparison
-          cmd /c "target\release\baseline.cmd baseline 3"
+          $bo = cmd /c "target\release\baseline.cmd baseline 3" 2>&1
+          if ("$bo" -match 'is not recognized') { $bo; throw 'baseline.cmd: a PowerShell command did not load' }
           if ($LASTEXITCODE) { throw "baseline.cmd baseline exited with $LASTEXITCODE" }
           if (Test-Path target\release\baseline\diff-vs-baseline.txt) { throw 'the first snapshot compared itself' }
           cmd /c "target\release\baseline.cmd ci-base 3"
