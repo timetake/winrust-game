@@ -480,13 +480,18 @@ mod win {
         unsafe {
             let Ok(ex) = w.cast::<IMFSinkWriterEx>() else { return String::new() };
             for i in 0..8 {
-                let mut t = None;
-                if ex.GetTransformForStream(0, i, None, &mut t).is_err() {
+                let (mut cat, mut t) = (GUID::zeroed(), None);
+                if ex.GetTransformForStream(0, i, Some(&mut cat), &mut t).is_err() {
                     break;
                 }
                 let Some(a) = t.and_then(|t| t.GetAttributes().ok()) else { continue };
                 let (mut p, mut n) = (PWSTR::null(), 0);
-                let mut name = String::from("?");
+                // Microsoft's own software transforms carry no friendly name; say what kind they are
+                let mut name = String::from(match cat {
+                    c if c == MFT_CATEGORY_VIDEO_ENCODER => "video encoder",
+                    c if c == MFT_CATEGORY_VIDEO_PROCESSOR => "colour converter",
+                    _ => "?",
+                });
                 if a.GetAllocatedString(&MFT_FRIENDLY_NAME_Attribute, &mut p, &mut n).is_ok() {
                     name = p.to_string().unwrap_or_default();
                     CoTaskMemFree(Some(p.0 as _));

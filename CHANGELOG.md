@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.29（2026-12-14）
+
+- v1.5：rs-replay 开头的 `encoder:` 行不再是 `? (software) -> ? (software)`。微软自带的转换器没有名字，现在按类别写
+  `colour converter` / `video encoder`；显卡编码器照旧显示厂商名和 `(hardware)`。实体机第 4 项一眼能看出是不是显卡在编码。
+  类型：**已实现**；CI 验证这一行里有编码器。
+
 ## v2.0.0-alpha.28（2026-12-14）
 
 - v1.5：rs-replay 每开一个新的 10 秒片段记一次自己的内存，停止时多打印一行

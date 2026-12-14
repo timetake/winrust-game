@@ -60,7 +60,7 @@ rs-replay probe 文件.mp4               帧数、关键帧数、时长、分辨
 目标：开录制时平均 FPS 和 1% Low 下降不超过 5%；rs-replay 工作集 ≤ 150 MB；保存 30 秒 ≤ 2 秒、5 分钟 ≤ 10 秒；
 声音和画面对得上（差不超过 1 帧能听出来的程度）；Vanguard 不报错。
 
-1. `rs-replay run --len 2m`，看第二、三行输出：`frames stay on the GPU: true`，`encoder:` 后面有 `(hardware)`。是 `false` 或只有 `(software)` 就把这两行发给我。
+1. `rs-replay run --len 2m`，看第二、三行输出：`frames stay on the GPU: true`，`encoder:` 后面有 `(hardware)`（显卡编码器一般显示厂商名，比如 `NVIDIA H.264 Encoder MFT (hardware)`；微软自带的软件编码器显示 `video encoder (software)`，alpha.29）。是 `false` 或只有 `(software)` 就把这两行发给我。
 2. 进 Valorant（独占全屏，4:3 拉伸也试一次），打一会儿，按 Ctrl+Alt+F10。打开存出的 MP4：画面是不是游戏（不是黑屏或桌面）、4:3 拉伸是不是满屏、时长对不对。
 3. 帧时间 A/B，方法同 [session.md](session.md)：训练场同一条路线 60 秒，PresentMon 录 3 次不开 rs-replay、3 次开着，`rs-bench diff` 比较。
 4. 开着录制时用任务管理器记下 rs-replay 的 CPU、内存、GPU（视频编码）占用。

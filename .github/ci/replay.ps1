@@ -88,6 +88,8 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if (-not $own -or [int]$own[0].Groups[4].Value -lt 1) { throw 'no own-cost line at stop' }
   $r.own_cpu_pct = [double]$own[0].Groups[2].Value
   $r.own_peak_mb = [int]$own[0].Groups[4].Value
+  # the encoder line names the kind of each transform (the VM has only Microsoft's software encoder)
+  if (-not (Select-String -Quiet 'encoder: .*video encoder \((software|hardware)\)' $log) -and -not (Select-String -Quiet 'encoder: .*\(hardware\)' $log)) { throw 'encoder line names no video encoder' }
   # v1.5: memory at every segment start, first minute against last (growth over a long run)
   $mt = (Select-String 'memory while recording \(private, every 10 s, (\d+) samples\): (\d+) MB in the first minute, (\d+) MB in the last, ([+-]\d+) MB; highest (\d+) MB' $log).Matches
   if (-not $mt -or [int]$mt[0].Groups[1].Value -lt [math]::Floor($secs / 10)) { throw 'no memory trend line at stop' }
