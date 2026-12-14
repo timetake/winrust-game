@@ -494,12 +494,9 @@ mod win {
     fn new_writer(path: &Path, cap: &Capture, o: &Opts) -> Result<(IMFSinkWriter, Option<u32>)> {
         unsafe {
             let mut attrs = None;
-            MFCreateAttributes(&mut attrs, 3)?;
+            MFCreateAttributes(&mut attrs, 2)?;
             let attrs = attrs.ok_or_else(|| fail("no attributes"))?;
             attrs.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
-            // alpha.52: low-latency mode (Media Foundation's MF_LOW_LATENCY, passed on to the encoder): the encoder holds no
-            // frames back for reordering, so closing a segment at a save waits for less; costs a little compression
-            attrs.SetUINT32(&MF_LOW_LATENCY, 1)?;
             if let Some(m) = &cap.manager {
                 attrs.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, m)?;
             }
