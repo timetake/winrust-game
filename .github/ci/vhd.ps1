@@ -84,6 +84,14 @@ $entry = bcdedit /enum $g | Out-String
 Write-Host $entry
 if ($entry -notmatch [regex]::Escape("vhd=[$on]\WinRustGame\game.vhdx")) { throw 'boot entry does not point at the VHDX' }
 if ((bcdedit /enum '{bootmgr}' | Select-String '^default').Line -ne $default0) { throw 'the default boot entry changed' }
+# v2.0 next: one restart into the VHDX, default untouched; left set on purpose so remove has to clear it
+$code = V @('next') vhd-next-dry.txt
+if ($code -ne 2 -or (bcdedit /enum '{bootmgr}' | Select-String '^bootsequence')) { throw "next without --yes exited with $code or set something" }
+$code = V @('next', '--yes') vhd-next.txt
+$seq = (bcdedit /enum '{bootmgr}' | Select-String '^bootsequence').Line
+if ($code -or $seq -notmatch [regex]::Escape($g)) { throw "next --yes exited with $code; bootsequence: $seq" }
+if ((bcdedit /enum '{bootmgr}' | Select-String '^default').Line -ne $default0) { throw 'next changed the default boot entry' }
+Write-Host "next: one-time start set ($seq), default unchanged: ok"
 $size = (Get-Item $file).Length
 Write-Host "VHDX: $([math]::Round($size / 1GB, 2)) GB"
 if ($size -lt 2GB) { throw "VHDX is $size bytes, expected a fixed 2 GB" }

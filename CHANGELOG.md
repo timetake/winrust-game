@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.24（2026-12-14）
+
+- v2.0 和现有 Windows 11 共存：`rs-vhd next --yes`（管理员）让**只有下一次重启**进 WinRust 游戏系统，再重启就回到原来的默认系统；
+  开机菜单的默认项、顺序都不变。加 `--restart` 直接重启。`rs-vhd remove` 会顺带清掉还没用掉的这次设置。
+  类型：**已实现**；CI 验证设置、默认项不变、remove 后启动配置和原来完全一样，真的重启进去待实体机。
+
 ## v2.0.0-alpha.23（2026-12-14）
 
 - v1.4：`rs-bench frames` 多给三项：每种 PresentMode 的帧占比（`present_modes`）、经桌面合成器（Composed）的帧占比

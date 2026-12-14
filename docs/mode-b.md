@@ -130,6 +130,8 @@ rs-vhd remove --yes                                          删掉启动项和�
 
 镜像用你自己从微软官网下载的 Windows 11 ISO（双击挂载，`sources\install.wim` 或 `install.esd`）。重启时在启动菜单选
 “WinRust Game”，第一次启动会走一遍 Windows 初始设置。进去之后可以再跑 `rs-env install`，两种方式叠加。
+不想每次开机等菜单：在原来的系统里管理员跑 `rs-vhd next --yes --restart`，只有这一次重启进游戏系统，
+玩完重启自动回到原来的 Windows（alpha.24；默认项不改）。
 
 CI 能验证：检查、干跑不改、创建固定 VHDX、DISM 写入、只加一条启动项且默认不变、删除后启动配置和之前完全一样。
 CI 虚拟机不能重启进去，所以**能否启动、Vanguard、磁盘开销只能你在实体机上验证**（docs/physical-tests.md 第 8 项）。

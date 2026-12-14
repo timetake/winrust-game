@@ -22,6 +22,8 @@
 //! `rs-vhd tune-image <dir> [--tier safe|recommended|aggressive] [--yes]`   (v1.2) rs-tune's service start modes and
 //!     policies written offline into the Windows image at <dir> (its SYSTEM and SOFTWARE hives); create --trim runs it
 //!     at the recommended tier. Same list and reasons as rs-tune; the image is not running, so nothing else changes.
+//! `rs-vhd next [--yes] [--restart]`              (v2.0) only the next restart goes into the VHDX (one-time boot sequence);
+//!     the restart after that comes back to the usual default. --restart restarts right away.
 //! `rs-vhd remove [--yes]`                        deletes that boot entry and that file, nothing else
 //! `rs-vhd status`                                what rs-vhd made (read-only)
 //!
@@ -731,6 +733,26 @@ mod win {
         Ok(0)
     }
 
+    /// v2.0: the next restart only goes into the VHDX (Windows' one-time boot sequence); the restart after that comes back
+    /// to the usual default. Nothing else in the boot configuration changes. `--restart` restarts right away.
+    fn next(args: &[String], yes: bool) -> Result<i32, String> {
+        let Some(g) = recorded()?.into_iter().find_map(|r| if let Rec::Boot(g) = r { Some(g) } else { None }) else {
+            println!("rs-vhd has made no boot entry; nothing to start");
+            return Ok(1);
+        };
+        if !yes {
+            println!("would make only the next restart go into {g} (bcdedit /bootsequence); repeat with --yes (as administrator)");
+            return Ok(2);
+        }
+        admin()?;
+        bcdedit(&["/bootsequence", &g])?;
+        println!("the next restart goes into the WinRust game system once; restarting from there comes back here");
+        if args.iter().any(|a| a == "--restart") {
+            Command::new("shutdown.exe").args(["/r", "/t", "0"]).status().map_err(|e| format!("shutdown: {e}"))?;
+        }
+        Ok(0)
+    }
+
     fn remove(yes: bool) -> Result<i32, String> {
         let made = recorded()?;
         if made.is_empty() {
@@ -749,7 +771,15 @@ mod win {
             let res = match r {
                 // gone already (deleted by hand) counts as removed
                 Rec::Boot(g) if bcdedit(&["/enum", g]).is_err() => Ok(()),
-                Rec::Boot(g) => bcdedit(&["/delete", g]).map(drop),
+                Rec::Boot(g) => {
+                    // a one-time start set by `next` and not used yet goes with the entry
+                    if bcdedit(&["/enum", "{bootmgr}"])
+                        .is_ok_and(|o| o.to_lowercase().lines().any(|l| l.starts_with("bootsequence") && l.contains(&g.to_lowercase())))
+                    {
+                        bcdedit(&["/deletevalue", "{bootmgr}", "bootsequence"])?;
+                    }
+                    bcdedit(&["/delete", g]).map(drop)
+                }
                 Rec::File(f) if !Path::new(f).exists() => Ok(()),
                 Rec::File(f) => {
                     let _ = diskpart(&diskpart_detach(f)); // fails when it is not attached; that is fine
@@ -815,9 +845,10 @@ mod win {
             Some("remove") => return remove(yes),
             Some("capture") => return capture(args, yes),
             Some("verify") => return verify(args),
+            Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status"
                 );
                 return Ok(2);
             }
