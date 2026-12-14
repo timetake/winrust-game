@@ -85,8 +85,10 @@ pub fn diskpart_detach(file: &str) -> String {
 /// v1.1: preinstalled Store apps removed from the image before its first start. Every one is on Microsoft's own list of
 /// apps its removal policy may take out ("Policy-Based Removal of Pre-installed Microsoft Store Apps", Windows 11
 /// 25H2), and none is needed to play: the Store, Xbox and Game Bar apps, Photos, Paint, Notepad, Calculator, Terminal,
-/// the snipping tool, Camera and Media Player stay. Each can be put back from the Microsoft Store.
-pub const TRIM_APPS: [(&str, &str); 13] = [
+/// the snipping tool, Camera and Media Player stay. Each can be put back from the Microsoft Store. The last four are
+/// apps Microsoft lists as deprecated (learn.microsoft.com/windows/whats-new/deprecated-features); newer images may not
+/// have them, which is fine.
+pub const TRIM_APPS: [(&str, &str); 17] = [
     ("Microsoft.BingNews", "News"),
     ("Microsoft.BingWeather", "Weather"),
     ("Microsoft.MicrosoftSolitaireCollection", "Solitaire"),
@@ -100,6 +102,10 @@ pub const TRIM_APPS: [(&str, &str); 13] = [
     ("Microsoft.OutlookForWindows", "new Outlook"),
     ("MicrosoftCorporationII.QuickAssist", "Quick Assist (remote help)"),
     ("Microsoft.WindowsSoundRecorder", "Sound Recorder"),
+    ("Microsoft.WindowsMaps", "Maps (deprecated April 2025)"),
+    ("Microsoft.Getstarted", "Tips (deprecated November 2023)"),
+    ("Microsoft.549981C3F5F10", "Cortana (deprecated June 2023)"),
+    ("Microsoft.Microsoft3DViewer", "3D Viewer (taken off the Store July 2026)"),
 ];
 
 /// v1.1 second step: optional features turned off in the image (DISM /Disable-Feature; payload kept, so each can be

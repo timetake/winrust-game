@@ -29,7 +29,7 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 ## 8. 方式 B：rs-vhd（可选，约 1 小时，前面几项之后）
 
 1. `rs-vhd check --on <没加密的分区>`，看有没有 problem。
-2. 管理员：`rs-vhd create --wim <ISO 里的 install.wim> --on <分区> --index <你的版本> --trim --setup recommended --host-drivers --yes`（`--host-drivers`：把这台电脑的显卡、网卡等驱动离线加进去；`--trim`：第一次开机前删 13 个预装应用，并写入推荐档的服务和策略；`--setup`：rs-vhd 同一文件夹里的程序和 plugin-launcher.exe 复制进镜像的 C:\WinRustGame，第一次登录后自动装好环境）。
+2. 管理员：`rs-vhd create --wim <ISO 里的 install.wim> --on <分区> --index <你的版本> --trim --setup recommended --host-drivers --yes`（`--host-drivers`：把这台电脑的显卡、网卡等驱动离线加进去；`--trim`：第一次开机前删 17 个预装应用，并写入推荐档的服务和策略；`--setup`：rs-vhd 同一文件夹里的程序和 plugin-launcher.exe 复制进镜像的 C:\WinRustGame，第一次登录后自动装好环境）。
    做完先跑一次 `rs-vhd verify`，应该打印 verified。
 3. 重启，启动菜单选 “WinRust Game”，完成初始设置；登录后等 1～2 分钟，看 `C:\WinRustGame\first-logon.log` 最后一行是 installed，注销再登录一次；装显卡驱动、Riot 客户端，进一局 Valorant（看 Vanguard 是否正常）。
 4. 两边各跑 `rs-bench idle 60 --env physical`，并记一次同一个游戏的加载时间。
