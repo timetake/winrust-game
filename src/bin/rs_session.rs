@@ -11,6 +11,8 @@
 //!   no game name: stays in the background (one check every 2 s, nothing else) and runs a session for whatever program
 //!   goes exclusive fullscreen, ending it when that program exits; then waits for the next one. `--borderless` also
 //!   counts borderless fullscreen, which Windows cannot tell apart from a fullscreen video.
+//! At the end of every session: background CPU per program during the game, busiest first (v1.3, to decide from real
+//! data what to pause next), also in %LOCALAPPDATA%\WinRust\session-report.txt.
 //! `rs-session restore`  undoes what a session that did not end normally left behind
 //!
 //! Each change is written to %LOCALAPPDATA%\WinRust\session.txt as it is made and the file is deleted at the end.
@@ -37,7 +39,7 @@ mod win {
     use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
-    use winrust_game::session::{LEAN, State, auto_game, display_for, hog, keep};
+    use winrust_game::session::{LEAN, Snap, State, auto_game, background, display_for, hog, keep};
 
     const TICK: Duration = Duration::from_secs(1);
     const AUTO_TICK: Duration = Duration::from_secs(2);
@@ -85,6 +87,32 @@ mod win {
     fn open(pid: u32) -> Option<HANDLE> {
         let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, 0, pid) };
         (!h.is_null()).then_some(h)
+    }
+
+    /// Every process this user can read: (pid, exe, creation time, CPU time).
+    fn snapshot() -> Vec<Snap> {
+        let mut out = vec![];
+        for (pid, name) in proc::list() {
+            let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            if h.is_null() {
+                continue;
+            }
+            if let Some((born, used)) = times(h) {
+                out.push((pid, name, born, used));
+            }
+            unsafe { CloseHandle(h) };
+        }
+        out
+    }
+
+    fn now_ft() -> u64 {
+        let mut t = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        unsafe { windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime(&mut t) };
+        ft(t)
+    }
+
+    fn report_file() -> PathBuf {
+        state_file().with_file_name("session-report.txt")
     }
 
     fn throttle(h: HANDLE, on: bool) {
@@ -281,6 +309,7 @@ mod win {
             ok
         };
         let start = Instant::now();
+        let (began, before) = (now_ft(), snapshot());
         println!("{game} started: session on (lean-shell {lean}, eco {eco}, standby {standby})");
 
         let me = std::process::id();
@@ -362,8 +391,13 @@ mod win {
             tick += 1;
             std::thread::sleep(TICK);
         }
+        let lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
         let n = s.eco.len();
         undo(&mut s);
+        for l in &lines {
+            println!("{l}");
+        }
+        let _ = std::fs::write(report_file(), format!("{game}\r\n{}\r\n", lines.join("\r\n")));
         println!(
             "{game} ended after {}: session off; shell processes ended {ended}, efficiency mode undone for {n}, standby purges {purged}{}",
             secs(start),

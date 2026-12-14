@@ -84,6 +84,47 @@ pub fn hog(cpu_delta: u64, tick_ms: u64) -> bool {
     cpu_delta > tick_ms * 10_000 / 2
 }
 
+/// One process at a moment: (pid, exe, creation time, user + kernel time), times in 100 ns units.
+pub type Snap = (u32, String, u64, u64);
+
+/// v1.3: what ran next to the game. CPU time each program used between the session's two snapshots, summed per exe,
+/// busiest first, with how many of its processes started during the game. Programs that started and ended within the
+/// session are not seen (two snapshots only, so the session costs nothing extra while the game runs).
+pub fn background(before: &[Snap], after: &[Snap], started: u64, secs: f64, game: &str) -> Vec<String> {
+    let mut per: Vec<(String, u64, u32)> = vec![];
+    for (pid, exe, born, used) in after {
+        let was = before.iter().find(|b| b.0 == *pid && b.2 == *born).map_or(0, |b| b.3);
+        let new = (*born >= started) as u32;
+        let d = used.saturating_sub(was);
+        match per.iter_mut().find(|p| p.0.eq_ignore_ascii_case(exe)) {
+            Some(p) => {
+                p.1 += d;
+                p.2 += new;
+            }
+            None => per.push((exe.clone(), d, new)),
+        }
+    }
+    per.sort_by_key(|p| std::cmp::Reverse(p.1));
+    let pct = |d: u64| d as f64 / 1e7 / secs.max(1.0) * 100.0;
+    let (g, rest): (Vec<_>, Vec<_>) = per.into_iter().partition(|p| p.0.eq_ignore_ascii_case(game));
+    let other: u64 = rest.iter().map(|p| p.1).sum();
+    let mut out = vec![format!(
+        "background CPU over {secs:.0} s: {:.1} s in all ({:.1}% of one core); the game itself {:.1} s",
+        other as f64 / 1e7,
+        pct(other),
+        g.iter().map(|p| p.1).sum::<u64>() as f64 / 1e7
+    )];
+    for (exe, d, new) in rest.iter().take(10).filter(|p| p.1 > 0) {
+        let n = if *new > 0 { format!(", {new} started during the game") } else { String::new() };
+        out.push(format!("  {exe:<32} {:>7.1} s  {:>5.1}%{n}", *d as f64 / 1e7, pct(*d)));
+    }
+    let late: Vec<&str> = rest.iter().filter(|p| p.2 > 0 && p.1 == 0).map(|p| p.0.as_str()).collect();
+    if !late.is_empty() {
+        out.push(format!("  also started during the game: {}", late.join(", ")));
+    }
+    out
+}
+
 /// What a running session changed.
 #[derive(Debug, Default, PartialEq)]
 pub struct State {
@@ -135,6 +176,27 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn background_report() {
+        let s = |pid, exe: &str, born, used| (pid, exe.to_string(), born, used);
+        let before =
+            vec![s(10, "Discord.exe", 1, 5_000_000), s(11, "Discord.exe", 1, 0), s(20, "game.exe", 100, 0), s(30, "old.exe", 1, 9)];
+        // pid 30 reused by another program: its time counts from zero
+        let after = vec![
+            s(10, "Discord.exe", 1, 25_000_000),
+            s(11, "Discord.exe", 1, 10_000_000),
+            s(20, "game.exe", 100, 600_000_000),
+            s(30, "updater.exe", 500, 40_000_000),
+            s(40, "quiet.exe", 600, 0),
+        ];
+        let r = super::background(&before, &after, 200, 100.0, "Game.exe");
+        assert_eq!(r[0], "background CPU over 100 s: 7.0 s in all (7.0% of one core); the game itself 60.0 s");
+        assert!(r[1].starts_with("  updater.exe") && r[1].contains("4.0 s") && r[1].ends_with(", 1 started during the game"), "{r:?}");
+        assert!(r[2].starts_with("  Discord.exe") && r[2].contains("3.0 s") && !r[2].contains("started"), "{r:?}");
+        assert_eq!(r[3], "  also started during the game: quiet.exe");
+        assert_eq!(r.len(), 4);
+    }
+
     use super::*;
 
     #[test]
