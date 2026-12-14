@@ -41,6 +41,7 @@ rs-session restore                                    上次会话没正常结�
 
 1. 开机 5 分钟后，后台照平时打游戏的样子开着（浏览器、Discord 等），不要特意关。
 2. **A（关）**：不开 rs-session，进训练场，`PresentMon --process_name VALORANT-Win64-Shipping.exe --timed 60 --output_file a1.csv`，同一条路线跑 60 秒。重复 3 次（a1、a2、a3）。
+   alpha.44 起套件里有 `frames.cmd`（PresentMon 2.x 命令行版放在同一文件夹）：`frames a1` 就是这一条命令，顺带写出 a1.json。
 3. **B（开）**：先 `rs-session run VALORANT-Win64-Shipping.exe --all --verbose`，再进游戏，同样录 3 次（b1、b2、b3）。
 4. 每个文件 `rs-bench frames a1.csv --app VALORANT-Win64-Shipping.exe --out a1.json`，再 `rs-bench diff a1.json b1.json`。
 5. 判定：平均 FPS 不降；1% Low、0.1% Low、P99 帧时间的差异要大于 3 次之间的波动才算有用。哪一项测不出差别就从默认里去掉。

@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.44（2026-12-14）
+
+- 套件加 `frames.cmd`：`frames a1` 用 PresentMon（2.x 命令行版，放在套件文件夹或 PATH 里）录 Valorant 60 秒，存 a1.csv 和帧时间 a1.json；
+  `frames b1 游戏.exe 90` 换游戏和时长。游戏没开、找不到 PresentMon 会直接说。A/B 6 次不用每次敲长命令。只读。
+  类型：**已实现**；CI 只验证用法和没有 PresentMon 时的提示，真实录制待实体机。
+
 ## v2.0.0-alpha.43（2026-12-14）
 
 - `rs-bench targets <原版文件夹> <新文件夹>`：按 METRICS.md 第 1 节逐项写出空闲目标达到没有（进程数 ≤ 60%，线程、句柄、已提交、

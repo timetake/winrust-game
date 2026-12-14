@@ -1,0 +1,25 @@
+@echo off
+rem WinRust Game: one PresentMon run of the game, saved as <name>.csv, with its frame-time numbers in <name>.json.
+rem   frames a1                         -> 60 s of VALORANT-Win64-Shipping.exe into a1.csv and a1.json
+rem   frames b1 game.exe 90             -> another game, 90 s
+rem Then: rs-bench ab a1.csv a2.csv a3.csv vs b1.csv b2.csv b3.csv --app VALORANT-Win64-Shipping.exe
+rem PresentMon (github.com/GameTechDev/PresentMon, console version) goes next to this file or on PATH; the game must be
+rem running. Reads only; it changes nothing.
+setlocal
+cd /d "%~dp0"
+set "name=%~1"
+if "%name%"=="" (echo usage: frames ^<name^> [game.exe] [seconds]& exit /b 2)
+set "app=%~2"
+if "%app%"=="" set "app=VALORANT-Win64-Shipping.exe"
+set "secs=%~3"
+if "%secs%"=="" set "secs=60"
+set "pm="
+for %%p in (PresentMon*.exe) do set "pm=%%~fp"
+if not defined pm for %%p in (PresentMon.exe) do set "pm=%%~$PATH:p"
+if not defined pm (echo no PresentMon*.exe next to frames.cmd or on PATH: download the console version from github.com/GameTechDev/PresentMon& exit /b 1)
+tasklist /fi "imagename eq %app%" | find /i "%app%" > nul || (echo %app% is not running: start the game first& exit /b 1)
+echo recording %app% for %secs% s with %pm%: play the same route each time
+"%pm%" --process_name "%app%" --timed %secs% --terminate_after_timed --output_file "%name%.csv" --no_console_stats > nul
+if not exist "%name%.csv" (echo PresentMon wrote no %name%.csv& exit /b 1)
+rs-bench.exe frames "%name%.csv" --app "%app%" --out "%name%.json" || exit /b 1
+type "%name%.json"
