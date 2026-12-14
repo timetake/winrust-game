@@ -1,5 +1,13 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.5（2026-12-14）
+
+- v2.0 “可校验”：`build.txt` 里每个程序除了大小，还记 SHA-256（用 Windows 自己的 BCrypt 算，不加依赖），
+  启动器 plugin-launcher.exe 也记。新命令 `rs-vhd verify`：**只读**挂上做好的 VHDX，逐个核对程序的大小和 SHA-256，
+  精简过的要有精简记录，`--setup` 的要有首次登录任务和 SetupComplete.cmd 那一行；全对返回 0，否则逐条列出问题、返回 1。类型：**已实现**。
+- 用法：做好镜像后、打包前、或者在另一台电脑上从 WIM 部署后，各跑一次 `rs-vhd verify`，确认镜像里就是 build.txt 写的那些程序。
+- CI 验证：新镜像 verify 通过，SHA-256 和 PowerShell 的 Get-FileHash 一致；往镜像里的 rs-vhd.exe 加一个字节后，verify 返回 1 并点名它。
+
 ## v2.0.0-alpha.4（2026-12-14）
 
 - v1.1 第二步，离线关掉/删掉旧组件：`--trim` 在删预装应用之后，还在镜像里关掉 **Windows PowerShell 2.0** 引擎（可选功能，

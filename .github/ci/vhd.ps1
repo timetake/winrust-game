@@ -82,7 +82,7 @@ try {
   if (-not (Test-Path "${letter}:\WinRustGame\rs-vhd.exe")) { throw '--tools: rs-vhd.exe not copied into the image' }
   $build = Get-Content "${letter}:\WinRustGame\build.txt"
   Write-Host "build.txt: $($build -join ' | ')"
-  if (-not ($build -contains 'image vhd-tiny.wim index 1') -or -not ($build -match '^tool rs-vhd\.exe \d+$')) { throw "--tools: build.txt is wrong: $($build -join ' | ')" }
+  if (-not ($build -contains 'image vhd-tiny.wim index 1') -or -not ($build -match '^tool rs-vhd\.exe \d+ [0-9a-f]{64}$')) { throw "--tools: build.txt is wrong: $($build -join ' | ')" }
   # v2.0 --setup: the launcher, the task and the line in SetupComplete.cmd that registers it at the first start
   if (-not ($build -contains 'setup recommended')) { throw '--setup: build.txt has no setup line' }
   if ((Get-Item "${letter}:\WinRustGame\plugin-launcher.exe").Length -ne (Get-Item $rsvhdCopy).Length) { throw '--setup: launcher not copied' }
@@ -100,6 +100,13 @@ Write-Host "task: trigger $($tr.CimClass.CimClassName) delay $($tr.Delay), group
 Unregister-ScheduledTask -TaskPath '\WinRust Game CI\' -TaskName 'First logon' -Confirm:$false
 if ($tr.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or $p.RunLevel -ne 'Highest' -or $p.GroupId -notmatch 'Administrators|S-1-5-32-544' -or $a.Arguments -notmatch 'rs-env\.exe" firstlogon recommended >') { throw 'first-logon task registered with the wrong settings' }
 Write-Host 'first-logon task: accepted by Task Scheduler, logon trigger, administrators, elevated: ok'
+# v2.0 verify: the image, read-only, against its build.txt (programs by size and SHA-256, the first-logon task)
+$code = V @('verify') vhd-verify.txt
+if ($code -or -not (Select-String -Quiet 'verified: 2 program\(s\) match build.txt' vhd-verify.txt)) { throw "verify of a fresh image exited with $code" }
+if (-not (Select-String -Quiet '^tool rs-vhd\.exe \d+ [0-9a-f]{64}$' vhd-verify.txt)) { throw 'build.txt has no SHA-256 per program' }
+$sha = (Get-FileHash $vhd -Algorithm SHA256).Hash.ToLower()
+if (-not (Select-String -Quiet "rs-vhd\.exe \d+ $sha" vhd-verify.txt)) { throw "build.txt SHA-256 of rs-vhd.exe differs from Get-FileHash ($sha)" }
+Write-Host 'verify: fresh image matches build.txt, SHA-256 agrees with Get-FileHash: ok'
 
 # v2.0 capture: the never-started image into a WIM that create --wim can deploy elsewhere
 $cap = "$PWD\vhd-capture.wim"
@@ -119,10 +126,15 @@ $img = Mount-DiskImage -ImagePath $file -PassThru
 try {
   $letter = ($img | Get-Disk | Get-Partition | Get-Volume | Where-Object DriveLetter).DriveLetter
   New-Item -ItemType Directory -Force "${letter}:\Users\someone" | Out-Null
+  Add-Content "${letter}:\WinRustGame\rs-vhd.exe" 'x'
 } finally { Dismount-DiskImage -ImagePath $file | Out-Null }
 $code = V @('capture', '--out', "$PWD\vhd-capture2.wim", '--yes') vhd-cap-used.txt
 if ($code -ne 1 -or (Test-Path "$PWD\vhd-capture2.wim")) { throw "capture of a signed-in image exited with $code (expected 1, no file)" }
 if (-not (Select-String -Quiet 'signed in to \(someone\)' vhd-cap-used.txt)) { throw 'capture refusal does not name the profile' }
+# a program changed inside the image (one byte added above): verify names it and exits 1
+$code = V @('verify') vhd-verify-bad.txt
+if ($code -ne 1 -or -not (Select-String -Quiet 'problem: rs-vhd\.exe changed' vhd-verify-bad.txt)) { throw "verify of a changed image exited with $code or did not name rs-vhd.exe" }
+Write-Host 'verify: changed program found: ok'
 
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--yes') vhd-again.txt
 if ($code -ne 1) { throw "second create exited with $code (expected 1)" }

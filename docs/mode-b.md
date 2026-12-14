@@ -90,6 +90,11 @@ WinRust 的 plugin-launcher.exe（放在 rs-vhd 旁边，或 `--winrust <路径>
 第一个管理员第一次登录 1 分钟后，它运行 `rs-env firstlogon recommended`：先删除自己，再装好整套环境，记录在 `C:\WinRustGame\first-logon.log`。
 装完注销再登录一次，WinRust 外壳就在了。还原：`rs-env restore --yes`。`capture` 打包的 WIM 也带着这一步。
 
+## v2.0 第四步：校验（`verify`）
+
+`rs-vhd verify`：只读挂上做好的 VHDX，按 `\WinRustGame\build.txt` 核对每个程序的大小和 SHA-256、精简记录、首次登录任务。
+全对返回 0；有改动或缺失就逐条列出、返回 1。做好后、`capture` 前、在别的电脑上从 WIM 部署后都可以跑。
+
 ## 待实体机验证
 
 1. Secure Boot、TPM 下能否从 VHDX 正常启动（同一台机器、同一套固件，预期可以）。

@@ -13,6 +13,8 @@
 //!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd capture --out <file.wim> [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
 //!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
+//! `rs-vhd verify`                              (v2.0) the made VHDX, attached read-only, against its build.txt: each program's
+//!     size and SHA-256, the trim list, the first-logon task. 0 when all match, 1 with each problem.
 //! `rs-vhd tune-image <dir> [--tier safe|recommended|aggressive] [--yes]`   (v1.2) rs-tune's service start modes and
 //!     policies written offline into the Windows image at <dir> (its SYSTEM and SOFTWARE hives); create --trim runs it
 //!     at the recommended tier. Same list and reasons as rs-tune; the image is not running, so nothing else changes.
@@ -43,9 +45,10 @@ mod win {
     use winrust_game::env::journal_dir;
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
-        FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
-        diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, needed_bytes, offline_mode, parse_record,
-        profiles, reg_query_dword, setup_complete, start_value, utf16_file, vhd_device,
+        FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
+        diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, needed_bytes,
+        offline_mode, parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, start_value, utf16_file, verify_tools,
+        vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -396,7 +399,6 @@ mod win {
     /// a SetupComplete.cmd keeps it, with the line added at the end.
     fn setup(letter: char, s: &Setup) -> Result<(), String> {
         let dest = format!(r"{letter}:\WinRustGame");
-        fs::copy(&s.winrust, format!(r"{dest}\plugin-launcher.exe")).map_err(|e| format!("{}: {e}", s.winrust.display()))?;
         fs::write(format!(r"{dest}\first-logon.xml"), utf16_file(&first_logon_task(&s.tier, s.search))).map_err(|e| e.to_string())?;
         let scripts = format!(r"{letter}:\Windows\Setup\Scripts");
         fs::create_dir_all(&scripts).map_err(|e| format!("{scripts}: {e}"))?;
@@ -410,7 +412,20 @@ mod win {
         Ok(())
     }
 
-    fn tools(letter: char, wim: &str, index: &str, trimmed: bool, setup: Option<&str>) -> Result<(), String> {
+    /// Size and SHA-256 (Windows' own BCrypt) of a file.
+    fn tool(path: &Path, name: &str) -> Result<Tool, String> {
+        use windows_sys::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
+        let data = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut h = [0u8; 32];
+        let len = u32::try_from(data.len()).map_err(|_| format!("{name} is over 4 GB"))?;
+        let st = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, std::ptr::null(), 0, data.as_ptr(), len, h.as_mut_ptr(), 32) };
+        if st != 0 {
+            return Err(format!("SHA-256 of {name} failed (0x{st:08x})"));
+        }
+        Ok(Tool { name: name.into(), size: data.len() as u64, sha256: h.iter().map(|b| format!("{b:02x}")).collect() })
+    }
+
+    fn tools(letter: char, wim: &str, index: &str, trimmed: bool, set: Option<&Setup>) -> Result<(), String> {
         let here = std::env::current_exe().map_err(|e| e.to_string())?;
         let here = here.parent().ok_or("no program folder")?;
         let dest = format!(r"{letter}:\WinRustGame");
@@ -419,16 +434,70 @@ mod win {
         for e in fs::read_dir(here).map_err(|e| e.to_string())?.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             if is_tool(&name) {
-                let n = fs::copy(e.path(), format!(r"{dest}\{name}")).map_err(|e| format!("{name}: {e}"))?;
-                copied.push((name, n));
+                let to = PathBuf::from(format!(r"{dest}\{name}"));
+                fs::copy(e.path(), &to).map_err(|e| format!("{name}: {e}"))?;
+                copied.push(tool(&to, &name)?);
             }
         }
-        copied.sort();
+        if let Some(s) = set {
+            let to = PathBuf::from(format!(r"{dest}\plugin-launcher.exe"));
+            fs::copy(&s.winrust, &to).map_err(|e| format!("{}: {e}", s.winrust.display()))?;
+            copied.push(tool(&to, "plugin-launcher.exe")?);
+        }
+        copied.sort_by(|a, b| a.name.cmp(&b.name));
         let wim_name = Path::new(wim).file_name().map_or(wim.into(), |f| f.to_string_lossy());
-        let m = build_manifest(env!("CARGO_PKG_VERSION"), &wim_name, index, trimmed, setup, &copied);
+        let m = build_manifest(env!("CARGO_PKG_VERSION"), &wim_name, index, trimmed, set.map(|s| s.tier.as_str()), &copied);
         fs::write(format!(r"{dest}\build.txt"), m).map_err(|e| e.to_string())?;
         println!("copied {} program(s) into the image's \\WinRustGame", copied.len());
         Ok(())
+    }
+
+    /// v2.0: the made VHDX, attached read-only, against its build.txt: every program there with the same size and
+    /// SHA-256, the trim list when it was trimmed, the first-logon task and its SetupComplete line when it has --setup.
+    fn verify() -> Result<i32, String> {
+        let Some(file) = recorded()?.into_iter().find_map(|r| if let Rec::File(f) = r { Some(f) } else { None }) else {
+            return Err("rs-vhd has made no VHDX to verify".into());
+        };
+        admin()?;
+        let letter = free_letter().ok_or("no free drive letter")?;
+        diskpart(&diskpart_attach_ro(&file, letter))?;
+        let res = (|| {
+            let dir = format!(r"{letter}:\WinRustGame");
+            let m = fs::read_to_string(format!(r"{dir}\build.txt"))
+                .map_err(|_| "no WinRustGame\\build.txt in the image (made without --tools)")?;
+            let (trim, setup, promised) = parse_manifest(&m);
+            let found: Vec<(String, Option<Tool>)> = promised
+                .iter()
+                .map(|p| {
+                    let f = PathBuf::from(format!(r"{dir}\{}", p.name));
+                    (p.name.clone(), f.is_file().then(|| tool(&f, &p.name)).transpose().ok().flatten())
+                })
+                .collect();
+            let mut bad = verify_tools(&promised, &found);
+            if trim && !Path::new(&format!(r"{letter}:\WinRustGame-trim.txt")).exists() {
+                bad.push("build.txt says trimmed but WinRustGame-trim.txt is missing".into());
+            }
+            if setup.is_some() {
+                if !Path::new(&format!(r"{dir}\first-logon.xml")).exists() {
+                    bad.push("first-logon.xml missing".into());
+                }
+                let sc = fs::read_to_string(format!(r"{letter}:\Windows\Setup\Scripts\SetupComplete.cmd")).unwrap_or_default();
+                if !sc.contains(&setup_complete()) {
+                    bad.push("SetupComplete.cmd does not register the first-logon task".into());
+                }
+            }
+            println!("{}", m.trim_end());
+            Ok::<_, String>((promised.len(), bad))
+        })();
+        diskpart(&diskpart_detach(&file))?;
+        let (n, bad) = res?;
+        if bad.is_empty() {
+            println!("verified: {n} program(s) match build.txt{}", if n == 0 { " (it lists none)" } else { "" });
+            Ok(0)
+        } else {
+            bad.iter().for_each(|b| println!("problem: {b}"));
+            Ok(1)
+        }
     }
 
     /// v2.0: the VHDX's Windows, trimmed and with the programs, as a WIM that `create --wim` deploys on any machine.
@@ -547,7 +616,7 @@ mod win {
         );
         let trimmed = applied
             .and_then(|_| if trimming { trim(letter) } else { Ok(()) })
-            .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref().map(|s| s.tier.as_str())) } else { Ok(()) })
+            .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref()) } else { Ok(()) })
             .and_then(|_| set.as_ref().map_or(Ok(()), |s| setup(letter, s)));
         diskpart(&diskpart_detach(&file))?;
         trimmed?;
@@ -644,9 +713,10 @@ mod win {
             }
             Some("remove") => return remove(yes),
             Some("capture") => return capture(args, yes),
+            Some("verify") => return verify(),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--yes] | capture --out <file.wim> [--yes] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--yes] | capture --out <file.wim> [--yes] | verify | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }

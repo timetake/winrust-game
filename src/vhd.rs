@@ -66,6 +66,11 @@ pub fn diskpart_attach(file: &str, letter: char) -> String {
     format!("select vdisk file=\"{file}\"\nattach vdisk\nselect partition 1\nassign letter={letter}\nexit\n")
 }
 
+/// The same, read-only (verify): nothing in the image can change.
+pub fn diskpart_attach_ro(file: &str, letter: char) -> String {
+    diskpart_attach(file, letter).replace("attach vdisk\n", "attach vdisk readonly\n")
+}
+
 /// Folders in the image's \Users that mean someone has signed in to it: a captured image must be the one that has
 /// never started, because a started Windows is tied to its first machine until it is generalized (sysprep).
 pub fn profiles(names: &[String]) -> Vec<String> {
@@ -186,16 +191,57 @@ pub fn is_tool(file: &str) -> bool {
     f.starts_with("rs-") && f.ends_with(".exe")
 }
 
-/// `WinRustGame\build.txt` in the image: what it was built from, so the same command gives the same image again.
-pub fn build_manifest(version: &str, wim: &str, index: &str, trimmed: bool, setup: Option<&str>, tools: &[(String, u64)]) -> String {
+/// `WinRustGame\build.txt` in the image: what it was built from, so the same command gives the same image again, and
+/// each program's size and SHA-256, so `rs-vhd verify` can show the image still holds exactly those programs.
+pub fn build_manifest(version: &str, wim: &str, index: &str, trimmed: bool, setup: Option<&str>, tools: &[Tool]) -> String {
     let mut t = format!("rs-vhd {version}\nimage {wim} index {index}\ntrim {}\n", if trimmed { "yes" } else { "no" });
     if let Some(tier) = setup {
         t += &format!("setup {tier}\n");
     }
-    for (name, size) in tools {
-        t += &format!("tool {name} {size}\n");
+    for x in tools {
+        t += &format!("tool {} {} {}\n", x.name, x.size, x.sha256);
     }
     t
+}
+
+/// One program in the image: file name, size in bytes, SHA-256 in lower-case hex.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tool {
+    pub name: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+/// What build.txt promises: (trimmed, setup tier, programs).
+pub fn parse_manifest(t: &str) -> (bool, Option<String>, Vec<Tool>) {
+    let (mut trim, mut setup, mut tools) = (false, None, vec![]);
+    for l in t.lines() {
+        let w: Vec<&str> = l.split_whitespace().collect();
+        match w[..] {
+            ["trim", v] => trim = v == "yes",
+            ["setup", v] => setup = Some(v.to_owned()),
+            ["tool", n, size, hash] => tools.push(Tool { name: n.into(), size: size.parse().unwrap_or(0), sha256: hash.into() }),
+            ["tool", n, size] => tools.push(Tool { name: n.into(), size: size.parse().unwrap_or(0), sha256: String::new() }),
+            _ => {}
+        }
+    }
+    (trim, setup, tools)
+}
+
+/// Each promised program against what is in the image now (None: missing). Empty when all match.
+pub fn verify_tools(promised: &[Tool], found: &[(String, Option<Tool>)]) -> Vec<String> {
+    let mut bad = vec![];
+    for p in promised {
+        match found.iter().find(|(n, _)| *n == p.name).and_then(|(_, t)| t.as_ref()) {
+            None => bad.push(format!("{} missing", p.name)),
+            Some(t) if p.sha256.is_empty() => bad.push(format!("{} has no SHA-256 in build.txt (made before 2.0.0-alpha.5)", t.name)),
+            Some(t) if t.size != p.size || t.sha256 != p.sha256 => {
+                bad.push(format!("{} changed ({} bytes, sha256 {})", p.name, t.size, t.sha256))
+            }
+            Some(_) => {}
+        }
+    }
+    bad
 }
 
 /// The scheduled task that installs the environment at the first sign-in (v2.0 `create --setup`).
@@ -281,9 +327,22 @@ mod tests {
     fn tools_and_manifest() {
         assert!(is_tool("rs-session.exe") && is_tool("RS-VHD.EXE"));
         assert!(!is_tool("rs-session.pdb") && !is_tool("WinRust.exe") && !is_tool("rs-.txt"));
-        let m = build_manifest("2.0.0", "install.wim", "6", true, None, &[("rs-vhd.exe".into(), 1000)]);
-        assert_eq!(m, "rs-vhd 2.0.0\nimage install.wim index 6\ntrim yes\ntool rs-vhd.exe 1000\n");
-        assert!(build_manifest("2.0.0", "a.wim", "1", false, Some("safe"), &[]).ends_with("trim no\nsetup safe\n"));
+        let t = Tool { name: "rs-vhd.exe".into(), size: 1000, sha256: "ab12".into() };
+        let m = build_manifest("2.0.0", "install.wim", "6", true, None, std::slice::from_ref(&t));
+        assert_eq!(m, "rs-vhd 2.0.0\nimage install.wim index 6\ntrim yes\ntool rs-vhd.exe 1000 ab12\n");
+        let m2 = build_manifest("2.0.0", "a.wim", "1", false, Some("safe"), &[]);
+        assert!(m2.ends_with("trim no\nsetup safe\n"));
+        assert_eq!(parse_manifest(&m), (true, None, vec![t.clone()]));
+        assert_eq!(parse_manifest(&m2), (false, Some("safe".into()), vec![]));
+        let other = Tool { sha256: "ff00".into(), ..t.clone() };
+        assert!(verify_tools(std::slice::from_ref(&t), &[("rs-vhd.exe".into(), Some(t.clone()))]).is_empty());
+        assert_eq!(
+            verify_tools(std::slice::from_ref(&t), &[("rs-vhd.exe".into(), Some(other))]),
+            ["rs-vhd.exe changed (1000 bytes, sha256 ff00)"]
+        );
+        assert_eq!(verify_tools(std::slice::from_ref(&t), &[("rs-vhd.exe".into(), None)]), ["rs-vhd.exe missing"]);
+        let old = parse_manifest("tool rs-vhd.exe 1000\n").2;
+        assert!(verify_tools(&old, &[("rs-vhd.exe".into(), Some(t))])[0].contains("no SHA-256"));
     }
 
     #[test]

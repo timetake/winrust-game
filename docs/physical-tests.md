@@ -26,6 +26,7 @@ CI 只能证明能编译、能切换、能还原，**不能证明性能变好**�
 
 1. `rs-vhd check --on <没加密的分区>`，看有没有 problem。
 2. 管理员：`rs-vhd create --wim <ISO 里的 install.wim> --on <分区> --index <你的版本> --trim --setup recommended --yes`（`--trim`：第一次开机前删 13 个预装应用，并写入推荐档的服务和策略；`--setup`：rs-vhd 同一文件夹里的程序和 plugin-launcher.exe 复制进镜像的 C:\WinRustGame，第一次登录后自动装好环境）。
+   做完先跑一次 `rs-vhd verify`，应该打印 verified。
 3. 重启，启动菜单选 “WinRust Game”，完成初始设置；登录后等 1～2 分钟，看 `C:\WinRustGame\first-logon.log` 最后一行是 installed，注销再登录一次；装显卡驱动、Riot 客户端，进一局 Valorant（看 Vanguard 是否正常）。
 4. 两边各跑 `rs-bench idle 60 --env physical`，并记一次同一个游戏的加载时间。
    进去以后管理员跑 `rs-bench boot --out vhd-boot.json`，回到原系统也跑一次 `rs-bench boot --out host-boot.json`，再 `rs-bench diff host-boot.json vhd-boot.json` 对比开机时间（只读）。
