@@ -298,6 +298,8 @@ jobs:
           if (@($watch | Select-String "desktop \d+x\d+ -> $size").Count -lt 1 -or @($watch | Select-String "desktop $size -> ").Count -lt 1) { throw 'watch did not log the change and the way back' }
           if ($cpu -gt 1000) { throw "watch used $cpu ms CPU in 20 s" }
           if (-not ($watch | Select-String 'program switch\(es\)$')) { throw 'watch summary line changed' }
+          # alpha.49: when a program came to the front, the verdict states METRICS section 3's target (no display change)
+          if (($watch | Select-String ', [1-9]\d* program switch\(es\)$') -and -not ($watch | Select-String 'changed a display; .*target none')) { $watch; throw 'watch: switch verdict without its target' }
           if (-not ($watch | Select-String ': (never went black|went black \d+ time)')) { throw 'watch gave no per-display verdict' }
           # alpha.40: the same lines in a file baseline.cmd packs
           $wl = Get-Content "$env:LOCALAPPDATA\WinRust\display-watch.txt"

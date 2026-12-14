@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.49（2026-12-14）
+
+- v1.4：`rs-display watch` 的切换结论行写上 METRICS.md 第 3 节的目标：桌面已是游戏分辨率时，Alt+Tab 不应改动任何显示器
+  （没改写 met，改了写 not met 和最慢多久稳定）。METRICS.md 的“超过噪声”改成和 `rs-bench ab` 一样的判法（差大于组内最大减最小）。
+  类型：**已实现**；CI 验证格式，实际结论待实体机。
+
 ## v2.0.0-alpha.48（2026-12-14）
 
 - `frames.cmd` 的结果放进 frames 文件夹；`baseline.cmd` 把它们一起打包，并且 a 开头（不开）和 b 开头（开）的都在时，

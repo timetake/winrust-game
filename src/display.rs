@@ -114,11 +114,11 @@ pub fn verdict(names: &[String], log: &[(u128, Option<String>)]) -> Vec<String> 
     if !switches.is_empty() {
         out.push(match settle.iter().max() {
             Some(m) => format!(
-                "{} of {} program switch(es) changed a display; the slowest settled {m} ms after the switch",
+                "{} of {} program switch(es) changed a display; the slowest settled {m} ms after the switch; target none (desktop already the game size): not met",
                 settle.len(),
                 switches.len()
             ),
-            None => format!("none of {} program switch(es) changed a display", switches.len()),
+            None => format!("none of {} program switch(es) changed a display; target none: met", switches.len()),
         });
     }
     out
@@ -201,10 +201,10 @@ mod tests {
             [
                 "DISPLAY1: never went black",
                 "DISPLAY2: went black 1 time(s) (signal changed)",
-                "2 of 3 program switch(es) changed a display; the slowest settled 300 ms after the switch",
+                "2 of 3 program switch(es) changed a display; the slowest settled 300 ms after the switch; target none (desktop already the game size): not met",
             ]
         );
-        assert_eq!(verdict(&names[..1], &[(5, None)])[1], "none of 1 program switch(es) changed a display");
+        assert_eq!(verdict(&names[..1], &[(5, None)])[1], "none of 1 program switch(es) changed a display; target none: met");
         assert_eq!(verdict(&names[..1], &[]), ["DISPLAY1: never went black"]);
     }
 
