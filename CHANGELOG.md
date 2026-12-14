@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.6（2026-12-14）
+
+- 实体机测试一次下载：CI 多出一个 **`winrust-game-kit`** 包，只在构建和外壳测试都通过后生成。里面是全部 rs-* 程序、
+  CI 测过的 WinRust plugin-launcher.exe（固定版本，插件都内嵌）、实体机测试清单，和写着版本与每个文件 SHA-256 的 `KIT.txt`。
+  以前要自己按 shell-swap.md 构建 WinRust 才能做第 2、5、7、8 项，现在解压就能做。类型：**已实现**（打包）。
+
 ## v2.0.0-alpha.5（2026-12-14）
 
 - v2.0 “可校验”：`build.txt` 里每个程序除了大小，还记 SHA-256（用 Windows 自己的 BCrypt 算，不加依赖），

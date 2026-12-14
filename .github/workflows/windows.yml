@@ -402,6 +402,45 @@ jobs:
             components-ci.json
             env-*.json
             env-*.txt
+      # WinRust's launcher as tested above, for the kit (it embeds every plugin, so it is the only WinRust file needed)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-launcher
+          path: winrust/target/release/plugin-launcher.exe
+
+  # Everything the physical tests need in one download: the rs-* programs, WinRust's launcher at the pinned commit
+  # and the test list. Only after build and shell passed.
+  kit:
+    needs: [build, shell]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rs-game
+          path: kit
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-launcher
+          path: kit
+      - name: Put the kit together
+        run: |
+          rm -f kit/frame-*.bmp kit/ci-idle.json
+          cp docs/physical-tests.md kit/
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          {
+            echo "WinRust Game $v ($GITHUB_SHA)"
+            echo "All in one folder: rs-env, rs-vhd --setup and rs-session find each other and plugin-launcher.exe here."
+            echo "Start with physical-tests.md. Every step undoes with one command; nothing changes until you add --yes."
+            echo
+            (cd kit && sha256sum *.exe)
+          } > kit/KIT.txt
+          ls -l kit
+          for f in rs-bench rs-tune rs-display rs-session rs-replay rs-env rs-vhd plugin-launcher; do test -s kit/$f.exe || { echo "missing $f.exe"; exit 1; }; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winrust-game-kit
+          path: kit/
 
   replay:
     runs-on: windows-latest

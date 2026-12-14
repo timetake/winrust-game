@@ -2,7 +2,9 @@
 
 CI 只能证明能编译、能切换、能还原，**不能证明性能变好**。下面这些只能在你的电脑上测。
 每项单独做，做完就还原，互不影响。工具都从 GitHub Actions 最新一次成功运行里取：
-`rs-game` artifact 里有 rs-bench、rs-tune、rs-display、rs-session、rs-replay、rs-env；WinRust 部件按 [shell-swap.md](shell-swap.md) 构建。
+下载一个就够：最新一次成功运行页面底部的 **`winrust-game-kit`**（2.0.0-alpha.6 起），解压到一个文件夹，里面有 rs-bench、rs-tune、rs-display、
+rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 测过的固定版本，所有插件都在里面）和这份清单，
+`KIT.txt` 里有版本和每个文件的 SHA-256。不用自己构建 WinRust。
 都不碰 Vanguard、VBS、内存完整性、安全启动。
 
 | # | 测什么 | 大约 | 要准备 | 记下哪些数 | 一条命令还原 | 详细步骤 |
