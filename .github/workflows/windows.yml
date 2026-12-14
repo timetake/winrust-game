@@ -434,6 +434,11 @@ jobs:
           Copy-Item tools\baseline.cmd target\release\
           # a KIT.txt like the kit job writes (sha256sum format), to check the kit check
           (Get-ChildItem target\release\rs-*.exe | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }) | Set-Content target\release\KIT.txt
+          # alpha.48: frames.cmd results in frames\ (a = without the change, b = with it) are packed with their A/B
+          New-Item -ItemType Directory -Force target\release\frames | Out-Null
+          Copy-Item frames.json target\release\frames\a1.json; Copy-Item frames.json target\release\frames\a2.json
+          & target\release\rs-bench.exe frames pm8.csv --app game.exe --out target\release\frames\b1.json
+          Copy-Item target\release\frames\b1.json target\release\frames\b2.json
           # a first snapshot named baseline, then the one checked below: its zip must carry the comparison
           $bo = cmd /c "target\release\baseline.cmd baseline 3" 2>&1
           if ("$bo" -match 'is not recognized') { $bo; throw 'baseline.cmd: a PowerShell command did not load' }
@@ -450,11 +455,13 @@ jobs:
           }
           $kc = Get-Content ci-base-unzip\ci-base\kit-check.txt
           if ("$kc" -notmatch '^kit: all \d+ programs match KIT\.txt$') { throw "kit check: $kc" }
+          $ab = Get-Content ci-base-unzip\ci-base\ab.txt
+          if (-not (Test-Path ci-base-unzip\ci-base\frames\b2.json) -or -not ($ab | Select-String '^avg_fps .*bigger than the spread$') -or -not ($ab | Select-String '\(2 vs 2 runs\)')) { $ab; throw 'baseline.cmd: frames or ab.txt' }
           $dv = Get-Content ci-base-unzip\ci-base\diff-vs-baseline.txt
           if (-not ($dv | Select-String '^\d+ of \d+ idle targets met') -or -not ($dv | Select-String '^processes .* target <= 60%: (met|not met)$')) { $dv; throw 'diff-vs-baseline.txt: no METRICS targets' }
           if (-not ($dv | Select-String '^idle\.json$') -or @($dv | Select-String '^\s+running only (before|after) \(\d+\)').Count -ne 4) { $dv; throw 'diff-vs-baseline.txt' }
           Remove-Item target\release\KIT.txt
-          Remove-Item -Recurse -Force target\release\ci-base, target\release\baseline, target\release\baseline.zip, $z, ci-base-unzip
+          Remove-Item -Recurse -Force target\release\frames, target\release\ci-base, target\release\baseline, target\release\baseline.zip, $z, ci-base-unzip
           "baseline.cmd: $($got.Count) files zipped: ok"
           # alpha.44 frames.cmd: no PresentMon on the CI VM, so only the two early exits are checked here
           Copy-Item tools\frames.cmd target\release\

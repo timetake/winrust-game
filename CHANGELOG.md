@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.48（2026-12-14）
+
+- `frames.cmd` 的结果放进 frames 文件夹；`baseline.cmd` 把它们一起打包，并且 a 开头（不开）和 b 开头（开）的都在时，
+  自动跑 `rs-bench ab` 写出 ab.txt。会话、回放开/关的 A/B 只要按 a1–a3、b1–b3 起名，最后发一个 zip。类型：**已实现**；CI 验证。
+
 ## v2.0.0-alpha.47（2026-12-14）
 
 - v1.3：`rs-session run 游戏.exe --eco-list history`（`auto` 也可以）直接用 `rs-session history` 给出的名单，开局时打印用了哪些。
