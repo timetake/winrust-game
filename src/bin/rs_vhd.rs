@@ -1,12 +1,15 @@
 //! rs-vhd (mode B): a second Windows 11 in a VHDX that boots natively, next to the current one. See docs/mode-b.md.
 //!
 //! `rs-vhd check --on <D:>`                      what decides whether it can go there (read-only)
-//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--trim] [--tools] [--yes]`
+//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--trim] [--tools] [--setup <tier>] [--yes]`
 //!     without --index lists the editions in the image; without --yes only prints the plan. With both (as admin):
 //!     fixed-size VHDX at <D:>\WinRustGame\game.vhdx (default 128 GB), the image written into it with DISM, and one
 //!     boot menu entry added last. --trim (v1.1) also removes preinstalled Store apps from the image before its
 //!     first start (list in winrust_game::vhd::TRIM_APPS; each can be put back from the Microsoft Store). --tools (v2.0)
 //!     copies the rs-*.exe programs next to rs-vhd into the image's \WinRustGame folder with build.txt (what it was built from).
+//!     --setup <safe|recommended|aggressive|none> [--search] [--winrust <exe>] (v2.0) also puts WinRust's launcher there and
+//!     makes the image's first start register a task that runs `rs-env firstlogon <tier>` once, at the first sign-in of
+//!     an administrator: the whole environment with no command typed (log in \WinRustGame\first-logon.log).
 //!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd capture --out <file.wim> [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
 //!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
@@ -40,8 +43,9 @@ mod win {
     use winrust_game::env::journal_dir;
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
-        Rec, TRIM_APPS, appx_to_remove, build_manifest, diskpart_attach, diskpart_create, diskpart_detach, guid, is_tool, needed_bytes,
-        offline_mode, parse_record, profiles, reg_query_dword, start_value, vhd_device,
+        FIRST_LOGON_TASK, Rec, TRIM_APPS, appx_to_remove, build_manifest, diskpart_attach, diskpart_create, diskpart_detach,
+        first_logon_task, guid, is_tool, needed_bytes, offline_mode, parse_record, profiles, reg_query_dword, setup_complete, start_value,
+        utf16_file, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -336,7 +340,52 @@ mod win {
     }
 
     /// The environment's programs into the image, with a note of what the image was built from.
-    fn tools(letter: char, wim: &str, index: &str, trimmed: bool) -> Result<(), String> {
+    /// --setup: what the first sign-in installs (rs-env firstlogon <tier>) and WinRust's launcher to install it with.
+    struct Setup {
+        tier: String,
+        search: bool,
+        winrust: PathBuf,
+    }
+    fn setup_opts(args: &[String]) -> Result<Option<Setup>, String> {
+        let Some(tier) = opt(args, "--setup") else { return Ok(None) };
+        if tier != "none" && Tier::parse(tier).is_none() {
+            return Err("--setup takes safe, recommended, aggressive or none (the rs-tune tier)".into());
+        }
+        let winrust =
+            match opt(args, "--winrust") {
+                Some(p) => PathBuf::from(p),
+                None => {
+                    let here = std::env::current_exe().map_err(|e| e.to_string())?;
+                    let dir = here.parent().ok_or("no program folder")?.to_path_buf();
+                    ["plugin-launcher.exe", "WinRust.exe"].iter().map(|n| dir.join(n)).find(|p| p.exists()).ok_or(
+                        "--setup needs WinRust's plugin-launcher.exe next to rs-vhd.exe (or --winrust <path>); it goes into the image",
+                    )?
+                }
+            };
+        if !winrust.is_file() {
+            return Err(format!("{} not found", winrust.display()));
+        }
+        Ok(Some(Setup { tier: tier.to_owned(), search: args.iter().any(|a| a == "--search"), winrust }))
+    }
+    /// Windows' first start runs SetupComplete.cmd, which registers the first-sign-in task; an image that already has
+    /// a SetupComplete.cmd keeps it, with the line added at the end.
+    fn setup(letter: char, s: &Setup) -> Result<(), String> {
+        let dest = format!(r"{letter}:\WinRustGame");
+        fs::copy(&s.winrust, format!(r"{dest}\plugin-launcher.exe")).map_err(|e| format!("{}: {e}", s.winrust.display()))?;
+        fs::write(format!(r"{dest}\first-logon.xml"), utf16_file(&first_logon_task(&s.tier, s.search))).map_err(|e| e.to_string())?;
+        let scripts = format!(r"{letter}:\Windows\Setup\Scripts");
+        fs::create_dir_all(&scripts).map_err(|e| format!("{scripts}: {e}"))?;
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(format!(r"{scripts}\SetupComplete.cmd"))
+            .map_err(|e| format!("SetupComplete.cmd: {e}"))?;
+        f.write_all(setup_complete().as_bytes()).map_err(|e| e.to_string())?;
+        println!("first sign-in installs the environment (task {FIRST_LOGON_TASK}, rs-env firstlogon {})", s.tier);
+        Ok(())
+    }
+
+    fn tools(letter: char, wim: &str, index: &str, trimmed: bool, setup: Option<&str>) -> Result<(), String> {
         let here = std::env::current_exe().map_err(|e| e.to_string())?;
         let here = here.parent().ok_or("no program folder")?;
         let dest = format!(r"{letter}:\WinRustGame");
@@ -351,7 +400,7 @@ mod win {
         }
         copied.sort();
         let wim_name = Path::new(wim).file_name().map_or(wim.into(), |f| f.to_string_lossy());
-        let m = build_manifest(env!("CARGO_PKG_VERSION"), &wim_name, index, trimmed, &copied);
+        let m = build_manifest(env!("CARGO_PKG_VERSION"), &wim_name, index, trimmed, setup, &copied);
         fs::write(format!(r"{dest}\build.txt"), m).map_err(|e| e.to_string())?;
         println!("copied {} program(s) into the image's \\WinRustGame", copied.len());
         Ok(())
@@ -427,7 +476,8 @@ mod win {
         println!("  1. fixed {size} GB VHDX {file}");
         println!("  2. DISM writes image {index} of {wim} into it");
         let trimming = args.iter().any(|a| a == "--trim");
-        let with_tools = args.iter().any(|a| a == "--tools");
+        let set = setup_opts(args)?;
+        let with_tools = set.is_some() || args.iter().any(|a| a == "--tools");
         if trimming {
             let names: Vec<&str> = TRIM_APPS.iter().map(|(_, n)| *n).collect();
             println!(
@@ -437,6 +487,14 @@ mod win {
         }
         if with_tools {
             println!("  2d. copy the rs-*.exe programs next to rs-vhd into the image's \\WinRustGame folder and write build.txt there");
+        }
+        if let Some(s) = &set {
+            println!(
+                "  2e. also WinRust's {} as plugin-launcher.exe, and at the first sign-in of an administrator: rs-env firstlogon {}{} (once, as that user, elevated)",
+                s.winrust.display(),
+                s.tier,
+                if s.search { " --search" } else { "" }
+            );
         }
         println!("  3. boot menu entry \"{name}\" copied from the current one, device {dev}, added last (default unchanged)");
         println!("undo: rs-vhd remove --yes");
@@ -462,7 +520,8 @@ mod win {
         );
         let trimmed = applied
             .and_then(|_| if trimming { trim(letter) } else { Ok(()) })
-            .and_then(|_| if with_tools { tools(letter, wim, index, trimming) } else { Ok(()) });
+            .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref().map(|s| s.tier.as_str())) } else { Ok(()) })
+            .and_then(|_| set.as_ref().map_or(Ok(()), |s| setup(letter, s)));
         diskpart(&diskpart_detach(&file))?;
         trimmed?;
         let out = bcdedit(&["/copy", "{current}", "/d", name])?;
@@ -560,7 +619,7 @@ mod win {
             Some("capture") => return capture(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--yes] | capture --out <file.wim> [--yes] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--yes] | capture --out <file.wim> [--yes] | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }

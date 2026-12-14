@@ -6,6 +6,8 @@
 //!     WinRust's shell (topbar, rust-explorer), Task Manager (rtaskmgr-win32) and Settings (rust-settings), with
 //!     --search also rust-search. Each step is written down before it runs; then the anti-cheat check.
 //! `rs-env restore [--yes]`                          undoes exactly what install did, newest first
+//! `rs-env firstlogon [tier] [--search] [--winrust <exe>]`   (v2.0) what an image made with `rs-vhd create --setup` runs at
+//!     its first sign-in: deletes that one-time task first (so it never runs twice), then `install <tier> --yes`.
 //!
 //! rs-env changes nothing itself: rs-tune and WinRust's installer make every change and keep their own journals.
 //! A plugin that was installed before, or rs-tune changes made before, are left alone and are not undone.
@@ -153,6 +155,15 @@ mod win {
                     return Ok(1);
                 }
             }
+            Some("firstlogon") => {
+                let task = winrust_game::vhd::FIRST_LOGON_TASK;
+                let gone = Command::new("schtasks.exe").args(["/delete", "/tn", task, "/f"]).output().is_ok_and(|o| o.status.success());
+                println!("first sign-in: task {task} {}", if gone { "deleted" } else { "not there" });
+                let mut a = args.to_vec();
+                a[0] = "install".into();
+                a.push("--yes".into());
+                return run_cmd(&a);
+            }
             Some("restore") => {
                 let done = recorded()?;
                 if done.is_empty() {
@@ -190,7 +201,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-env status | install [safe|recommended|aggressive|none] [--search] [--winrust <exe>] [--yes] | restore [--yes]"
+                    "usage: rs-env status | install [safe|recommended|aggressive|none] [--search] [--winrust <exe>] [--yes] | restore [--yes] | firstlogon [tier] [--search] [--winrust <exe>]"
                 );
                 return Ok(2);
             }

@@ -3,6 +3,8 @@
 # image captured here stands in for a Windows 11 install.wim (the steps are the same, only the size differs).
 $ErrorActionPreference = 'Stop'
 $vhd = (Resolve-Path target\release\rs-vhd.exe).Path
+$rsvhdCopy = "$PWD\vhd-fake-launcher.exe" # stands in for WinRust's plugin-launcher.exe (--setup only copies it)
+Copy-Item $vhd $rsvhdCopy
 $record = "$env:ProgramFiles\WinRust Game\journal\game-vhd.txt"
 
 function V([string[]]$a, $log) {
@@ -53,7 +55,7 @@ if ($code -or (Test-Path $file) -or (Test-Path $record)) { throw "remove after a
 Write-Host 'failed create cleaned up by remove: ok'
 
 $t = [Diagnostics.Stopwatch]::StartNew()
-$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--name', 'WinRust Game CI', '--tools', '--yes') vhd-create.txt
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--name', 'WinRust Game CI', '--tools', '--setup', 'recommended', '--winrust', $rsvhdCopy, '--yes') vhd-create.txt
 $createSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "create exited with $code" }
 $rec = Get-Content $record
@@ -76,7 +78,23 @@ try {
   $build = Get-Content "${letter}:\WinRustGame\build.txt"
   Write-Host "build.txt: $($build -join ' | ')"
   if (-not ($build -contains 'image vhd-tiny.wim index 1') -or -not ($build -match '^tool rs-vhd\.exe \d+$')) { throw "--tools: build.txt is wrong: $($build -join ' | ')" }
+  # v2.0 --setup: the launcher, the task and the line in SetupComplete.cmd that registers it at the first start
+  if (-not ($build -contains 'setup recommended')) { throw '--setup: build.txt has no setup line' }
+  if ((Get-Item "${letter}:\WinRustGame\plugin-launcher.exe").Length -ne (Get-Item $rsvhdCopy).Length) { throw '--setup: launcher not copied' }
+  $sc = Get-Content "${letter}:\Windows\Setup\Scripts\SetupComplete.cmd" -Raw
+  Write-Host "SetupComplete.cmd: $sc"
+  if ($sc -notmatch [regex]::Escape('schtasks.exe /create /tn "\WinRust Game\First logon" /xml "%SystemDrive%\WinRustGame\first-logon.xml" /f')) { throw '--setup: SetupComplete.cmd is wrong' }
+  Copy-Item "${letter}:\WinRustGame\first-logon.xml" vhd-first-logon.xml
 } finally { Dismount-DiskImage -ImagePath $file | Out-Null }
+# the task XML from the image, registered here under another name: Task Scheduler must accept it as written
+schtasks.exe /create /tn '\WinRust Game CI\First logon' /xml vhd-first-logon.xml /f
+if ($LASTEXITCODE) { throw "schtasks refused the image's first-logon.xml ($LASTEXITCODE)" }
+$task = Get-ScheduledTask -TaskPath '\WinRust Game CI\' -TaskName 'First logon'
+$p = $task.Principal; $a = $task.Actions[0]; $tr = $task.Triggers[0]
+Write-Host "task: trigger $($tr.CimClass.CimClassName) delay $($tr.Delay), group $($p.GroupId), run level $($p.RunLevel), $($a.Execute) $($a.Arguments)"
+Unregister-ScheduledTask -TaskPath '\WinRust Game CI\' -TaskName 'First logon' -Confirm:$false
+if ($tr.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or $p.RunLevel -ne 'Highest' -or $p.GroupId -notmatch 'Administrators|S-1-5-32-544' -or $a.Arguments -notmatch 'rs-env\.exe" firstlogon recommended >') { throw 'first-logon task registered with the wrong settings' }
+Write-Host 'first-logon task: accepted by Task Scheduler, logon trigger, administrators, elevated: ok'
 
 # v2.0 capture: the never-started image into a WIM that create --wim can deploy elsewhere
 $cap = "$PWD\vhd-capture.wim"

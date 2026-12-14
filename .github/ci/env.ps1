@@ -103,6 +103,14 @@ $b1 = Bench 'whole environment' env-installed.json
 
 $code = Env @('install', 'recommended', '--yes') env-again.txt
 if ($code -ne 1) { throw "second install exited with $code (expected 1: already installed)" }
+# v2.0 firstlogon: deletes the one-time task before it installs anything, so the task never runs twice
+schtasks.exe /create /tn '\WinRust Game\First logon' /sc once /st 23:59 /tr 'cmd.exe /c exit' /ru SYSTEM /f | Out-Null
+if ($LASTEXITCODE) { throw 'could not register a stand-in first-logon task' }
+$code = Env @('firstlogon', 'recommended') env-firstlogon.txt
+if ($code -ne 1) { throw "firstlogon on an installed system exited with $code (expected 1: already installed)" }
+if (-not (Select-String -Quiet 'First logon deleted' env-firstlogon.txt)) { throw 'firstlogon did not delete its task' }
+if (Get-ScheduledTask -TaskPath '\WinRust Game\' -TaskName 'First logon' -ErrorAction SilentlyContinue) { throw 'first-logon task still there' }
+Write-Host 'firstlogon: task deleted first, then install (refused here, already installed): ok'
 
 $t = [Diagnostics.Stopwatch]::StartNew()
 $code = Env @('restore', '--yes') env-restore.txt

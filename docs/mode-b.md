@@ -73,6 +73,13 @@ bcdedit /displayorder {id} /addlast
 `create --trim --tools` 做好、**还没开机**时：`rs-vhd capture --out D:\winrust-game.wim --yes`。之后在任何电脑上
 `rs-vhd create --wim D:\winrust-game.wim --index 1 --on D: --yes` 得到一样的系统。开过机、登录过的不能打包（要 sysprep，这里不做）。
 
+## v2.0 第三步：第一次登录自动装好（`--setup`）
+
+`create` 加 `--setup recommended`（或 safe / aggressive / none，是 rs-tune 的档；加 `--search` 也装 rust-search）：
+WinRust 的 plugin-launcher.exe（放在 rs-vhd 旁边，或 `--winrust <路径>`）也复制进镜像。第一次开机做完初始设置后 Windows 注册一个计划任务，
+第一个管理员第一次登录 1 分钟后，它运行 `rs-env firstlogon recommended`：先删除自己，再装好整套环境，记录在 `C:\WinRustGame\first-logon.log`。
+装完注销再登录一次，WinRust 外壳就在了。还原：`rs-env restore --yes`。`capture` 打包的 WIM 也带着这一步。
+
 ## 待实体机验证
 
 1. Secure Boot、TPM 下能否从 VHDX 正常启动（同一台机器、同一套固件，预期可以）。

@@ -144,12 +144,59 @@ pub fn is_tool(file: &str) -> bool {
 }
 
 /// `WinRustGame\build.txt` in the image: what it was built from, so the same command gives the same image again.
-pub fn build_manifest(version: &str, wim: &str, index: &str, trimmed: bool, tools: &[(String, u64)]) -> String {
+pub fn build_manifest(version: &str, wim: &str, index: &str, trimmed: bool, setup: Option<&str>, tools: &[(String, u64)]) -> String {
     let mut t = format!("rs-vhd {version}\nimage {wim} index {index}\ntrim {}\n", if trimmed { "yes" } else { "no" });
+    if let Some(tier) = setup {
+        t += &format!("setup {tier}\n");
+    }
     for (name, size) in tools {
         t += &format!("tool {name} {size}\n");
     }
     t
+}
+
+/// The scheduled task that installs the environment at the first sign-in (v2.0 `create --setup`).
+pub const FIRST_LOGON_TASK: &str = r"\WinRust Game\First logon";
+
+/// Windows runs `Windows\Setup\Scripts\SetupComplete.cmd` as SYSTEM once, at the end of the image's first start and
+/// before anyone signs in. It only registers the task; the install itself needs the signed-in user (WinRust's shell
+/// is set per user), so it runs then.
+pub fn setup_complete() -> String {
+    format!("schtasks.exe /create /tn \"{FIRST_LOGON_TASK}\" /xml \"%SystemDrive%\\WinRustGame\\first-logon.xml\" /f\r\n")
+}
+
+/// Task Scheduler XML: at the first sign-in of an administrator (the group by SID, so any Windows language), one
+/// minute in so Windows' own first-sign-in setup is done, elevated, `rs-env firstlogon <tier>` with its output in
+/// `WinRustGame\first-logon.log`. rs-env deletes the task before it installs anything, so it runs once.
+pub fn first_logon_task(tier: &str, search: bool) -> String {
+    let search = if search { " --search" } else { "" };
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>WinRust Game: installs the environment once at the first sign-in, then removes itself.</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><Delay>PT1M</Delay></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><GroupId>S-1-5-32-544</GroupId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT1H</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec>
+    <Command>%SystemRoot%\System32\cmd.exe</Command>
+    <Arguments>/c ""%SystemDrive%\WinRustGame\rs-env.exe" firstlogon {tier}{search} &gt; "%SystemDrive%\WinRustGame\first-logon.log" 2&gt;&amp;1"</Arguments>
+  </Exec></Actions>
+</Task>
+"#
+    )
+}
+
+/// UTF-16LE with a byte order mark, the encoding schtasks /xml reads.
+pub fn utf16_file(text: &str) -> Vec<u8> {
+    let mut b = vec![0xFF, 0xFE];
+    text.replace("\r\n", "\n").replace('\n', "\r\n").encode_utf16().for_each(|u| b.extend(u.to_le_bytes()));
+    b
 }
 
 #[cfg(test)]
@@ -165,11 +212,22 @@ mod tests {
     }
 
     #[test]
+    fn first_logon() {
+        let x = first_logon_task("recommended", true);
+        assert!(x.contains("<GroupId>S-1-5-32-544</GroupId>") && x.contains("HighestAvailable") && x.contains("<LogonTrigger>"));
+        assert!(x.contains(r#"rs-env.exe" firstlogon recommended --search &gt; "#) && x.contains("2&gt;&amp;1"));
+        assert!(!first_logon_task("safe", false).contains("--search"));
+        assert!(setup_complete().contains(r#"/tn "\WinRust Game\First logon" /xml "%SystemDrive%\WinRustGame\first-logon.xml""#));
+        assert_eq!(&utf16_file("a\nb")[..], &[0xFF, 0xFE, b'a', 0, b'\r', 0, b'\n', 0, b'b', 0]);
+    }
+
+    #[test]
     fn tools_and_manifest() {
         assert!(is_tool("rs-session.exe") && is_tool("RS-VHD.EXE"));
         assert!(!is_tool("rs-session.pdb") && !is_tool("WinRust.exe") && !is_tool("rs-.txt"));
-        let m = build_manifest("2.0.0", "install.wim", "6", true, &[("rs-vhd.exe".into(), 1000)]);
+        let m = build_manifest("2.0.0", "install.wim", "6", true, None, &[("rs-vhd.exe".into(), 1000)]);
         assert_eq!(m, "rs-vhd 2.0.0\nimage install.wim index 6\ntrim yes\ntool rs-vhd.exe 1000\n");
+        assert!(build_manifest("2.0.0", "a.wim", "1", false, Some("safe"), &[]).ends_with("trim no\nsetup safe\n"));
     }
 
     #[test]

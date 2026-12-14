@@ -1,5 +1,17 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.3（2026-12-14）
+
+- v2.0 第三步，第一次登录自动装好环境：`rs-vhd create ... --trim --setup recommended --yes`（`--setup` 包含 `--tools`）。
+  镜像里多放 WinRust 的 plugin-launcher.exe 和一个计划任务定义；Windows 第一次开机做完初始设置时运行
+  `Windows\Setup\Scripts\SetupComplete.cmd`，它注册这个任务；**第一个管理员第一次登录**后 1 分钟，任务以这个用户、提权运行
+  `rs-env firstlogon recommended`：先删掉任务自己（所以只跑一次），再 `rs-env install recommended --yes`，输出写在
+  `C:\WinRustGame\first-logon.log`。不用敲任何命令；还原照旧 `rs-env restore --yes`。类型：**已实现**。
+- 为什么放在登录时而不是开机时：WinRust 的外壳按用户设置（HKCU），开机时还没有用户。管理员组按 SID 写，任何语言的 Windows 都对。
+- CI 验证：镜像里有启动器、任务定义、SetupComplete.cmd 那一行和 build.txt 的 `setup recommended`；把镜像里的任务定义在 CI 机上注册一次，
+  任务计划程序接受，读回是登录触发、管理员组、最高权限、命令对；`rs-env firstlogon` 先删任务再安装（已装时拒绝）。
+  **真正的第一次开机和登录，待实体机第 8 项。**
+
 ## v2.0.0-alpha.2（2026-12-13）
 
 - v2.0 第二步，打包成可部署的 WIM：`rs-vhd capture --out D:\winrust-game.wim --yes` 把做好的 VHDX（精简过、带程序、**还没开过机**）
