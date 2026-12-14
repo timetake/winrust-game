@@ -253,13 +253,19 @@ jobs:
           if ($LASTEXITCODE) { throw "rs-display restore exited with $LASTEXITCODE" }
           $s2 = & $d status
           if ("$s2" -ne "$s0") { "before: $s0"; "after:  $s2"; throw 'display configuration differs after restore' }
+          # a program coming to the front is logged too (the runner may not let it take the front: reported, not required)
+          $np = Start-Process notepad -PassThru
+          Start-Sleep 3
+          Stop-Process $np -Force
           if (-not $w.WaitForExit(30000)) { throw 'rs-display watch did not end after --secs 20' }
           $watch = Get-Content watch.txt
           $watch
           $cpu = [math]::Round($w.TotalProcessorTime.TotalMilliseconds)
           if (@($watch | Select-String "desktop \d+x\d+ -> $size").Count -lt 1 -or @($watch | Select-String "desktop $size -> ").Count -lt 1) { throw 'watch did not log the change and the way back' }
           if ($cpu -gt 1000) { throw "watch used $cpu ms CPU in 20 s" }
-          "watch: both changes logged, $cpu ms CPU in 20 s"
+          if (-not ($watch | Select-String 'program switch\(es\)$')) { throw 'watch summary line changed' }
+          $fronts = @($watch | Select-String 'front: ').Count
+          "watch: both changes logged, $cpu ms CPU in 20 s, $fronts program switch line(s) (notepad.exe expected where the runner lets it come to the front)"
           @"
 
           ### rs-display on the CI VM (basic display adapter, one screen): set $size and restore (functional check only)

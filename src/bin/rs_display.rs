@@ -166,11 +166,52 @@ mod win {
 
     /// A hidden top-level window (message-only windows get no broadcasts) and its loop: one look per WM_DISPLAYCHANGE.
     /// Uses no CPU while nothing changes.
+    static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    static SWITCHES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    /// Which program came to the front, and whether its window covers a whole screen (a fullscreen game), so the display
+    /// changes line up with each Alt+Tab.
+    unsafe extern "system" fn on_foreground(
+        _: windows_sys::Win32::UI::Accessibility::HWINEVENTHOOK,
+        _: u32,
+        hwnd: windows_sys::Win32::Foundation::HWND,
+        _: i32,
+        _: i32,
+        _: u32,
+        _: u32,
+    ) {
+        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFOEXW, MonitorFromWindow};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowThreadProcessId};
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        let exe = winrust_common::proc::list().into_iter().find(|p| p.0 == pid).map_or_else(|| format!("pid {pid}"), |p| p.1);
+        let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let mut mi: MONITORINFOEXW = unsafe { std::mem::zeroed() };
+        mi.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+        let covers = unsafe {
+            GetWindowRect(hwnd, &mut r) != 0
+                && GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), (&mut mi as *mut MONITORINFOEXW).cast()) != 0
+        } && {
+            let m = mi.monitorInfo.rcMonitor;
+            (r.left, r.top, r.right, r.bottom) == (m.left, m.top, m.right, m.bottom)
+        };
+        let screen = if covers {
+            let n = mi.szDevice.iter().position(|&c| c == 0).unwrap_or(32);
+            format!(", covers {}", String::from_utf16_lossy(&mi.szDevice[..n]))
+        } else {
+            String::new()
+        };
+        SWITCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let t = T0.get().map_or(0, |t| t.elapsed().as_millis());
+        println!("+{}.{:03} s  front: {exe}{screen}", t / 1000, t % 1000);
+    }
+
     fn watch(secs: Option<u32>) -> Result<i32, String> {
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let mut last = displays(&query()?);
-        let t0 = Instant::now();
+        let t0 = *T0.get_or_init(Instant::now);
         println!(
             "watching {} display(s); Alt+Tab in and out of the game now{}",
             last.len(),
@@ -216,6 +257,16 @@ mod win {
             if let Some(s) = secs {
                 SetTimer(h, 1, s.saturating_mul(1000), None);
             }
+            // called on this thread while it waits for messages: no polling
+            let hook = windows_sys::Win32::UI::Accessibility::SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                std::ptr::null_mut(),
+                Some(on_foreground),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            );
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 match msg.message {
@@ -236,9 +287,15 @@ mod win {
                     }
                 }
             }
+            if !hook.is_null() {
+                windows_sys::Win32::UI::Accessibility::UnhookWinEvent(hook);
+            }
             DestroyWindow(h);
         }
-        println!("{looks} change(s), {signals} signal change(s) (a signal change is a screen going black)");
+        println!(
+            "{looks} change(s), {signals} signal change(s) (a signal change is a screen going black), {} program switch(es)",
+            SWITCHES.load(std::sync::atomic::Ordering::Relaxed)
+        );
         Ok(0)
     }
 

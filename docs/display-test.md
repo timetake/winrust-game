@@ -38,6 +38,8 @@ A、B 做的时候，另开一个终端先运行 `rs-display watch`，再去游�
 只有 desktop、moved、scaling 变化不会让显示器黑屏。最后一行是总数。把整段输出和录屏一起发给我：
 副屏如果有 SIGNAL 行，就是 Windows 在 Alt+Tab 时改了整个显示配置，能知道是哪一步；如果录屏里副屏闪了但这里没有 SIGNAL 行，
 那就不是换模式，而是合成器（DWM）重绘，要换另一条路查。没有变化时它不占 CPU。
+alpha.13 起还会打 `front: 程序名` 行：每次切到前台的程序，盖满整块屏时后面跟 `covers \\.\DISPLAY1`，
+这样能看出每次 SIGNAL 是紧跟在哪次 Alt+Tab 后面。
 
 ## 要记下的结果
 
