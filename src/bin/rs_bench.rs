@@ -3,6 +3,7 @@
 //! `rs-bench idle [seconds] [--env ci|physical] [--label text] [--out file]`  system snapshot as JSON
 //! `rs-bench frames <presentmon.csv> [--app game.exe] [--out file]`            frame-time statistics as JSON
 //! `rs-bench diff <before.json> <after.json>`                                  change of every shared number
+//! `rs-bench targets <stock-dir> <new-dir>`                                   METRICS.md idle targets met or not, from two `all` folders
 //! `rs-bench ab a1.csv a2.csv .. vs b1.csv b2.csv .. [--app game.exe]`  A/B over repeated PresentMon runs (or frames JSONs):
 //!     means, spread, and whether the change is bigger than the spread
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
@@ -11,7 +12,7 @@
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder,
 //!     plus not-microsoft.txt: the running drivers and services from other makers
 
-use winrust_game::bench::{ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes};
+use winrust_game::bench::{ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes, targets};
 #[cfg(windows)]
 use winrust_game::bench::{driver_report, not_microsoft, service_report};
 
@@ -115,6 +116,20 @@ fn main() {
                 "idle.json",
                 &sys::idle(secs, &opt(&args, "--env").unwrap_or_else(|| "physical".into()), &opt(&args, "--label").unwrap_or_default()),
             );
+        }
+        // two `all` folders, stock Windows first: METRICS.md section 1, each idle target met or not
+        Some("targets") if args.len() >= 3 => {
+            let f = |d: &str, n: &str| std::fs::read_to_string(format!("{d}/{n}")).ok();
+            let (a, b) = (f(&args[1], "idle.json"), f(&args[2], "idle.json"));
+            let (Some(a), Some(b)) = (a, b) else { fail("both folders need idle.json (from rs-bench all)") };
+            let boot = (f(&args[1], "boot.json"), f(&args[2], "boot.json"));
+            let boot = match &boot {
+                (Some(x), Some(y)) => Some((x.as_str(), y.as_str())),
+                _ => None,
+            };
+            for l in targets(&a, &b, boot) {
+                println!("{l}");
+            }
         }
         // two `all` folders (before and after a change, or stock Windows and the WinRust image): every file both have
         Some("diff") if args.len() >= 3 && std::path::Path::new(&args[1]).is_dir() => {

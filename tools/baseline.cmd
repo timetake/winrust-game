@@ -23,6 +23,7 @@ rs-session.exe history > "%name%\session-history-summary.txt"
 for %%f in (session-report.txt session-history.txt display-watch.txt replay\last.txt) do if exist "%LOCALAPPDATA%\WinRust\%%f" copy /y "%LOCALAPPDATA%\WinRust\%%f" "%name%\" > nul
 rem a later snapshot next to the first one: put the comparison in the zip too, nothing to type
 if /i not "%name%"=="baseline" if exist "baseline\idle.json" rs-bench.exe diff baseline "%name%" > "%name%\diff-vs-baseline.txt"
+if exist "%name%\diff-vs-baseline.txt" (echo.& rs-bench.exe targets baseline "%name%") >> "%name%\diff-vs-baseline.txt"
 if exist "%name%\diff-vs-baseline.txt" echo compared with the first snapshot: %name%\diff-vs-baseline.txt
 if exist "%name%.zip" del "%name%.zip"
 tar.exe -a -cf "%name%.zip" "%name%" || exit /b 1

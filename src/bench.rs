@@ -130,6 +130,45 @@ pub fn diff(a: &str, b: &str) -> Vec<(String, f64, f64, f64)> {
         .collect()
 }
 
+/// METRICS.md section 1 for two snapshots of the same PC (stock Windows first): each idle target met or not, then a count.
+/// `boot` is the pair of boot.json texts when both folders have one. Targets are relative to the first snapshot; one pair
+/// of snapshots is a hint, the claim needs repeated runs (`rs-bench ab`).
+pub fn targets(base: &str, new: &str, boot: Option<(&str, &str)>) -> Vec<String> {
+    let (a, b) = (json_numbers(base), json_numbers(new));
+    let get = |v: &[(String, f64)], k: &str| v.iter().find(|(n, _)| n == k).map(|x| x.1);
+    let mut out = vec![];
+    let (mut met, mut all) = (0, 0);
+    let mut row = |name: &str, x: f64, y: f64, ok: bool, rule: String| {
+        all += 1;
+        met += ok as usize;
+        let pct = if x == 0.0 { String::new() } else { format!("  ({:.0}%)", y / x * 100.0) };
+        out.push(format!("{name:<18}{x:>10.1} -> {y:<10.1}{pct:<8} target {rule}: {}", if ok { "met" } else { "not met" }));
+    };
+    for (k, share) in
+        [("processes", 60.0), ("threads", 70.0), ("handles", 70.0), ("commit_mb", 70.0), ("ram_used_mb", 70.0), ("services_running", 70.0)]
+    {
+        if let (Some(x), Some(y)) = (get(&a, k), get(&b, k)) {
+            row(k, x, y, y <= x * share / 100.0, format!("<= {share:.0}%"));
+        }
+    }
+    if let (Some(x), Some(y)) = (get(&a, "cpu_busy_pct"), get(&b, "cpu_busy_pct")) {
+        row("cpu_busy_pct", x, y, y <= 0.5 && y <= x, "<= 0.5 and not higher".into());
+    }
+    if let (Some(x1), Some(x2), Some(y1), Some(y2)) = (get(&a, "dpc_pct"), get(&a, "isr_pct"), get(&b, "dpc_pct"), get(&b, "isr_pct")) {
+        row("dpc+isr_pct", x1 + x2, y1 + y2, y1 + y2 <= x1 + x2, "not higher".into());
+    }
+    if let Some((ba, bb)) = boot {
+        let ms = |t: &str| json_numbers(t).into_iter().find(|(k, _)| k == "boot_ms").map(|x| x.1).filter(|v| *v > 0.0);
+        if let (Some(x), Some(y)) = (ms(ba), ms(bb)) {
+            row("boot_ms", x, y, y <= x, "not slower".into());
+        }
+    }
+    out.push(format!(
+        "{met} of {all} idle targets met (METRICS.md section 1); one pair of snapshots is a hint, repeat 3 times before calling it a result"
+    ));
+    out
+}
+
 /// A/B over repeated runs (e.g. three PresentMon runs without and three with a change): per key all files have, the mean
 /// of each side, the change, and whether the change is bigger than the spread (max - min) inside either side. A change
 /// inside the spread is not a result.
@@ -581,6 +620,18 @@ mod tests {
         assert_eq!(v[1], "  nvlddmkm  (NVIDIA Corporation)  C:\\x\\nvlddmkm.sys");
         assert_eq!(v[2], "  odd\"one  (no maker given)  odd.sys");
         assert_eq!(not_microsoft("services", "{}"), vec!["services running, not from Microsoft: 0"]);
+    }
+
+    #[test]
+    fn idle_targets() {
+        let a = "{\n  \"processes\": 200,\n  \"threads\": 3000,\n  \"handles\": 90000,\n  \"cpu_busy_pct\": 1.2,\n  \"dpc_pct\": 0.1,\n  \"isr_pct\": 0.1\n}";
+        let b = "{\n  \"processes\": 110,\n  \"threads\": 2500,\n  \"handles\": 60000,\n  \"cpu_busy_pct\": 0.4,\n  \"dpc_pct\": 0.3,\n  \"isr_pct\": 0\n}";
+        let v = targets(a, b, Some(("{\n  \"boot_ms\": 30000\n}", "{\n  \"boot_ms\": 0\n}")));
+        assert!(v[0].starts_with("processes") && v[0].contains("(55%)") && v[0].ends_with("target <= 60%: met"), "{}", v[0]);
+        assert!(v[1].starts_with("threads") && v[1].ends_with("not met"));
+        assert!(v[3].starts_with("cpu_busy_pct") && v[3].ends_with(": met"));
+        assert!(v[4].starts_with("dpc+isr_pct") && v[4].ends_with("not met"));
+        assert!(v[5].starts_with("3 of 5 idle targets met"), "{}", v[5]);
     }
 
     #[test]

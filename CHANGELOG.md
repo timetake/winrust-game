@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.43（2026-12-14）
+
+- `rs-bench targets <原版文件夹> <新文件夹>`：按 METRICS.md 第 1 节逐项写出空闲目标达到没有（进程数 ≤ 60%，线程、句柄、已提交、
+  已用内存、运行服务 ≤ 70%，空闲 CPU ≤ 0.5% 且不升，DPC+中断不升，开机不慢），最后一行写达到几项。
+  第二次 `baseline.cmd` 会把它附在 diff-vs-baseline.txt 末尾。一对快照只是参考，要重复 3 次。类型：**已实现**；CI 验证（输出格式；数值待实体机）。
+
 ## v2.0.0-alpha.42（2026-12-14）
 
 - `baseline.cmd 改后` 这类第二次快照：如果旁边已有第一次的 baseline 文件夹，自动跑 `rs-bench diff baseline 改后`，

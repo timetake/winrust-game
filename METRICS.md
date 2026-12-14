@@ -17,6 +17,8 @@
 | DPC + 中断时间 | 每核 DPC/中断时间，60 秒平均 | 不高于基线 |
 | 开机到桌面 | 系统诊断日志 BootTime（需管理员） | 不慢于基线 |
 
+两次 `rs-bench all` 的结果用 `rs-bench targets 原版 新` 逐项对照上表（alpha.43；第二次 baseline.cmd 自动附上）。
+
 ## 2. 游戏帧时间（PresentMon 采集 CSV，`rs-bench frames <csv>` 统计）
 
 同一游戏、同一场景、同一画质，每种配置至少 3 次、每次 ≥ 60 秒。
