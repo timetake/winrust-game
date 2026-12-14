@@ -32,7 +32,7 @@ mod win {
     use std::time::Instant;
     use windows_sys::Win32::Devices::Display::*;
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
-    use winrust_game::display::{Disp, View, aspect, changes, parse_size, resize, verdict};
+    use winrust_game::display::{Disp, View, aspect, changes, parse_size, resize, second_screens, verdict};
 
     type Config = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
 
@@ -319,6 +319,7 @@ mod win {
         ));
         let names: Vec<String> = last.iter().map(|d| d.name.clone()).collect();
         verdict(&names, &LOG.lock().unwrap()).iter().for_each(|l| say(l));
+        say(&second_screens(&last, &LOG.lock().unwrap()));
         Ok(0)
     }
 

@@ -302,6 +302,8 @@ jobs:
           # alpha.40: the same lines in a file baseline.cmd packs
           $wl = Get-Content "$env:LOCALAPPDATA\WinRust\display-watch.txt"
           if ($wl[0] -notmatch '^watching \d+ display' -or -not ($wl | Select-String ': (never went black|went black \d+ time)')) { $wl; throw 'display-watch.txt' }
+          # alpha.46: one line for the acceptance; the VM has one display
+          if (-not ($watch | Select-String '^second screen: only one display is on')) { $watch; throw 'watch: no second-screen line' }
           $fronts = @($watch | Select-String 'front: ').Count
           "watch: both changes logged, $cpu ms CPU in 20 s, $fronts program switch line(s) (notepad.exe expected where the runner lets it come to the front)"
           @"

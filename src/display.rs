@@ -124,6 +124,33 @@ pub fn verdict(names: &[String], log: &[(u128, Option<String>)]) -> Vec<String> 
     out
 }
 
+/// His acceptance for v1.4 in one line: the displays other than the main one (the one at 0,0) never go black on Alt+Tab.
+/// The signal log can only show the black-out kind of flicker; a stutter without a signal change needs his recording.
+pub fn second_screens(d: &[Disp], log: &[(u128, Option<String>)]) -> String {
+    let others: Vec<&Disp> = d.iter().filter(|x| (x.desk.x, x.desk.y) != (0, 0)).collect();
+    if others.is_empty() {
+        return "second screen: only one display is on, so this run cannot check it".into();
+    }
+    let black: Vec<String> = others
+        .iter()
+        .filter_map(|o| {
+            let k = log
+                .iter()
+                .filter(|(_, l)| l.as_deref().is_some_and(|l| l.starts_with(&format!("{}:", o.name)) && l.contains("SIGNAL")))
+                .count();
+            (k > 0).then(|| format!("{} {k} time(s)", o.name))
+        })
+        .collect();
+    if black.is_empty() {
+        format!(
+            "second screen: {} never went black: target met as far as the signal shows (a stutter without black needs the recording)",
+            others.iter().map(|o| o.name.as_str()).collect::<Vec<_>>().join(", ")
+        )
+    } else {
+        format!("second screen: went black ({}): target not met", black.join(", "))
+    }
+}
+
 fn hz((w, h, mhz): (u32, u32, u64)) -> String {
     format!("{w}x{h}@{}.{:03}", mhz / 1000, mhz % 1000)
 }
@@ -179,6 +206,24 @@ mod tests {
         );
         assert_eq!(verdict(&names[..1], &[(5, None)])[1], "none of 1 program switch(es) changed a display");
         assert_eq!(verdict(&names[..1], &[]), ["DISPLAY1: never went black"]);
+    }
+
+    #[test]
+    fn second_screen_target() {
+        let at = |name: &str, x: i32| Disp {
+            name: name.into(),
+            desk: View { x, y: 0, w: 1920, h: 1080 },
+            signal: (1920, 1080, 60000),
+            scaling: "identity",
+        };
+        let d = [at("DISPLAY1", 0), at("DISPLAY2", 1920)];
+        let black = [(10, Some("DISPLAY2: SIGNAL 1920x1080@60.000 -> 1920x1080@59.940".to_string()))];
+        assert_eq!(second_screens(&d, &black), "second screen: went black (DISPLAY2 1 time(s)): target not met");
+        assert!(
+            second_screens(&d, &[(10, Some("DISPLAY1: SIGNAL x".into()))])
+                .starts_with("second screen: DISPLAY2 never went black: target met")
+        );
+        assert!(second_screens(&d[..1], &[]).contains("only one display"));
     }
 
     #[test]

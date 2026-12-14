@@ -56,3 +56,6 @@ alpha.18 起结束时直接给结论：每块屏一行 `never went black`（没�
 
 把表格和 `set` 的输出发给我。通过标准：B 的 Alt+Tab 主屏黑屏明显短于 A（目标：看不到黑屏），副屏 5 次都不闪不卡，画面拉满。
 NVIDIA、AMD、Intel 各有一台测过才算这一项完成。
+
+alpha.46 起 `rs-display watch` 最后一行专门写副屏（不在 0,0 的那块屏）：`second screen: ... never went black` 表示信号没断过，
+`went black ... target not met` 表示副屏黑过。只看得出“黑一下”这种闪，不黑只卡的那种还是以你的录屏为准。
