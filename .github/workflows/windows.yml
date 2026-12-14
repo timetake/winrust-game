@@ -269,6 +269,7 @@ jobs:
           if (@($watch | Select-String "desktop \d+x\d+ -> $size").Count -lt 1 -or @($watch | Select-String "desktop $size -> ").Count -lt 1) { throw 'watch did not log the change and the way back' }
           if ($cpu -gt 1000) { throw "watch used $cpu ms CPU in 20 s" }
           if (-not ($watch | Select-String 'program switch\(es\)$')) { throw 'watch summary line changed' }
+          if (-not ($watch | Select-String ': (never went black|went black \d+ time)')) { throw 'watch gave no per-display verdict' }
           $fronts = @($watch | Select-String 'front: ').Count
           "watch: both changes logged, $cpu ms CPU in 20 s, $fronts program switch line(s) (notepad.exe expected where the runner lets it come to the front)"
           @"

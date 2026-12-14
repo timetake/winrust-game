@@ -31,7 +31,7 @@ mod win {
     use std::time::Instant;
     use windows_sys::Win32::Devices::Display::*;
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
-    use winrust_game::display::{Disp, View, aspect, changes, parse_size, resize};
+    use winrust_game::display::{Disp, View, aspect, changes, parse_size, resize, verdict};
 
     type Config = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
 
@@ -168,6 +168,8 @@ mod win {
     /// Uses no CPU while nothing changes.
     static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     static SWITCHES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    /// The timeline for the verdict: `None` = a program came to the front.
+    static LOG: std::sync::Mutex<Vec<(u128, Option<String>)>> = std::sync::Mutex::new(Vec::new());
 
     /// Which program came to the front, and whether its window covers a whole screen (a fullscreen game), so the display
     /// changes line up with each Alt+Tab.
@@ -205,6 +207,7 @@ mod win {
         SWITCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let t = T0.get().map_or(0, |t| t.elapsed().as_millis());
         println!("+{}.{:03} s  front: {exe}{screen}", t / 1000, t % 1000);
+        LOG.lock().unwrap().push((t, None));
     }
 
     fn watch(secs: Option<u32>) -> Result<i32, String> {
@@ -279,6 +282,7 @@ mod win {
                             signals += c.iter().filter(|l| l.contains("SIGNAL")).count() as u32;
                             let t = t0.elapsed().as_millis();
                             c.iter().for_each(|l| println!("+{}.{:03} s  {l}", t / 1000, t % 1000));
+                            LOG.lock().unwrap().extend(c.into_iter().map(|l| (t, Some(l))));
                         }
                         last = now;
                     }
@@ -296,6 +300,8 @@ mod win {
             "{looks} change(s), {signals} signal change(s) (a signal change is a screen going black), {} program switch(es)",
             SWITCHES.load(std::sync::atomic::Ordering::Relaxed)
         );
+        let names: Vec<String> = last.iter().map(|d| d.name.clone()).collect();
+        verdict(&names, &LOG.lock().unwrap()).iter().for_each(|l| println!("{l}"));
         Ok(0)
     }
 

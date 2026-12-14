@@ -40,6 +40,8 @@ A、B 做的时候，另开一个终端先运行 `rs-display watch`，再去游�
 那就不是换模式，而是合成器（DWM）重绘，要换另一条路查。没有变化时它不占 CPU。
 alpha.13 起还会打 `front: 程序名` 行：每次切到前台的程序，盖满整块屏时后面跟 `covers \\.\DISPLAY1`，
 这样能看出每次 SIGNAL 是紧跟在哪次 Alt+Tab 后面。
+alpha.18 起结束时直接给结论：每块屏一行 `never went black`（没黑过）或 `went black N time(s)`（黑了几次），
+再一行“几次切换动了显示配置、最慢的那次切换后多少毫秒才稳定”。副屏那行是 `never went black`、录屏里也不闪，这一项就过了。
 
 ## 要记下的结果
 

@@ -89,6 +89,41 @@ pub fn changes(a: &[Disp], b: &[Disp]) -> Vec<String> {
     out
 }
 
+/// The verdict at the end of `rs-display watch`. `log` is the timeline in ms: `None` for a program coming to the front,
+/// `Some(line)` for a line from [`changes`]. Says per display whether it ever went black (its signal changed), and how
+/// long after each program switch the displays kept changing (a switch counts the changes up to the next switch, at most
+/// 3 s later).
+pub fn verdict(names: &[String], log: &[(u128, Option<String>)]) -> Vec<String> {
+    let mut out: Vec<String> = names
+        .iter()
+        .map(|n| {
+            let k =
+                log.iter().filter(|(_, l)| l.as_deref().is_some_and(|l| l.starts_with(&format!("{n}:")) && l.contains("SIGNAL"))).count();
+            if k == 0 { format!("{n}: never went black") } else { format!("{n}: went black {k} time(s) (signal changed)") }
+        })
+        .collect();
+    let switches: Vec<u128> = log.iter().filter(|(_, l)| l.is_none()).map(|(t, _)| *t).collect();
+    let settle: Vec<u128> = switches
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &s)| {
+            let end = switches.get(i + 1).copied().unwrap_or(u128::MAX).min(s + 3000);
+            log.iter().filter(|(t, l)| l.is_some() && *t >= s && *t < end).map(|(t, _)| t - s).max()
+        })
+        .collect();
+    if !switches.is_empty() {
+        out.push(match settle.iter().max() {
+            Some(m) => format!(
+                "{} of {} program switch(es) changed a display; the slowest settled {m} ms after the switch",
+                settle.len(),
+                switches.len()
+            ),
+            None => format!("none of {} program switch(es) changed a display", switches.len()),
+        });
+    }
+    out
+}
+
 fn hz((w, h, mhz): (u32, u32, u64)) -> String {
     format!("{w}x{h}@{}.{:03}", mhz / 1000, mhz % 1000)
 }
@@ -119,6 +154,31 @@ mod tests {
         let c = vec![a[0].clone(), d("DISPLAY2", 1920, (1920, 1080, 59940), 1920)];
         assert_eq!(changes(&a, &c), ["DISPLAY2: SIGNAL 1920x1080@60.000 -> 1920x1080@59.940"]);
         assert_eq!(changes(&a, &a[..1]), ["DISPLAY2 removed"]);
+    }
+
+    #[test]
+    fn watch_verdict() {
+        let names = ["DISPLAY1".to_string(), "DISPLAY2".to_string()];
+        let l = |t, s: &str| (t, Some(s.to_string()));
+        let log = [
+            (1000, None),
+            l(1040, "DISPLAY1: desktop 1440x1080 -> 1920x1080"),
+            l(1180, "DISPLAY2: SIGNAL 1920x1080@60.000 -> 1920x1080@59.940"),
+            (5000, None),
+            (9000, None),
+            l(9300, "DISPLAY1: desktop 1920x1080 -> 1440x1080"),
+            l(13000, "DISPLAY1: scaling identity -> stretched"), // over 3 s after the switch: not counted
+        ];
+        assert_eq!(
+            verdict(&names, &log),
+            [
+                "DISPLAY1: never went black",
+                "DISPLAY2: went black 1 time(s) (signal changed)",
+                "2 of 3 program switch(es) changed a display; the slowest settled 300 ms after the switch",
+            ]
+        );
+        assert_eq!(verdict(&names[..1], &[(5, None)])[1], "none of 1 program switch(es) changed a display");
+        assert_eq!(verdict(&names[..1], &[]), ["DISPLAY1: never went black"]);
     }
 
     #[test]
