@@ -439,6 +439,9 @@ jobs:
           Copy-Item frames.json target\release\frames\a1.json; Copy-Item frames.json target\release\frames\a2.json
           & target\release\rs-bench.exe frames pm8.csv --app game.exe --out target\release\frames\b1.json
           Copy-Item target\release\frames\b1.json target\release\frames\b2.json
+          # a second test in its own folder is compared on its own (ab-replay.txt)
+          New-Item -ItemType Directory -Force target\release\frames\replay | Out-Null
+          Copy-Item frames.json target\release\frames\replay\a1.json; Copy-Item target\release\frames\b1.json target\release\frames\replay\b1.json
           # a first snapshot named baseline, then the one checked below: its zip must carry the comparison
           $bo = cmd /c "target\release\baseline.cmd baseline 3" 2>&1
           if ("$bo" -match 'is not recognized') { $bo; throw 'baseline.cmd: a PowerShell command did not load' }
@@ -457,6 +460,8 @@ jobs:
           if ("$kc" -notmatch '^kit: all \d+ programs match KIT\.txt$') { throw "kit check: $kc" }
           $ab = Get-Content ci-base-unzip\ci-base\ab.txt
           if (-not (Test-Path ci-base-unzip\ci-base\frames\b2.json) -or -not ($ab | Select-String '^avg_fps .*bigger than the spread$') -or -not ($ab | Select-String '\(2 vs 2 runs\)')) { $ab; throw 'baseline.cmd: frames or ab.txt' }
+          $abr = Get-Content ci-base-unzip\ci-base\ab-replay.txt
+          if (-not ($abr | Select-String '\(1 vs 1 runs\)') -or -not (Test-Path ci-base-unzip\ci-base\frames\replay\b1.json)) { $abr; throw 'baseline.cmd: frames\replay or ab-replay.txt' }
           $dv = Get-Content ci-base-unzip\ci-base\diff-vs-baseline.txt
           if (-not ($dv | Select-String '^\d+ of \d+ idle targets met') -or -not ($dv | Select-String '^processes .* target <= 60%: (met|not met)$')) { $dv; throw 'diff-vs-baseline.txt: no METRICS targets' }
           if (-not ($dv | Select-String '^idle\.json$') -or @($dv | Select-String '^\s+running only (before|after) \(\d+\)').Count -ne 4) { $dv; throw 'diff-vs-baseline.txt' }

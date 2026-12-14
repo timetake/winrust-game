@@ -4,6 +4,7 @@
 
 - `frames.cmd` 的结果放进 frames 文件夹；`baseline.cmd` 把它们一起打包，并且 a 开头（不开）和 b 开头（开）的都在时，
   自动跑 `rs-bench ab` 写出 ab.txt。会话、回放开/关的 A/B 只要按 a1–a3、b1–b3 起名，最后发一个 zip。类型：**已实现**；CI 验证。
+- 第二组测试放子文件夹：`frames replay\a1` 存到 frames\replay，baseline 对它单独比较，写 ab-replay.txt（会话和回放两组 A/B 不混）。CI 验证。
 
 ## v2.0.0-alpha.47（2026-12-14）
 

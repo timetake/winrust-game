@@ -26,17 +26,24 @@ rem a later snapshot next to the first one: put the comparison in the zip too, n
 if /i not "%name%"=="baseline" if exist "baseline\idle.json" rs-bench.exe diff baseline "%name%" > "%name%\diff-vs-baseline.txt"
 if exist "%name%\diff-vs-baseline.txt" (echo.& rs-bench.exe targets baseline "%name%") >> "%name%\diff-vs-baseline.txt"
 if exist "%name%\diff-vs-baseline.txt" echo compared with the first snapshot: %name%\diff-vs-baseline.txt
-rem frames.cmd runs (frames\a1.json ...): packed, and runs a* against runs b* compared when both exist
-if exist "frames\*.json" (
-  xcopy /q /y /i frames "%name%\frames" > nul
-  setlocal enabledelayedexpansion
-  set "a=" & set "b="
-  for %%f in (frames\a*.json) do set "a=!a! %%f"
-  for %%f in (frames\b*.json) do set "b=!b! %%f"
-  if defined a if defined b rs-bench.exe ab !a! vs !b! > "%name%\ab.txt" && type "%name%\ab.txt"
-  endlocal
+rem frames.cmd runs (frames\a1.json ..., or frames\replay\a1.json for a second test): packed, and in each folder the
+rem runs a* against the runs b* compared (ab.txt, ab-replay.txt) when both exist
+if exist frames\ (
+  xcopy /q /y /i /s frames "%name%\frames" > nul
+  call :ab frames "%name%\ab.txt"
+  for /d %%d in (frames\*) do call :ab "%%d" "%name%\ab-%%~nxd.txt"
 )
 if exist "%name%.zip" del "%name%.zip"
 tar.exe -a -cf "%name%.zip" "%name%" || exit /b 1
 echo.
 echo done: %~dp0%name%.zip  (send this file; nothing on the PC was changed)
+exit /b 0
+
+:ab
+setlocal enabledelayedexpansion
+set "a=" & set "b="
+for %%f in ("%~1\a*.json") do set "a=!a! "%%~f""
+for %%f in ("%~1\b*.json") do set "b=!b! "%%~f""
+if defined a if defined b (rs-bench.exe ab !a! vs !b! > "%~2" && echo %~1: & type "%~2")
+endlocal
+exit /b 0
