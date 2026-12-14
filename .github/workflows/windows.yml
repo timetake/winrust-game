@@ -449,6 +449,8 @@ jobs:
           path: kit
       - name: Put the kit together
         run: |
+          # the artifact keeps target/release/ (its files have different roots): flatten it
+          mv kit/target/release/*.exe kit/ && rm -rf kit/target
           rm -f kit/frame-*.bmp kit/ci-idle.json
           cp docs/physical-tests.md kit/
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
