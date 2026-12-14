@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.8（2026-12-14）
+
+- v2.0 第五步，第二个系统第一次开机就有显卡、网卡驱动：`rs-vhd create --host-drivers` 用 DISM 把这台电脑装的第三方驱动
+  （`/Online /Export-Driver`）导出到临时文件夹，离线加进镜像（`/Image /Add-Driver /Recurse`），然后删掉临时文件夹；
+  `--drivers <文件夹>` 加你自己下的驱动包。`build.txt` 记一行 `drivers host|folder`。只用微软自己的 DISM 命令，不改驱动本身。
+  类型：**已实现**；CI 只验证计划里有这一步、文件夹不存在会拒绝（CI 的测试镜像不是真 Windows，加不了驱动）。**加进去的驱动能不能用，待实体机第 8 项。**
+
 ## v2.0.0-alpha.7（2026-12-14）
 
 - v1.4 第二步，查副屏闪的原因：`rs-display watch [--secs N]`。开着它去游戏里 Alt+Tab，每次显示配置变化打一行：时间、哪块屏、变了什么

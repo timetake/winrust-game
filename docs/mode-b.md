@@ -90,6 +90,13 @@ WinRust 的 plugin-launcher.exe（放在 rs-vhd 旁边，或 `--winrust <路径>
 第一个管理员第一次登录 1 分钟后，它运行 `rs-env firstlogon recommended`：先删除自己，再装好整套环境，记录在 `C:\WinRustGame\first-logon.log`。
 装完注销再登录一次，WinRust 外壳就在了。还原：`rs-env restore --yes`。`capture` 打包的 WIM 也带着这一步。
 
+## v2.0 第五步：驱动（`--host-drivers` / `--drivers <文件夹>`）
+
+`rs-vhd create ... --host-drivers`：用 `dism /Online /Export-Driver` 导出这台电脑的第三方驱动到临时文件夹，
+`dism /Image:<VHDX> /Add-Driver /Recurse` 离线加进镜像，删掉临时文件夹。`--drivers <文件夹>` 加指定文件夹里的驱动包（.inf）。
+两个只能选一个。`build.txt` 记 `drivers host` 或 `drivers folder`。来源：微软 DISM 驱动服务命令文档（Export-Driver、Add-Driver）。
+CI：只验证计划行和缺文件夹时拒绝；第一次开机驱动是否生效，待实体机。
+
 ## v2.0 第四步：校验（`verify`）
 
 `rs-vhd verify`：只读挂上做好的 VHDX，按 `\WinRustGame\build.txt` 核对每个程序的大小和 SHA-256、精简记录、首次登录任务。

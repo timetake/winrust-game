@@ -46,6 +46,11 @@ if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'creat
 # v1.1 --trim: the plan names the apps; DISM's list format on this Windows (read-only) is what rs-vhd parses
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--trim') vhd-trim-dry.txt
 if ($code -ne 2 -or -not (Select-String -Path vhd-trim-dry.txt -Pattern '2b\. remove preinstalled apps' -Quiet)) { throw 'create --trim dry run did not list the apps' }
+# v2.0 --host-drivers / --drivers: plan line only (the test image is not a real Windows to add drivers to)
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--host-drivers') vhd-drv-dry.txt
+if ($code -ne 2 -or -not (Select-String -Path vhd-drv-dry.txt -Pattern "2f\. this PC's third-party drivers" -Quiet)) { throw 'create --host-drivers dry run did not plan the drivers step' }
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--drivers', "$env:TEMP\no-such-folder") vhd-drv-bad.txt
+if ($code -eq 0 -or -not (Select-String -Path vhd-drv-bad.txt -Pattern 'is not a folder' -Quiet)) { throw 'create --drivers with a missing folder was not refused' }
 $apps = dism /English /Online /Get-ProvisionedAppxPackages | Out-String
 Write-Host "provisioned apps on this VM: $(([regex]::Matches($apps, '(?m)^DisplayName : ')).Count)"
 if ($apps -match '(?m)^DisplayName : ' -and $apps -notmatch '(?m)^PackageName : \S+_') { throw 'DISM list format is not DisplayName/PackageName' }

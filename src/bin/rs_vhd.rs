@@ -10,6 +10,8 @@
 //!     --setup <safe|recommended|aggressive|none> [--search] [--winrust <exe>] (v2.0) also puts WinRust's launcher there and
 //!     makes the image's first start register a task that runs `rs-env firstlogon <tier>` once, at the first sign-in of
 //!     an administrator: the whole environment with no command typed (log in \WinRustGame\first-logon.log).
+//!     --host-drivers (v2.0) adds this PC's third-party drivers to the image offline, --drivers <dir> those in a folder,
+//!     so the first start already has the graphics and network drivers.
 //!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd capture --out <file.wim> [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
 //!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
@@ -368,6 +370,42 @@ mod win {
     }
 
     /// The environment's programs into the image, with a note of what the image was built from.
+    /// --drivers <folder> or --host-drivers: driver packages added to the image offline, so its first start already has
+    /// the graphics, network and chipset drivers. --host-drivers takes this PC's own third-party drivers (DISM
+    /// /Export-Driver), exported to a temporary folder that is deleted afterwards.
+    fn drivers_opt(args: &[String]) -> Result<Option<String>, String> {
+        match (opt(args, "--drivers"), args.iter().any(|a| a == "--host-drivers")) {
+            (Some(_), true) => Err("--drivers and --host-drivers: pick one".into()),
+            (Some(d), false) if !Path::new(d).is_dir() => Err(format!("{d} is not a folder")),
+            (Some(d), false) => Ok(Some(d.to_owned())),
+            (None, true) => Ok(Some("host".into())),
+            (None, false) => Ok(None),
+        }
+    }
+    fn drivers(letter: char, from: &str) -> Result<(), String> {
+        let image = format!("/Image:{letter}:\\");
+        let tmp = std::env::temp_dir().join("rs-vhd-host-drivers");
+        let dir = if from == "host" {
+            let _ = fs::remove_dir_all(&tmp);
+            fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+            run("dism.exe", &["/English", "/Online", "/Export-Driver", &format!("/Destination:{}", tmp.display())])?;
+            tmp.display().to_string()
+        } else {
+            from.to_owned()
+        };
+        let res = run("dism.exe", &["/English", &image, "/Add-Driver", &format!("/Driver:{dir}"), "/Recurse"]);
+        if from == "host" {
+            let _ = fs::remove_dir_all(&tmp);
+        }
+        res?;
+        let note = format!(r"{letter}:\WinRustGame\build.txt");
+        if Path::new(&note).exists() {
+            let mut f = fs::OpenOptions::new().append(true).open(&note).map_err(|e| e.to_string())?;
+            writeln!(f, "drivers {}", if from == "host" { "host" } else { "folder" }).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
     /// --setup: what the first sign-in installs (rs-env firstlogon <tier>) and WinRust's launcher to install it with.
     struct Setup {
         tier: String,
@@ -571,6 +609,7 @@ mod win {
         println!("  2. DISM writes image {index} of {wim} into it");
         let trimming = args.iter().any(|a| a == "--trim");
         let set = setup_opts(args)?;
+        let drv = drivers_opt(args)?;
         let with_tools = set.is_some() || args.iter().any(|a| a == "--tools");
         if trimming {
             let names: Vec<&str> = TRIM_APPS.iter().map(|(_, n)| *n).collect();
@@ -591,6 +630,13 @@ mod win {
                 s.tier,
                 if s.search { " --search" } else { "" }
             );
+        }
+        match drv.as_deref() {
+            Some("host") => {
+                println!("  2f. this PC's third-party drivers (graphics, network, chipset…) exported with DISM and added to the image")
+            }
+            Some(d) => println!("  2f. the drivers in {d} added to the image (DISM /Add-Driver /Recurse)"),
+            None => {}
         }
         println!("  3. boot menu entry \"{name}\" copied from the current one, device {dev}, added last (default unchanged)");
         println!("undo: rs-vhd remove --yes");
@@ -617,7 +663,8 @@ mod win {
         let trimmed = applied
             .and_then(|_| if trimming { trim(letter) } else { Ok(()) })
             .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref()) } else { Ok(()) })
-            .and_then(|_| set.as_ref().map_or(Ok(()), |s| setup(letter, s)));
+            .and_then(|_| set.as_ref().map_or(Ok(()), |s| setup(letter, s)))
+            .and_then(|_| drv.as_deref().map_or(Ok(()), |d| drivers(letter, d)));
         diskpart(&diskpart_detach(&file))?;
         trimmed?;
         let out = bcdedit(&["/copy", "{current}", "/d", name])?;
@@ -716,7 +763,7 @@ mod win {
             Some("verify") => return verify(),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--yes] | capture --out <file.wim> [--yes] | verify | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--yes] | capture --out <file.wim> [--yes] | verify | tune-image <dir> [--tier <t>] [--yes] | remove [--yes] | status"
                 );
                 return Ok(2);
             }
