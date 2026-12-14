@@ -415,6 +415,7 @@ mod win {
         audio_frames: i64,       // sound written so far, in 48 kHz frames from the segment start
         keys: Option<ICodecAPI>, // the encoder, when it takes "key frame now"
         last_key: i64,
+        sampled: bool, // memory taken for this segment (halfway, when the previous segment is already closed)
     }
     // Media Foundation objects are free-threaded; a finished segment is closed on the worker thread.
     unsafe impl Send for Enc {}
@@ -992,9 +993,8 @@ mod win {
                             );
                             announced = true;
                         }
-                        mem.push(private_mb());
                         let seg = Seg { index, start: t, end: t, size: c.size };
-                        enc = Some(Enc { w, seg, path, audio, audio_frames: 0, keys, last_key: t });
+                        enc = Some(Enc { w, seg, path, audio, audio_frames: 0, keys, last_key: t, sampled: false });
                         index += 1;
                     }
                     Err(e) => {
@@ -1013,6 +1013,10 @@ mod win {
                     last_write = t;
                     last_tex = Some(next_tex);
                     next_tex = (next_tex + 1) % POOL;
+                    if !e.sampled && t - e.seg.start >= SEGMENT as i64 * SEC / 2 {
+                        mem.push(private_mb());
+                        e.sampled = true;
+                    }
                     if let Err(err) = feed_audio(e, &mut pending, now()) {
                         eprintln!("rs-replay: sound: {err}");
                     }

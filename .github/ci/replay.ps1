@@ -1,7 +1,7 @@
 # rs-replay on the CI VM: records the screen while something moves on it, saves 30 s and 5 min replays and checks
 # the files (length, frames, key frames, sound track), then stops it and checks the segment folder is gone.
 # The VM has no sound device: the 30 s run records a test tone through the whole sound path (resample, AAC, segments,
-# joining); the 5 min run uses the real loopback, which finds no device here and records silence.
+# joining); the 2 min run uses the real loopback, which finds no device here and records silence.
 # The VM has no GPU encoder (Media Foundation's software H.264 encoder runs instead), so CPU and memory here are not a
 # performance result; they only show the numbers are collected. Real numbers come from docs/replay.md on a PC.
 $ErrorActionPreference = 'Stop'
@@ -90,7 +90,7 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   $r.own_peak_mb = [int]$own[0].Groups[4].Value
   # the encoder line names the kind of each transform (the VM has only Microsoft's software encoder)
   if (-not (Select-String -Quiet 'encoder: .*video encoder \((software|hardware)\)' $log) -and -not (Select-String -Quiet 'encoder: .*\(hardware\)' $log)) { throw 'encoder line names no video encoder' }
-  # v1.5: memory at every segment start, first minute against last (growth over a long run)
+  # v1.5: memory halfway through every segment, first minute against last (growth over a long run)
   $mt = (Select-String 'memory while recording \(private, every 10 s, (\d+) samples\): (\d+) MB in the first minute, (\d+) MB in the last, ([+-]\d+) MB; highest (\d+) MB' $log).Matches
   if (-not $mt -or [int]$mt[0].Groups[1].Value -lt [math]::Floor($secs / 10)) { throw 'no memory trend line at stop' }
   $r.mem_first_mb = [int]$mt[0].Groups[2].Value
@@ -110,8 +110,10 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
 $results = @()
 try {
   $results += Test-Len '30s' 30 45 'tone'
-  $results += Test-Len '5m' 300 320 'on'
-  $results += Test-Len '2m' 120 150 'off'
+  # 5 min without sound, 2 min with the (failing, retried) loopback: tells whether memory growth in a long run comes
+  # from the loopback retries or from the video path
+  $results += Test-Len '5m' 300 320 'off'
+  $results += Test-Len '2m' 120 150 'on'
 } finally {
   Stop-Process -Id $anim.Id -Force -ErrorAction SilentlyContinue
 }

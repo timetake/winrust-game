@@ -88,7 +88,7 @@ pub fn own_line(cpu: u64, secs: f64, peak_ws: usize, ws: usize) -> String {
     )
 }
 
-/// v1.5: the recorder's memory (private MB) taken at every segment start, `every` seconds apart: the first minute
+/// v1.5: the recorder's memory (private MB) taken halfway through every segment, `every` seconds apart: the first minute
 /// against the last, to tell steady use from growth over a long run.
 pub fn mem_trend(mb: &[usize], every: u64) -> String {
     let Some(&top) = mb.iter().max() else { return "memory while recording: no samples".into() };
