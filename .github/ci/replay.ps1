@@ -95,6 +95,8 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if (-not $mt -or [int]$mt[0].Groups[1].Value -lt [math]::Floor($secs / 10)) { throw 'no memory trend line at stop' }
   $r.mem_first_mb = [int]$mt[0].Groups[2].Value
   $r.mem_last_mb = [int]$mt[0].Groups[3].Value
+  $step = (Select-String 'largest rise \+(\d+) MB at about (\d+) s' $log).Matches
+  if ($step) { $r.mem_rise = "+$($step[0].Groups[1].Value) MB at $($step[0].Groups[2].Value) s" }
   # v1.5: with a key frame every 2 s the save starts at most ~2 s before the chosen length
   $r.keys_2s = [bool](Select-String -Quiet 'key frames: every 2 s' $log)
   if ($r.keys_2s) {

@@ -95,11 +95,13 @@ pub fn mem_trend(mb: &[usize], every: u64) -> String {
     let k = ((60 / every.max(1)) as usize).clamp(1, (mb.len() / 2).max(1));
     let avg = |s: &[usize]| s.iter().sum::<usize>() / s.len();
     let (a, b) = (avg(&mb[..k]), avg(&mb[mb.len() - k..]));
+    let step = (1..mb.len()).max_by_key(|&i| mb[i].saturating_sub(mb[i - 1])).filter(|&i| mb[i] > mb[i - 1]);
     format!(
-        "memory while recording (private, every {every} s, {} samples): {a} MB in the first minute, {b} MB in the last, {}{} MB; highest {top} MB",
+        "memory while recording (private, every {every} s, {} samples): {a} MB in the first minute, {b} MB in the last, {}{} MB; highest {top} MB{}",
         mb.len(),
         if b >= a { "+" } else { "-" },
-        b.abs_diff(a)
+        b.abs_diff(a),
+        step.map_or(String::new(), |i| format!("; largest rise +{} MB at about {} s", mb[i] - mb[i - 1], i as u64 * every + every / 2))
     )
 }
 
@@ -324,9 +326,9 @@ mod tests {
         let m = [100, 102, 101, 100, 99, 101, 150, 151, 152, 150, 151, 150];
         assert_eq!(
             mem_trend(&m, 10),
-            "memory while recording (private, every 10 s, 12 samples): 100 MB in the first minute, 150 MB in the last, +50 MB; highest 152 MB"
+            "memory while recording (private, every 10 s, 12 samples): 100 MB in the first minute, 150 MB in the last, +50 MB; highest 152 MB; largest rise +49 MB at about 65 s"
         );
-        assert!(mem_trend(&[90, 80], 10).contains("90 MB in the first minute, 80 MB in the last, -10 MB"));
+        assert!(mem_trend(&[90, 80], 10).ends_with("90 MB in the first minute, 80 MB in the last, -10 MB; highest 90 MB"));
     }
 
     #[test]
