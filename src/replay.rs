@@ -80,11 +80,26 @@ impl Default for Hist {
 /// v1.5: what the recorder itself cost over its whole run: CPU time (100 ns units, all threads) and memory (bytes).
 pub fn own_line(cpu: u64, secs: f64, peak_ws: usize, ws: usize) -> String {
     format!(
-        "rs-replay itself: {:.1} s CPU over {secs:.0} s ({:.1}% of one core), memory {} MB now, {} MB at most",
+        "rs-replay itself: {:.1} s CPU over {secs:.0} s ({:.1}% of one core), memory {} MB at stop, {} MB at most",
         cpu as f64 / 1e7,
         cpu as f64 / 1e7 / secs.max(1.0) * 100.0,
         ws >> 20,
         peak_ws >> 20
+    )
+}
+
+/// v1.5: the recorder's memory (private MB) taken at every segment start, `every` seconds apart: the first minute
+/// against the last, to tell steady use from growth over a long run.
+pub fn mem_trend(mb: &[usize], every: u64) -> String {
+    let Some(&top) = mb.iter().max() else { return "memory while recording: no samples".into() };
+    let k = ((60 / every.max(1)) as usize).clamp(1, (mb.len() / 2).max(1));
+    let avg = |s: &[usize]| s.iter().sum::<usize>() / s.len();
+    let (a, b) = (avg(&mb[..k]), avg(&mb[mb.len() - k..]));
+    format!(
+        "memory while recording (private, every {every} s, {} samples): {a} MB in the first minute, {b} MB in the last, {}{} MB; highest {top} MB",
+        mb.len(),
+        if b >= a { "+" } else { "-" },
+        b.abs_diff(a)
     )
 }
 
@@ -304,10 +319,21 @@ mod tests {
     }
 
     #[test]
+    fn memory_trend() {
+        assert_eq!(mem_trend(&[], 10), "memory while recording: no samples");
+        let m = [100, 102, 101, 100, 99, 101, 150, 151, 152, 150, 151, 150];
+        assert_eq!(
+            mem_trend(&m, 10),
+            "memory while recording (private, every 10 s, 12 samples): 100 MB in the first minute, 150 MB in the last, +50 MB; highest 152 MB"
+        );
+        assert!(mem_trend(&[90, 80], 10).contains("90 MB in the first minute, 80 MB in the last, -10 MB"));
+    }
+
+    #[test]
     fn own_cost() {
         assert_eq!(
             own_line(30_000_000, 600.0, 120 << 20, 95 << 20),
-            "rs-replay itself: 3.0 s CPU over 600 s (0.5% of one core), memory 95 MB now, 120 MB at most"
+            "rs-replay itself: 3.0 s CPU over 600 s (0.5% of one core), memory 95 MB at stop, 120 MB at most"
         );
     }
 

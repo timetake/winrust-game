@@ -47,7 +47,8 @@ mod win {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
     use winrust_game::replay::{
-        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, keep, next_slot, own_line, parse_hotkey, parse_len, pick, save_start, to_stereo,
+        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, keep, mem_trend, next_slot, own_line, parse_hotkey, parse_len, pick, save_start,
+        to_stereo,
     };
 
     const SAVE_EV: &str = r"Local\rs-replay-save";
@@ -81,6 +82,15 @@ mod win {
             K32GetProcessMemoryInfo(GetCurrentProcess(), &mut m, m.cb);
         }
         own_line(ft(k) + ft(u), began.elapsed().as_secs_f64(), m.PeakWorkingSetSize, m.WorkingSetSize)
+    }
+
+    /// This program's private memory in MB.
+    fn private_mb() -> usize {
+        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        let mut m = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut m).cast::<PROCESS_MEMORY_COUNTERS>(), m.cb) };
+        m.PrivateUsage >> 20
     }
 
     pub fn main(args: Vec<String>) -> i32 {
@@ -881,7 +891,7 @@ mod win {
         let mut enc: Option<Enc> = None;
         let (mut slot, mut last_write, mut last_tex, mut next_tex) = (0i64, 0i64, None::<usize>, 0usize);
         let (mut index, mut announced) = (0u64, false);
-        let (mut cost, mut restarts, began) = (Hist::default(), 0u32, Instant::now());
+        let (mut cost, mut restarts, began, mut mem) = (Hist::default(), 0u32, Instant::now(), vec![]);
         println!(
             "rs-replay: keeping the last {} s at up to {} fps, {} Mbit/s; save with `rs-replay save`{}",
             o.len,
@@ -977,6 +987,7 @@ mod win {
                             );
                             announced = true;
                         }
+                        mem.push(private_mb());
                         let seg = Seg { index, start: t, end: t, size: c.size };
                         enc = Some(Enc { w, seg, path, audio, audio_frames: 0, keys, last_key: t });
                         index += 1;
@@ -1021,6 +1032,7 @@ mod win {
         println!("{}", cost.line("frame cost (hand-off to the encoder)"));
         println!("capture started {restarts} time(s) (more than 1: display mode changes, fullscreen switches, lock screen)");
         println!("{}", own_cost(began));
+        println!("{}", mem_trend(&mem, SEGMENT));
         println!("rs-replay: stopped");
         0
     }

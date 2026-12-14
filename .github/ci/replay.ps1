@@ -84,10 +84,15 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   $r.cost_avg_ms = [double]$costLine[0].Groups[2].Value
   $r.cost_p99_ms = $costLine[0].Groups[3].Value
   # v1.5: and what the recorder itself used, CPU and memory
-  $own = (Select-String 'rs-replay itself: ([\d.]+) s CPU over \d+ s \(([\d.]+)% of one core\), memory (\d+) MB now, (\d+) MB at most' $log).Matches
+  $own = (Select-String 'rs-replay itself: ([\d.]+) s CPU over \d+ s \(([\d.]+)% of one core\), memory (\d+) MB at stop, (\d+) MB at most' $log).Matches
   if (-not $own -or [int]$own[0].Groups[4].Value -lt 1) { throw 'no own-cost line at stop' }
   $r.own_cpu_pct = [double]$own[0].Groups[2].Value
   $r.own_peak_mb = [int]$own[0].Groups[4].Value
+  # v1.5: memory at every segment start, first minute against last (growth over a long run)
+  $mt = (Select-String 'memory while recording \(private, every 10 s, (\d+) samples\): (\d+) MB in the first minute, (\d+) MB in the last, ([+-]\d+) MB; highest (\d+) MB' $log).Matches
+  if (-not $mt -or [int]$mt[0].Groups[1].Value -lt [math]::Floor($secs / 10)) { throw 'no memory trend line at stop' }
+  $r.mem_first_mb = [int]$mt[0].Groups[2].Value
+  $r.mem_last_mb = [int]$mt[0].Groups[3].Value
   # v1.5: with a key frame every 2 s the save starts at most ~2 s before the chosen length
   $r.keys_2s = [bool](Select-String -Quiet 'key frames: every 2 s' $log)
   if ($r.keys_2s) {
