@@ -13,7 +13,7 @@
 //!     plus not-microsoft.txt: the running drivers and services from other makers
 
 use winrust_game::bench::{
-    ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes, replay_targets, targets,
+    ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes, replay_targets, startup_diff, targets,
 };
 #[cfg(windows)]
 use winrust_game::bench::{driver_report, not_microsoft, service_report, startup_report};
@@ -139,16 +139,19 @@ fn main() {
         // two `all` folders (before and after a change, or stock Windows and the WinRust image): every file both have
         Some("diff") if args.len() >= 3 && std::path::Path::new(&args[1]).is_dir() => {
             let mut any = false;
-            for f in ["idle.json", "boot.json", "drivers.json", "services.json"] {
+            for f in ["idle.json", "boot.json", "drivers.json", "services.json", "startup.json"] {
                 let (a, b) = (format!("{}/{f}", args[1]), format!("{}/{f}", args[2]));
                 if std::path::Path::new(&a).is_file() && std::path::Path::new(&b).is_file() {
                     println!("{f}");
                     let (a, b) = (read(&a), read(&b));
                     table(&a, &b);
-                    if f == "drivers.json" || f == "services.json" {
-                        for l in list_diff(&a, &b) {
-                            println!("  {l}");
-                        }
+                    let names = match f {
+                        "drivers.json" | "services.json" => list_diff(&a, &b),
+                        "startup.json" => startup_diff(&a, &b),
+                        _ => vec![],
+                    };
+                    for l in names {
+                        println!("  {l}");
                     }
                     any = true;
                 } else {

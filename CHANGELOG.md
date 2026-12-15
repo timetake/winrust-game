@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.94（2026-12-15）
+
+- v1.2：`rs-bench diff <文件夹A> <文件夹B>` 也比较 startup.json：除了数量表，再按名字列出只在一边自启的程序（和驱动、服务
+  的比较一样）。原系统和游戏系统镜像、改动前后，一次看出启动项少了哪些。只读。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.93（2026-12-15）
 
 - v1.2 启动链：`rs-bench startup`（`rs-bench all` 和 baseline.cmd 也写 startup.json）只读列出登录时自启的程序：微软文档

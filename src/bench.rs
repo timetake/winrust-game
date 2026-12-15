@@ -498,17 +498,34 @@ pub fn not_microsoft(kind: &str, json: &str) -> Vec<String> {
 /// For two drivers.json or services.json: which ones run only in the first and which only in the second (the image
 /// against stock Windows, or before and after rs-tune), by name.
 pub fn list_diff(a: &str, b: &str) -> Vec<String> {
-    let (x, y) = (running_names(a), running_names(b));
+    names_diff(&running_names(a), &running_names(b), "running")
+}
+
+/// For two startup.json (alpha.94): the sign-in programs found only in the first and only in the second, by name.
+pub fn startup_diff(a: &str, b: &str) -> Vec<String> {
+    let names = |j: &str| -> Vec<String> {
+        j.lines()
+            .filter_map(|l| {
+                let rest = l.split_once("{\"name\": \"")?.1;
+                Some(rest[..rest.find("\", \"place\"")?].replace("\\\"", "\"").replace("\\\\", "\\"))
+            })
+            .collect()
+    };
+    names_diff(&names(a), &names(b), "starting at sign-in")
+}
+
+fn names_diff(x: &[String], y: &[String], what: &str) -> Vec<String> {
     let only = |p: &[String], q: &[String]| -> Vec<String> {
         let mut v: Vec<String> = p.iter().filter(|n| !q.iter().any(|m| m.eq_ignore_ascii_case(n))).cloned().collect();
         v.sort_by_key(|n| n.to_ascii_lowercase());
+        v.dedup_by(|m, n| m.eq_ignore_ascii_case(n));
         v
     };
-    let line = |what: &str, v: Vec<String>| {
+    let line = |side: &str, v: Vec<String>| {
         let more = if v.len() > 40 { format!(" and {} more", v.len() - 40) } else { String::new() };
-        format!("running only {what} ({}): {}{more}", v.len(), if v.is_empty() { "none".into() } else { v[..v.len().min(40)].join(", ") })
+        format!("{what} only {side} ({}): {}{more}", v.len(), if v.is_empty() { "none".into() } else { v[..v.len().min(40)].join(", ") })
     };
-    vec![line("before", only(&x, &y)), line("after", only(&y, &x))]
+    vec![line("before", only(x, y)), line("after", only(y, x))]
 }
 
 /// The boot report from Diagnostics-Performance events (newest first): the last boot's times and, from the newest events,
@@ -749,6 +766,11 @@ mod tests {
         assert!(j.contains("\"listed\": 2,\n  \"not_microsoft\": 1,"), "{j}");
         assert!(j.find("RGB").unwrap() < j.find("OneDrive").unwrap(), "{j}");
         assert!(super::startup_report(&[], "1").ends_with("\"startup\": []\n}"));
+        let k = super::startup_report(&[s("HKLM Run", "RGB", "Maker Inc."), s("HKCU Run", "Steam", "Valve")], "1");
+        assert_eq!(
+            super::startup_diff(&j, &k),
+            ["starting at sign-in only before (1): OneDrive", "starting at sign-in only after (1): Steam"]
+        );
     }
 
     #[test]
