@@ -515,6 +515,13 @@ mod win {
                     hz / 1000,
                     hz % 1000
                 );
+                // alpha.86: what to try first if the screen still goes black on Alt+Tab
+                let main = gdi_name(&after.0[p]);
+                if hdr_displays().is_some_and(|h| h.contains(&main)) {
+                    println!(
+                        "{main} has HDR on: an SDR game in exclusive fullscreen may switch it to SDR and back on Alt+Tab, which blanks it; if it still goes black, try once with HDR off (Settings > System > Display)"
+                    );
+                }
                 return Ok(i32::from(!same));
             }
             Some("restore") => {

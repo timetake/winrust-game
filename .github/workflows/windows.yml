@@ -300,6 +300,7 @@ jobs:
           $setCode = $LASTEXITCODE
           $set
           if ($setCode -gt 1) { throw "rs-display set exited with $setCode" }
+          if ($set | Select-String 'has HDR on') { throw 'rs-display set: HDR note on a VM without HDR (alpha.86)' }
           $s1 = & $d status
           $s1
           if (-not ("$s1" -match "desktop $size")) { throw "primary desktop is not $size after set" }
