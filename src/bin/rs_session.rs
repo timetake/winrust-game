@@ -46,6 +46,7 @@ mod win {
     use winrust_common::{launch, mem, proc};
     use winrust_game::session::{
         Core, LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, interrupts, keep, summary,
+        timer_line,
     };
 
     const TICK: Duration = Duration::from_secs(1);
@@ -115,6 +116,14 @@ mod win {
     #[link(name = "ntdll")]
     unsafe extern "system" {
         fn NtQuerySystemInformation(class: u32, info: *mut core::ffi::c_void, len: u32, ret: *mut u32) -> i32;
+        fn NtQueryTimerResolution(coarsest: *mut u32, finest: *mut u32, current: *mut u32) -> i32;
+    }
+
+    /// (current, finest possible, coarsest = Windows default), 100 ns units.
+    fn timer() -> (u32, u32, u32) {
+        let (mut max, mut min, mut cur) = (0, 0, 0);
+        unsafe { NtQueryTimerResolution(&mut max, &mut min, &mut cur) };
+        (cur, min, max)
     }
 
     /// SystemProcessorPerformanceInformation (class 8), per core, as rs-bench idle reads it.
@@ -380,6 +389,8 @@ mod win {
         let total = mem::total_ram();
         let mut cpu: std::collections::HashMap<u32, u64> = Default::default();
         let (mut ended, mut purged, mut last_purge, mut tick) = (0, 0, None::<Instant>, 0u32);
+        let (_, finest, default) = timer();
+        let mut timer_seen = (u32::MAX, 0u32);
         while running(game) && !STOP.load(Ordering::SeqCst) {
             if lean {
                 // ShellAppRuntime first: it starts the other two again
@@ -459,11 +470,18 @@ mod win {
                 last_purge = Some(Instant::now());
                 println!("{}: standby list emptied (free {} MB, standby {} MB)", secs(start), l.free >> 20, l.standby >> 20);
             }
+            if tick % ECO_EVERY == 0 {
+                let t = timer().0;
+                timer_seen = (timer_seen.0.min(t), timer_seen.1.max(t));
+            }
             tick += 1;
             std::thread::sleep(TICK);
         }
         let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
         lines.extend(interrupts(&cores0, &cores()));
+        if timer_seen.1 > 0 {
+            lines.push(timer_line(timer_seen, (finest, default)));
+        }
         let n = s.eco.len();
         undo(&mut s);
         for l in &lines {

@@ -181,6 +181,23 @@ pub fn interrupts(before: &[Core], after: &[Core]) -> Option<String> {
     ))
 }
 
+/// v1.3: the system timer resolution seen while the game ran, sampled every 5 s with `NtQueryTimerResolution`
+/// (100 ns units): `seen` is (finest, coarsest) of the samples, `limits` is (finest the hardware allows, Windows
+/// default). The timer runs at the finest any program asked for with `timeBeginPeriod`; per Microsoft's
+/// documentation of that function, since Windows 10 2004 only the programs that asked get it, and since Windows 11 a
+/// minimized or hidden one may not. So a coarse value here means nothing asked; a fine one does not prove it was the
+/// game. A measurement only: the session changes no timer.
+pub fn timer_line(seen: (u32, u32), limits: (u32, u32)) -> String {
+    let ms = |t: u32| t as f64 / 10_000.0;
+    format!(
+        "system timer resolution while the game ran: {:.2} to {:.2} ms (finest possible {:.2} ms, Windows default {:.2} ms)",
+        ms(seen.0),
+        ms(seen.1),
+        ms(limits.0),
+        ms(limits.1)
+    )
+}
+
 /// session-history.txt: the newest report first, then the older ones, at most `keep` in all. Each report starts with a
 /// line "== <when> <game>".
 pub fn history(old: &str, new: &str, keep: usize) -> String {
@@ -363,6 +380,14 @@ mod tests {
         let (ok, refused) = super::eco_list(&a(&["run", "g.exe", "--eco-list", "steamwebhelper, chrome.exe,,vgc.exe,Discord"]));
         assert_eq!((ok, refused), (a(&["steamwebhelper.exe", "chrome.exe"]), a(&["vgc.exe", "Discord.exe"])));
         assert_eq!(super::eco_list(&a(&["auto"])), (vec![], vec![]));
+    }
+
+    #[test]
+    fn timer() {
+        assert_eq!(
+            timer_line((5000, 10000), (5000, 156250)),
+            "system timer resolution while the game ran: 0.50 to 1.00 ms (finest possible 0.50 ms, Windows default 15.62 ms)"
+        );
     }
 
     #[test]

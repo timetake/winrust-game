@@ -386,6 +386,7 @@ jobs:
           if (-not ($rep -match '^\s+to quiet them next time: --eco-list \S*pwsh\.exe')) { $rep; throw 'session report did not offer --eco-list for the hog' }
           # alpha.79: DPC + interrupt time over the game, from the per-core counters rs-bench idle reads
           if (-not ($rep -match '^DPC \+ interrupts during the game: \d+\.\d\d% of all CPU time \(DPC \d+\.\d\d%, interrupts \d+\.\d\d%\), busiest core \d+ at \d+\.\d\d%')) { $rep; throw 'session report: no DPC + interrupts line' }
+          if (-not ($rep -match '^system timer resolution while the game ran: \d+\.\d\d to \d+\.\d\d ms \(finest possible \d+\.\d\d ms, Windows default \d+\.\d\d ms\)$')) { $rep; throw 'session report: no timer resolution line (alpha.81)' }
           $hist = Get-Content "$env:LOCALAPPDATA\WinRust\session-history.txt"
           if ($hist[0] -notmatch '^== \d{4}-\d\d-\d\d \d\d:\d\d game\.exe$' -or $hist[1] -notmatch '^background CPU over') { $hist; throw 'session-history.txt: newest report missing' }
           # rs-session history: one game so far, the hog busy in it
