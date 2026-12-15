@@ -35,6 +35,7 @@ alpha.79 起还多一行 `DPC + interrupts during the game`：整局里 CPU 花�
 存储、显卡），去掉后台程序帮不了，要用 Windows Performance Recorder 查是哪一个驱动。这一行只给数，不判断好坏；判断要实体机上和空闲时对比。
 alpha.80 起 `rs-session history` 也汇总最近各局的这一行（平均、最高、单核最高），多局都高才值得去查驱动。
 alpha.87 起它也汇总计时器精度（各局见到的最细到最粗）和平均每局进程、线程的增减，例如 `system timer in 5 game(s): 0.50 to 15.62 ms`、`during a game, on average across 5 game(s): +2 processes, -40 threads`。
+alpha.88 起报告还有一行 `lowest available RAM while the game ran: 4100 MB of 16000 MB (26%)`：整局里可用内存的最低点（每 5 秒读一次），汇总里取各局最低。接近 0 时卡顿多半来自换页，先关掉占内存的后台再比较；不对游戏进程开句柄。
 alpha.81 起再多一行 `system timer resolution while the game ran`：游戏运行时每 5 秒读一次系统计时器精度，写最细和最粗。
 按微软 [timeBeginPeriod 文档](https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod)，
 计时器按所有程序请求里最细的那个运行，Windows 10 2004 起只有请求过的程序才保证拿到，Windows 11 起最小化或被遮住的程序也不保证。

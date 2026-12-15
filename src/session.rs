@@ -207,6 +207,12 @@ pub fn system_line(start: (u32, u32, u64), end: (u32, u32, u64)) -> String {
     )
 }
 
+/// The lowest available RAM seen while the game ran (alpha.88), (MB, total MB): when it gets near zero Windows pages
+/// out, which shows as stutter; the game's own memory is not read, so its process is not opened.
+pub fn memory_line(lowest: u64, total: u64) -> String {
+    format!("lowest available RAM while the game ran: {lowest} MB of {total} MB ({:.0}%)", lowest as f64 * 100.0 / total.max(1) as f64)
+}
+
 /// session-history.txt: the newest report first, then the older ones, at most `keep` in all. Each report starts with a
 /// line "== <when> <game>".
 pub fn history(old: &str, new: &str, keep: usize) -> String {
@@ -264,6 +270,11 @@ pub fn summary(hist: &str) -> Vec<String> {
             timers.iter().map(|t| t.0).fold(f64::MAX, f64::min),
             timers.iter().map(|t| t.1).fold(0.0, f64::max)
         ));
+    }
+    let low: Vec<u64> =
+        hist.lines().filter_map(|l| l.strip_prefix("lowest available RAM while the game ran: ")?.split(' ').next()?.parse().ok()).collect();
+    if let Some(m) = low.iter().min() {
+        out.push(format!("lowest available RAM in {} game(s): {m} MB", low.len()));
     }
     let grew: Vec<(i64, i64)> = hist
         .lines()
@@ -409,13 +420,14 @@ mod tests {
         );
         assert_eq!(super::summary(""), vec!["no games in session-history.txt yet"]);
         // alpha.87: a whole report as rs-session writes it; the measurement lines are not taken for programs
-        let full = "== 12-15 11:00 g.exe\r\nbackground CPU over 60 s: 0.0 s in all (0.0% of one core); the game itself 1.0 s\r\nDPC + interrupts during the game: 0.46% of all CPU time (DPC 0.05%, interrupts 0.40%), busiest core 3 at 0.49%; compare\r\nsystem when the game started / ended: 148 / 150 processes, 1379 / 1312 threads, 2647 / 2584 MB committed\r\nsystem timer resolution while the game ran: 1.00 to 15.62 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\n== 12-15 10:00 g.exe\r\nsystem when the game started / ended: 140 / 140 processes, 1300 / 1400 threads, 2600 / 2600 MB committed\r\nsystem timer resolution while the game ran: 0.50 to 0.50 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\n";
+        let full = "== 12-15 11:00 g.exe\r\nbackground CPU over 60 s: 0.0 s in all (0.0% of one core); the game itself 1.0 s\r\nDPC + interrupts during the game: 0.46% of all CPU time (DPC 0.05%, interrupts 0.40%), busiest core 3 at 0.49%; compare\r\nsystem when the game started / ended: 148 / 150 processes, 1379 / 1312 threads, 2647 / 2584 MB committed\r\nsystem timer resolution while the game ran: 1.00 to 15.62 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\n== 12-15 10:00 g.exe\r\nsystem when the game started / ended: 140 / 140 processes, 1300 / 1400 threads, 2600 / 2600 MB committed\r\nsystem timer resolution while the game ran: 0.50 to 0.50 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\nlowest available RAM while the game ran: 4100 MB of 16000 MB (26%)\r\n";
         assert_eq!(
             super::summary(full),
             vec![
                 "no background program was busy in half of the 2 game(s)",
                 "DPC + interrupts in 1 game(s): 0.46% of all CPU time on average, 0.46% at most; one core up to 0.49%",
                 "system timer in 2 game(s): 0.50 to 15.62 ms",
+                "lowest available RAM in 1 game(s): 4100 MB",
                 "during a game, on average across 2 game(s): +1 processes, +16 threads",
             ]
         );
@@ -445,6 +457,11 @@ mod tests {
             system_line((143, 1643, 2579), (140, 1600, 3100)),
             "system when the game started / ended: 143 / 140 processes, 1643 / 1600 threads, 2579 / 3100 MB committed"
         );
+    }
+
+    #[test]
+    fn memory() {
+        assert_eq!(super::memory_line(4100, 16000), "lowest available RAM while the game ran: 4100 MB of 16000 MB (26%)");
     }
 
     #[test]

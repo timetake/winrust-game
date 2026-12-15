@@ -45,8 +45,8 @@ mod win {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
     use winrust_game::session::{
-        Core, LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, interrupts, keep, summary,
-        system_line, timer_line,
+        Core, LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, interrupts, keep, memory_line,
+        summary, system_line, timer_line,
     };
 
     const TICK: Duration = Duration::from_secs(1);
@@ -126,6 +126,15 @@ mod win {
         p.cb = size_of::<PERFORMANCE_INFORMATION>() as u32;
         unsafe { GetPerformanceInfo(&mut p, p.cb) };
         (p.ProcessCount, p.ThreadCount, (p.CommitTotal * p.PageSize / (1 << 20)) as u64)
+    }
+
+    /// (available, total) physical memory in MB.
+    fn ram() -> (u64, u64) {
+        use windows_sys::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
+        let mut p: PERFORMANCE_INFORMATION = unsafe { std::mem::zeroed() };
+        p.cb = size_of::<PERFORMANCE_INFORMATION>() as u32;
+        unsafe { GetPerformanceInfo(&mut p, p.cb) };
+        (((p.PhysicalAvailable * p.PageSize) >> 20) as u64, ((p.PhysicalTotal * p.PageSize) >> 20) as u64)
     }
 
     /// (current, finest possible, coarsest = Windows default), 100 ns units.
@@ -400,6 +409,7 @@ mod win {
         let (mut ended, mut purged, mut last_purge, mut tick) = (0, 0, None::<Instant>, 0u32);
         let (_, finest, default) = timer();
         let mut timer_seen = (u32::MAX, 0u32);
+        let mut low_ram = ram();
         while running(game) && !STOP.load(Ordering::SeqCst) {
             if lean {
                 // ShellAppRuntime first: it starts the other two again
@@ -482,6 +492,7 @@ mod win {
             if tick % ECO_EVERY == 0 {
                 let t = timer().0;
                 timer_seen = (timer_seen.0.min(t), timer_seen.1.max(t));
+                low_ram.0 = low_ram.0.min(ram().0);
             }
             tick += 1;
             std::thread::sleep(TICK);
@@ -489,6 +500,7 @@ mod win {
         let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
         lines.extend(interrupts(&cores0, &cores()));
         lines.push(system_line(sys0, system()));
+        lines.push(memory_line(low_ram.0, low_ram.1));
         if timer_seen.1 > 0 {
             lines.push(timer_line(timer_seen, (finest, default)));
         }

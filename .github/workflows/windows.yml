@@ -396,6 +396,7 @@ jobs:
           if (-not ($rep -match '^DPC \+ interrupts during the game: \d+\.\d\d% of all CPU time \(DPC \d+\.\d\d%, interrupts \d+\.\d\d%\), busiest core \d+ at \d+\.\d\d%')) { $rep; throw 'session report: no DPC + interrupts line' }
           if (-not ($rep -match '^system timer resolution while the game ran: \d+\.\d\d to \d+\.\d\d ms \(finest possible \d+\.\d\d ms, Windows default \d+\.\d\d ms\)$')) { $rep; throw 'session report: no timer resolution line (alpha.81)' }
           if (-not ($rep -match '^system when the game started / ended: \d+ / \d+ processes, \d+ / \d+ threads, \d+ / \d+ MB committed$')) { $rep; throw 'session report: no system line (alpha.85)' }
+          if (-not ($rep -match '^lowest available RAM while the game ran: [1-9]\d* MB of [1-9]\d* MB \(\d+%\)$')) { $rep; throw 'session report: no lowest RAM line (alpha.88)' }
           $hist = Get-Content "$env:LOCALAPPDATA\WinRust\session-history.txt"
           if ($hist[0] -notmatch '^== \d{4}-\d\d-\d\d \d\d:\d\d game\.exe$' -or $hist[1] -notmatch '^background CPU over') { $hist; throw 'session-history.txt: newest report missing' }
           # rs-session history: one game so far, the hog busy in it
@@ -404,6 +405,7 @@ jobs:
           if ($sum[0] -notmatch '^1 game\(s\)' -or -not ($sum -match '^\s+pwsh\.exe\s+in 1 of 1') -or -not ($sum -match 'to quiet them: --eco-list \S*pwsh\.exe')) { throw 'rs-session history: the hog is not named' }
           if (-not ($sum -match '^DPC \+ interrupts in 1 game\(s\): \d+\.\d\d% of all CPU time on average')) { throw 'rs-session history: no DPC + interrupts line (alpha.80)' }
           if (-not ($sum -match '^system timer in 1 game\(s\): \d+\.\d\d to \d+\.\d\d ms$') -or -not ($sum -match '^during a game, on average across 1 game\(s\): [+-]\d+ processes, [+-]\d+ threads$')) { $sum; throw 'rs-session history: no timer or process/thread line (alpha.87)' }
+          if (-not ($sum -match '^lowest available RAM in 1 game\(s\): [1-9]\d* MB$')) { $sum; throw 'rs-session history: no lowest RAM line (alpha.88)' }
           # alpha.47 --eco-list history: a short second game takes that list and quiets the hog for the whole game
           $s2 = Start-Process $rs -ArgumentList 'run', 'game.exe', '--eco-list', 'history' -PassThru -NoNewWindow -RedirectStandardOutput session2.txt -RedirectStandardError session2.err
           Start-Sleep 3

@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.88（2026-12-15）
+
+- v1.3：会话报告加一行游戏运行期间最低的可用内存（GetPerformanceInfo 的 PhysicalAvailable，和总内存的比例），
+  `rs-session history` 汇总各局的最低值。可用内存见底时 Windows 开始换页，表现为卡顿，这行用来分辨卡顿是不是内存不够。
+  不读游戏进程本身（不对游戏开句柄）。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.87（2026-12-15）
 
 - v1.3：`rs-session history` 在 DPC 那行后面再加两行：多局里系统计时器精度的范围，和平均每局开始到结束进程数、线程数
