@@ -237,6 +237,7 @@ mod sys {
     #[link(name = "ntdll")]
     unsafe extern "system" {
         fn NtQuerySystemInformation(class: u32, info: *mut core::ffi::c_void, len: u32, ret: *mut u32) -> i32;
+        fn NtQueryTimerResolution(coarsest: *mut u32, finest: *mut u32, current: *mut u32) -> i32;
     }
 
     /// Sum over all logical processors of SystemProcessorPerformanceInformation (class 8).
@@ -462,6 +463,13 @@ mod sys {
         let ctotal = ((c1.kernel + c1.user) - (c0.kernel + c0.user)).max(1) as f64;
         let dpc = 100.0 * (c1.dpc - c0.dpc) as f64 / ctotal;
         let isr = 100.0 * (c1.interrupt - c0.interrupt) as f64 / ctotal;
+        // the system timer at the end of the sample: below the Windows default (15.6 ms) some program asked for a finer one
+        // with timeBeginPeriod (alpha.82; read only)
+        let timer = {
+            let (mut max, mut min, mut cur) = (0, 0, 0);
+            unsafe { NtQueryTimerResolution(&mut max, &mut min, &mut cur) };
+            cur as f64 / 10_000.0
+        };
 
         let mut p = PERFORMANCE_INFORMATION { cb: size_of::<PERFORMANCE_INFORMATION>() as u32, ..Default::default() };
         unsafe { GetPerformanceInfo(&mut p, p.cb) };
@@ -483,7 +491,7 @@ mod sys {
         let names: Vec<String> = svcs.iter().map(|s| js(s)).collect();
 
         format!(
-            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
+            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
             env!("CARGO_PKG_VERSION"),
             js(env),
             js(label),

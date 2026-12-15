@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.82（2026-12-15）
+
+- v1.2：`rs-bench idle`（也就是 baseline.cmd）的 idle.json 多一个 `timer_ms`：空闲采样结束时的系统计时器精度。低于 Windows 默认
+  约 15.6 ms，说明后台有程序用 timeBeginPeriod 要了更细的计时器（依据同 alpha.81 的微软文档）。只读，`rs-bench diff` 自动对比两次。
+  METRICS.md 第 2 节注明 alpha.79/81 那两行只用来排查、不算成败。ROADMAP 的 v2.0 行补上 alpha.78。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.81（2026-12-15）
 
 - v1.3：会话报告再加一行系统计时器精度：游戏运行时每 5 秒读一次（NtQueryTimerResolution），写出最细和最粗，以及硬件最细、

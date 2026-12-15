@@ -182,6 +182,9 @@ jobs:
           $nd = [int]((@($nm) -match '^drivers running, not from Microsoft: (\d+)$')[0] -replace '\D', '')
           $ns = [int]((@($nm) -match '^services running, not from Microsoft: (\d+)$')[0] -replace '\D', '')
           $adj = Get-Content allres\drivers.json -Raw | ConvertFrom-Json
+          # alpha.82: idle.json has the system timer resolution, between 0.1 and 20 ms
+          $ij = Get-Content allres\idle.json -Raw | ConvertFrom-Json
+          if (-not ($ij.timer_ms -gt 0.05 -and $ij.timer_ms -lt 20)) { throw "idle.json timer_ms: $($ij.timer_ms)" }
           if ($nd -ne $adj.running_not_microsoft -or $ns -ne $sj.running_not_microsoft) { throw "not-microsoft.txt: $nd/$ns vs $($adj.running_not_microsoft)/$($sj.running_not_microsoft)" }
           if (@($nm | Where-Object { $_ -match '^  .*\(Microsoft' }).Count) { throw 'not-microsoft.txt lists a Microsoft entry' }
           "not from Microsoft on this VM: $nd drivers, $ns services" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
@@ -195,9 +198,9 @@ jobs:
           @"
 
           ### rs-bench on the CI VM (Windows Server, no GPU): proves the tool runs, not a performance result
-          | processes | threads | handles | services | commit | RAM used | CPU busy | DPC | ISR |
-          |---|---|---|---|---|---|---|---|---|
-          | $($j.processes) | $($j.threads) | $($j.handles) | $($j.services_running) | $($j.commit_mb) MB | $($j.ram_used_mb) MB | $($j.cpu_busy_pct)% | $($j.dpc_pct)% | $($j.isr_pct)% |
+          | processes | threads | handles | services | commit | RAM used | CPU busy | DPC | ISR | timer |
+          |---|---|---|---|---|---|---|---|---|---|
+          | $($j.processes) | $($j.threads) | $($j.handles) | $($j.services_running) | $($j.commit_mb) MB | $($j.ram_used_mb) MB | $($j.cpu_busy_pct)% | $($j.dpc_pct)% | $($j.isr_pct)% | $($j.timer_ms) ms |
 
           OS $($j.os), $($j.cpus) CPUs. Largest: $top
           "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
