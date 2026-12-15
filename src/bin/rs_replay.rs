@@ -48,8 +48,8 @@ mod win {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
     use winrust_game::replay::{
-        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, keep, mem_trend, next_slot, own_line, parse_hotkey, parse_len, pick, save_start,
-        save_target, to_stereo,
+        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, adapt_fps, keep, mem_trend, next_slot, own_line, parse_hotkey, parse_len, pick,
+        save_start, save_target, to_stereo,
     };
 
     const SAVE_EV: &str = r"Local\rs-replay-save";
@@ -63,6 +63,8 @@ mod win {
     const MOD_NOREPEAT: u32 = 0x4000;
 
     static STOP: AtomicBool = AtomicBool::new(false);
+    /// how far the video encoder was behind when the last segment ended (ms), set by the worker
+    static LAG_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
     unsafe extern "system" fn on_ctrl(_: u32) -> i32 {
         STOP.store(true, Ordering::SeqCst);
@@ -494,7 +496,7 @@ mod win {
         }
     }
 
-    fn new_writer(path: &Path, cap: &Capture, o: &Opts) -> Result<(IMFSinkWriter, Option<u32>)> {
+    fn new_writer(path: &Path, cap: &Capture, o: &Opts, fps: u32) -> Result<(IMFSinkWriter, Option<u32>)> {
         unsafe {
             let mut attrs = None;
             MFCreateAttributes(&mut attrs, 2)?;
@@ -506,8 +508,8 @@ mod win {
                 attrs.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, m)?;
             }
             let w = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None, &attrs)?;
-            let s = w.AddStream(&video_type(&MFVideoFormat_H264, cap.size, o.fps, Some(o.mbps * 1_000_000))?)?;
-            w.SetInputMediaType(s, &video_type(&MFVideoFormat_RGB32, cap.size, o.fps, None)?, None)?;
+            let s = w.AddStream(&video_type(&MFVideoFormat_H264, cap.size, fps, Some(o.mbps * 1_000_000))?)?;
+            w.SetInputMediaType(s, &video_type(&MFVideoFormat_RGB32, cap.size, fps, None)?, None)?;
             let mut audio = None;
             if o.sound {
                 let a = w.AddStream(&audio_type(&MFAudioFormat_AAC, 20_000)?)?; // 160 kbit/s
@@ -679,6 +681,7 @@ mod win {
                     fin.push(ms);
                     if let Some((_, lag)) = video {
                         backlog.push(lag.max(0));
+                        LAG_MS.store(lag.max(0), Ordering::Relaxed);
                     }
                     let part = |name: &str, h: Option<(u64, i64)>| {
                         h.map_or(String::new(), |(n, lag)| format!(", {name} {n} not encoded ({lag} ms)"))
@@ -981,7 +984,7 @@ mod win {
             }
         };
 
-        let period = SEC / i64::from(o.fps);
+        let (mut fps, mut period) = (o.fps, SEC / i64::from(o.fps));
         let mut cap: Option<Capture> = None;
         let mut enc: Option<Enc> = None;
         let (mut slot, mut last_write, mut last_tex, mut next_tex) = (0i64, 0i64, None::<usize>, 0usize);
@@ -1070,8 +1073,16 @@ mod win {
                 finish(&mut enc, &mut pending, t);
             }
             if enc.is_none() {
+                // fewer frames when the encoder could not keep up with the last segment, back up when it can
+                let lag = LAG_MS.load(Ordering::Relaxed);
+                let next = adapt_fps(fps, o.fps, lag);
+                if next != fps {
+                    println!("rs-replay: video encoder {lag} ms behind at the last segment end: recording at {next} fps (asked {})", o.fps);
+                    fps = next;
+                    period = SEC / i64::from(fps);
+                }
                 let path = ring.join(format!("seg-{index:06}.mp4"));
-                match new_writer(&path, c, &o) {
+                match new_writer(&path, c, &o, fps) {
                     Ok((w, audio)) => {
                         let keys = key_api(&w);
                         if !announced {

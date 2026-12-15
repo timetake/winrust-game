@@ -152,6 +152,21 @@ impl Hist {
     }
 }
 
+/// Frame rate for the next segment from how far the video encoder was behind when the last one ended (ms): more than
+/// 500 ms behind steps down by a quarter (not below 30, or the asked rate if lower), under 100 ms steps back up toward
+/// the asked rate; in between it stays. An encoder that cannot keep up makes the writer hold the recorder back and
+/// leaves seconds of frames to encode when a segment closes (alpha.55-57), so fewer frames keep the save fast.
+pub fn adapt_fps(cur: u32, asked: u32, lag_ms: i64) -> u32 {
+    let floor = asked.min(30);
+    if lag_ms > 500 {
+        (cur * 3 / 4).max(floor)
+    } else if lag_ms < 100 {
+        (cur * 4 / 3).min(asked)
+    } else {
+        cur
+    }
+}
+
 pub fn next_slot(slot: i64, t: i64, period: i64) -> i64 {
     if slot + period > t { slot + period } else { t + period }
 }
@@ -237,6 +252,20 @@ impl Resampler {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fps_follows_the_encoder() {
+        use super::adapt_fps;
+        assert_eq!(adapt_fps(60, 60, 2000), 45);
+        assert_eq!(adapt_fps(45, 60, 2000), 33);
+        assert_eq!(adapt_fps(33, 60, 900), 30);
+        assert_eq!(adapt_fps(30, 60, 5000), 30);
+        assert_eq!(adapt_fps(24, 24, 5000), 24);
+        assert_eq!(adapt_fps(45, 60, 300), 45);
+        assert_eq!(adapt_fps(30, 60, 20), 40);
+        assert_eq!(adapt_fps(45, 60, 0), 60);
+        assert_eq!(adapt_fps(60, 60, 0), 60);
+    }
+
     #[test]
     fn hist() {
         let mut h = super::Hist::default();
