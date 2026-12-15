@@ -38,6 +38,7 @@ alpha.81 起再多一行 `system timer resolution while the game ran`：游戏�
 按微软 [timeBeginPeriod 文档](https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod)，
 计时器按所有程序请求里最细的那个运行，Windows 10 2004 起只有请求过的程序才保证拿到，Windows 11 起最小化或被遮住的程序也不保证。
 所以这里显示约 15.6 ms 说明没有程序要求更细；显示 0.5–1 ms 说明有程序要求了，但不一定是游戏。会话只读，不改计时器。
+alpha.85 起还有一行 `system when the game started / ended`：游戏开始和结束时整个系统的进程数、线程数和已提交内存（GetPerformanceInfo，和 `rs-bench idle` 同一个来源），看游戏期间后台有没有越开越多。
 
 ## CI 结果（虚拟机，只证明功能）
 

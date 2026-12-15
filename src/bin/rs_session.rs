@@ -46,7 +46,7 @@ mod win {
     use winrust_common::{launch, mem, proc};
     use winrust_game::session::{
         Core, LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, interrupts, keep, summary,
-        timer_line,
+        system_line, timer_line,
     };
 
     const TICK: Duration = Duration::from_secs(1);
@@ -117,6 +117,15 @@ mod win {
     unsafe extern "system" {
         fn NtQuerySystemInformation(class: u32, info: *mut core::ffi::c_void, len: u32, ret: *mut u32) -> i32;
         fn NtQueryTimerResolution(coarsest: *mut u32, finest: *mut u32, current: *mut u32) -> i32;
+    }
+
+    /// (processes, threads, committed MB) of the whole system.
+    fn system() -> (u32, u32, u64) {
+        use windows_sys::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
+        let mut p: PERFORMANCE_INFORMATION = unsafe { std::mem::zeroed() };
+        p.cb = size_of::<PERFORMANCE_INFORMATION>() as u32;
+        unsafe { GetPerformanceInfo(&mut p, p.cb) };
+        (p.ProcessCount, p.ThreadCount, (p.CommitTotal * p.PageSize / (1 << 20)) as u64)
     }
 
     /// (current, finest possible, coarsest = Windows default), 100 ns units.
@@ -382,7 +391,7 @@ mod win {
             ok
         };
         let start = Instant::now();
-        let (began, before, cores0) = (now_ft(), snapshot(), cores());
+        let (began, before, cores0, sys0) = (now_ft(), snapshot(), cores(), system());
         println!("{game} started: session on (lean-shell {lean}, eco {eco}, standby {standby})");
 
         let me = std::process::id();
@@ -479,6 +488,7 @@ mod win {
         }
         let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
         lines.extend(interrupts(&cores0, &cores()));
+        lines.push(system_line(sys0, system()));
         if timer_seen.1 > 0 {
             lines.push(timer_line(timer_seen, (finest, default)));
         }

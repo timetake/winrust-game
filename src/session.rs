@@ -198,6 +198,15 @@ pub fn timer_line(seen: (u32, u32), limits: (u32, u32)) -> String {
     )
 }
 
+/// v1.3: processes, threads and committed memory (MB) of the whole system when the game started and when it ended
+/// (GetPerformanceInfo), the idle metrics of METRICS.md section 1 seen around a game. Unindented, so `summary` skips it.
+pub fn system_line(start: (u32, u32, u64), end: (u32, u32, u64)) -> String {
+    format!(
+        "system when the game started / ended: {} / {} processes, {} / {} threads, {} / {} MB committed",
+        start.0, end.0, start.1, end.1, start.2, end.2
+    )
+}
+
 /// session-history.txt: the newest report first, then the older ones, at most `keep` in all. Each report starts with a
 /// line "== <when> <game>".
 pub fn history(old: &str, new: &str, keep: usize) -> String {
@@ -380,6 +389,14 @@ mod tests {
         let (ok, refused) = super::eco_list(&a(&["run", "g.exe", "--eco-list", "steamwebhelper, chrome.exe,,vgc.exe,Discord"]));
         assert_eq!((ok, refused), (a(&["steamwebhelper.exe", "chrome.exe"]), a(&["vgc.exe", "Discord.exe"])));
         assert_eq!(super::eco_list(&a(&["auto"])), (vec![], vec![]));
+    }
+
+    #[test]
+    fn system() {
+        assert_eq!(
+            system_line((143, 1643, 2579), (140, 1600, 3100)),
+            "system when the game started / ended: 143 / 140 processes, 1643 / 1600 threads, 2579 / 3100 MB committed"
+        );
     }
 
     #[test]
