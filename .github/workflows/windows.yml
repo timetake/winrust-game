@@ -481,6 +481,8 @@ jobs:
           if (-not (Test-Path ci-base-unzip\ci-base\frames\b2.json) -or -not ($ab | Select-String '^avg_fps .*bigger than the spread$') -or -not ($ab | Select-String '\(2 vs 2 runs\)')) { $ab; throw 'baseline.cmd: frames or ab.txt' }
           $abr = Get-Content ci-base-unzip\ci-base\ab-replay.txt
           if (-not ($abr | Select-String '\(1 vs 1 runs\)') -or -not (Test-Path ci-base-unzip\ci-base\frames\replay\b1.json)) { $abr; throw 'baseline.cmd: frames\replay or ab-replay.txt' }
+          # alpha.71: the replay comparison also states METRICS section 4's two targets
+          if (@($abr | Select-String '^recording costs -?[\d.]+% of the (average FPS|1% Low) \(.*\); target <= [35]%: (met|not met)$').Count -ne 2) { $abr; throw 'ab-replay.txt: no METRICS section 4 targets' }
           $dv = Get-Content ci-base-unzip\ci-base\diff-vs-baseline.txt
           if (-not ($dv | Select-String '^\d+ of \d+ idle targets met') -or -not ($dv | Select-String '^processes .* target <= 60%: (met|not met)$')) { $dv; throw 'diff-vs-baseline.txt: no METRICS targets' }
           if (-not ($dv | Select-String '^idle\.json$') -or @($dv | Select-String '^\s+running only (before|after) \(\d+\)').Count -ne 4) { $dv; throw 'diff-vs-baseline.txt' }

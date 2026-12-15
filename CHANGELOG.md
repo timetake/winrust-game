@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.71（2026-12-15）
+
+- v1.5：`rs-bench ab --replay` 在对比表后面加两行 METRICS 第 4 节的判定：开录制后平均 FPS 降了多少（目标 ≤ 3%）、
+  1% Low 降了多少（目标 ≤ 5%）。baseline.cmd 比较 `frames\replay` 时自动加上，结果在 ab-replay.txt。类型：**已实现，CI 验证格式**；
+  真实数字待实体机（第 4 项）。
+
 ## v2.0.0-alpha.70（2026-12-15）
 
 - v1.4：`rs-display watch` 给每次 Alt+Tab 计时：从松开 Alt 到别的程序到前台、到各块屏不再变化的毫秒，每次一行，最后一行写

@@ -31,7 +31,7 @@ rem runs a* against the runs b* compared (ab.txt, ab-replay.txt) when both exist
 if exist frames\ (
   xcopy /q /y /i /s frames "%name%\frames" > nul
   call :ab frames "%name%\ab.txt"
-  for /d %%d in (frames\*) do call :ab "%%d" "%name%\ab-%%~nxd.txt"
+  for /d %%d in (frames\*) do call :ab "%%d" "%name%\ab-%%~nxd.txt" %%~nxd
 )
 if exist "%name%.zip" del "%name%.zip"
 tar.exe -a -cf "%name%.zip" "%name%" || exit /b 1
@@ -44,6 +44,9 @@ setlocal enabledelayedexpansion
 set "a=" & set "b="
 for %%f in ("%~1\a*.json") do set "a=!a! "%%~f""
 for %%f in ("%~1\b*.json") do set "b=!b! "%%~f""
-if defined a if defined b (rs-bench.exe ab !a! vs !b! > "%~2" && echo %~1: & type "%~2")
+rem the replay folder also gets METRICS section 4's verdicts (recording costs at most 3%% FPS, 5%% 1%% Low; alpha.71)
+set "t="
+if /i "%~3"=="replay" set "t=--replay"
+if defined a if defined b (rs-bench.exe ab !t! !a! vs !b! > "%~2" && echo %~1: & type "%~2")
 endlocal
 exit /b 0

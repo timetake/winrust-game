@@ -205,6 +205,26 @@ pub fn ab(a: &[String], b: &[String]) -> Vec<String> {
     out
 }
 
+/// METRICS.md section 4 (alpha.71): the drop from A (not recording) to B (rs-replay recording) in average FPS
+/// (target <= 3%) and 1% Low (target <= 5%), from the same runs [`ab`] compares.
+pub fn replay_targets(a: &[String], b: &[String]) -> Vec<String> {
+    let mean = |v: &[String], k: &str| -> Option<f64> {
+        let x: Vec<f64> = v.iter().filter_map(|t| json_numbers(t).into_iter().find(|(n, _)| n == k).map(|x| x.1)).collect();
+        (!x.is_empty() && x.len() == v.len()).then(|| x.iter().sum::<f64>() / x.len() as f64)
+    };
+    [("avg_fps", "average FPS", 3.0), ("low1_fps", "1% Low", 5.0)]
+        .iter()
+        .filter_map(|&(k, name, limit)| {
+            let (x, y) = (mean(a, k)?, mean(b, k)?);
+            let drop = if x == 0.0 { 0.0 } else { (x - y) / x * 100.0 };
+            Some(format!(
+                "recording costs {drop:.1}% of the {name} ({x:.1} -> {y:.1}); target <= {limit:.0}%: {}",
+                if drop <= limit { "met" } else { "not met" }
+            ))
+        })
+        .collect()
+}
+
 /// JSON string literal.
 pub fn js(s: &str) -> String {
     let mut o = String::from("\"");
@@ -583,6 +603,15 @@ mod tests {
         let b = "{\n  \"processes\": 150,\n  \"threads\": 3\n}";
         assert_eq!(diff(a, b), [("processes".to_owned(), 200.0, 150.0, -25.0)]);
         assert_eq!(js("a\"b\\c"), r#""a\"b\\c""#);
+    }
+
+    #[test]
+    fn replay_target_lines() {
+        let j = |fps: f64, low: f64| format!("{{\n  \"avg_fps\": {fps},\n  \"low1_fps\": {low}\n}}");
+        let r = replay_targets(&[j(200.0, 100.0), j(200.0, 100.0)], &[j(196.0, 90.0), j(196.0, 94.0)]);
+        assert_eq!(r[0], "recording costs 2.0% of the average FPS (200.0 -> 196.0); target <= 3%: met");
+        assert_eq!(r[1], "recording costs 8.0% of the 1% Low (100.0 -> 92.0); target <= 5%: not met");
+        assert!(replay_targets(&[j(1.0, 1.0)], &["{}".into()]).is_empty());
     }
 
     #[test]

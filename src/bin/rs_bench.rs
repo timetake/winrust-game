@@ -4,7 +4,7 @@
 //! `rs-bench frames <presentmon.csv> [--app game.exe] [--out file]`            frame-time statistics as JSON
 //! `rs-bench diff <before.json> <after.json>`                                  change of every shared number
 //! `rs-bench targets <stock-dir> <new-dir>`                                   METRICS.md idle targets met or not, from two `all` folders
-//! `rs-bench ab a1.csv a2.csv .. vs b1.csv b2.csv .. [--app game.exe]`  A/B over repeated PresentMon runs (or frames JSONs):
+//! `rs-bench ab a1.csv a2.csv .. vs b1.csv b2.csv .. [--app game.exe] [--replay]`  A/B over repeated PresentMon runs (or frames JSONs):
 //!     means, spread, and whether the change is bigger than the spread
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
 //! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
@@ -12,7 +12,9 @@
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder,
 //!     plus not-microsoft.txt: the running drivers and services from other makers
 
-use winrust_game::bench::{ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes, targets};
+use winrust_game::bench::{
+    ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes, replay_targets, targets,
+};
 #[cfg(windows)]
 use winrust_game::bench::{driver_report, not_microsoft, service_report};
 
@@ -159,15 +161,21 @@ fn main() {
         Some("ab") if args.iter().any(|a| a == "vs") => {
             // PresentMon CSVs are read straight away (with --app), JSON from `rs-bench frames` as they are
             let app = opt(&args, "--app");
-            let files: Vec<&String> = args.iter().skip(1).filter(|a| *a != "--app" && Some(*a) != app.as_ref()).collect();
+            let replay = args.iter().any(|a| a == "--replay");
+            let files: Vec<&String> =
+                args.iter().skip(1).filter(|a| *a != "--app" && *a != "--replay" && Some(*a) != app.as_ref()).collect();
             let at = files.iter().position(|a| *a == "vs").unwrap_or(0);
             let load = |f: &&String| if f.to_ascii_lowercase().ends_with(".csv") { frames_json(f, app.as_deref()) } else { read(f) };
             let (a, b): (Vec<String>, Vec<String>) = (files[..at].iter().map(load).collect(), files[at + 1..].iter().map(load).collect());
             if a.is_empty() || b.is_empty() {
-                fail("usage: rs-bench ab a1.json a2.json ... vs b1.json b2.json ...");
+                fail("usage: rs-bench ab [--replay] a1.json a2.json ... vs b1.json b2.json ...");
             }
             for l in ab(&a, &b) {
                 println!("{l}");
+            }
+            // --replay (alpha.71): A without rs-replay, B with it, against METRICS section 4
+            if replay {
+                replay_targets(&a, &b).iter().for_each(|l| println!("{l}"));
             }
         }
         _ => {
