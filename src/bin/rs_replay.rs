@@ -30,7 +30,7 @@ mod win {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
-    use windows::Win32::Foundation::{E_FAIL, HMODULE};
+    use windows::Win32::Foundation::{E_FAIL, HMODULE, VARIANT_TRUE};
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
     use windows::Win32::Graphics::Direct3D11::*;
     use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
@@ -39,7 +39,7 @@ mod win {
     use windows::Win32::Media::MediaFoundation::*;
     use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
     use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
-    use windows::Win32::System::Variant::{VARIANT, VT_UI4};
+    use windows::Win32::System::Variant::{VARIANT, VT_BOOL, VT_UI4};
     use windows::core::{Error, GUID, HSTRING, Interface, PWSTR, Result};
     use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, SYSTEMTIME};
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
@@ -63,6 +63,8 @@ mod win {
     const MOD_NOREPEAT: u32 = 0x4000;
 
     static STOP: AtomicBool = AtomicBool::new(false);
+    /// whether the encoder took low-latency mode (alpha.62)
+    static LOW_LATENCY: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "system" fn on_ctrl(_: u32) -> i32 {
         STOP.store(true, Ordering::SeqCst);
@@ -508,6 +510,16 @@ mod win {
             let w = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None, &attrs)?;
             let s = w.AddStream(&video_type(&MFVideoFormat_H264, cap.size, o.fps, Some(o.mbps * 1_000_000))?)?;
             w.SetInputMediaType(s, &video_type(&MFVideoFormat_RGB32, cap.size, o.fps, None)?, None)?;
+            // alpha.62 trial: the encoder's own low-latency mode (Microsoft's CODECAPI_AVLowLatencyMode, set on the encoder
+            // before writing starts). alpha.61 saw the encoder keep up (about 50 frames/s encoded for 19 taken) yet hold
+            // 1-2 s of frames, which closing a segment then waits for.
+            if let Some(api) = key_api(&w) {
+                let mut v = VARIANT::default();
+                let inner = &mut *v.Anonymous.Anonymous;
+                inner.vt = VT_BOOL;
+                inner.Anonymous.boolVal = VARIANT_TRUE;
+                LOW_LATENCY.store(api.SetValue(&CODECAPI_AVLowLatencyMode, &v).is_ok(), Ordering::Relaxed);
+            }
             let mut audio = None;
             if o.sound {
                 let a = w.AddStream(&audio_type(&MFAudioFormat_AAC, 20_000)?)?; // 160 kbit/s
@@ -1093,6 +1105,7 @@ mod win {
                                 "key frames: {}",
                                 if keys.is_some() { "every 2 s" } else { "encoder default (it takes no key-frame request)" }
                             );
+                            println!("encoder low-latency mode: {}", if LOW_LATENCY.load(Ordering::Relaxed) { "on" } else { "not taken" });
                             announced = true;
                         }
                         let seg = Seg { index, start: t, end: t, size: c.size };
