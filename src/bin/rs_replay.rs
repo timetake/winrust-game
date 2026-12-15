@@ -103,6 +103,10 @@ mod win {
             }
         }
         match args.first().map(String::as_str) {
+            Some("--version") => {
+                println!("rs-replay {}", winrust_game::BUILD);
+                0
+            }
             Some("run") => run(&args[1..]),
             Some("save") => save_cmd(&args[1..]),
             Some("stop") => signal(STOP_EV).map_or(1, |_| 0),

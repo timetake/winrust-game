@@ -33,6 +33,15 @@ jobs:
         run: cargo test --release
       - name: Build
         run: cargo build --release
+      - name: Every --version names this commit and this Rust (alpha.78)
+        shell: pwsh
+        run: |
+          $want = "$((Select-String '^version = "(.+)"' Cargo.toml).Matches[0].Groups[1].Value) (commit $env:GITHUB_SHA, $((rustc -V).Trim()))"
+          foreach ($n in 'rs-game', 'rs-bench', 'rs-tune', 'rs-display', 'rs-session', 'rs-replay', 'rs-env', 'rs-vhd') {
+            $v = (& "target\release\$n.exe" --version | Out-String).Trim()
+            if ($v -ne "$n $want") { throw "$n --version: '$v', expected '$n $want'" }
+          }
+          "all 8 programs: $want"
       - name: Smoke test
         shell: pwsh
         run: |

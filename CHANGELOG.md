@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.78（2026-12-15）
+
+- v2.0：rs-session 和 rs-replay 也有 `--version`，8 个程序格式一样（版本、提交、Rust）；CI 逐个核对。ARCHITECTURE.md 加第 6 节
+  “构建来源”，把可重复构建、提交和编译器记录、WIM 校验放在一起说明。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.77（2026-12-15）
 
 - v2.0：`rs-vhd capture` 打包时加上 DISM 自带的 `/Verify` 和 `/CheckIntegrity`（微软 DISM 镜像管理选项文档），打包后在 WIM

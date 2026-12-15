@@ -185,6 +185,10 @@ mod win {
     pub fn main(args: Vec<String>) -> i32 {
         let flag = |f: &str| args.iter().any(|a| a == f || a == "--all");
         match args.first().map(String::as_str) {
+            Some("--version") => {
+                println!("rs-session {}", winrust_game::BUILD);
+                0
+            }
             Some("history") => {
                 let hist = report_file().with_file_name("session-history.txt");
                 for l in summary(&std::fs::read_to_string(&hist).unwrap_or_default()) {

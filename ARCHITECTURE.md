@@ -62,7 +62,15 @@ L2（配置）和 L3（组件替换）同时推进：长期目标是完整的轻
 ## 5. 代码结构
 
 - `src/lib.rs`：与平台无关的逻辑（解析、统计、规则表），在 Linux 上单元测试。
-- 一个 crate、多个可执行文件：`rs-game`（已有）、`rs-bench`（v0.6）、`rs-tune`（v0.7 起）。
+- 一个 crate、多个可执行文件：`rs-game`（附属）、`rs-bench`、`rs-tune`、`rs-display`、`rs-session`、`rs-replay`、`rs-env`、`rs-vhd`。
   依赖只有 `windows-sys` 和 `winrust-common`（固定到 WinRust 的某个提交）。
 - 能复用 WinRust 的就复用：`journal`（改动日志）、`svc`（服务管理）、`eco`（后台进程效率模式）、
   `mem`（清理备用内存）、`proc`（进程列表）。
+
+## 6. 构建来源（v2.0）
+
+- 同一个提交构建出的程序逐字节相同（`.cargo/config.toml` 的 `/Brepro`、`/PDBALTPATH`，固定的 `CARGO_HOME=C:\wr-cargo`，
+  `rust-toolchain.toml` 固定 Rust 版本）。CI 的 `repro` 任务每次在两个文件夹各构建一次比对。
+- `build.rs` 把 git 提交和 `rustc -V` 写进程序：每个 `--version`、镜像的 build.txt 和 `rs-vhd verify` 都能指回确切的源码和编译器。
+- 套件 KIT.txt 记每个程序的 SHA-256、是否和干净重建相同、用的 Rust；`baseline.cmd` 先按它核对套件。
+- 打包的 WIM 旁边有 `.sha256`，在别的电脑部署前先核对。详见 [docs/reproducible.md](docs/reproducible.md)。
