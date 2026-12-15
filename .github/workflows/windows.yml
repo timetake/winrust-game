@@ -324,6 +324,8 @@ jobs:
           if (@($watch | Select-String "desktop \d+x\d+ -> $size").Count -lt 1 -or @($watch | Select-String "desktop $size -> ").Count -lt 1) { throw 'watch did not log the change and the way back' }
           if ($cpu -gt 1000) { throw "watch used $cpu ms CPU in 20 s" }
           if (-not ($watch | Select-String 'program switch\(es\)$')) { throw 'watch summary line changed' }
+          # alpha.84: the opening lines say each display's HDR state (off on the VM); a switch would get its own line
+          if (-not ($watch | Select-String '^\s+\S+: desktop .* scaling \S+  HDR off$') -or ($watch | Select-String 'HDR (on|off) -> ')) { $watch; throw 'watch: HDR state' }
           # alpha.70: a timed Alt+Tab comes with its own line and the summary
           $alt = @($watch | Select-String '^Alt\+Tab \d+: ').Count
           "Alt+Tab presses watch saw: $alt"

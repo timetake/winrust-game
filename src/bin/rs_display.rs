@@ -32,7 +32,7 @@ mod win {
     use std::time::Instant;
     use windows_sys::Win32::Devices::Display::*;
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
-    use winrust_game::display::{Disp, View, alt_tabs, aspect, changes, parse_size, resize, second_screens, verdict};
+    use winrust_game::display::{Disp, View, alt_tabs, aspect, changes, hdr_changes, parse_size, resize, second_screens, verdict};
 
     type Config = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
 
@@ -301,10 +301,11 @@ mod win {
             last.len(),
             secs.map_or(" (Ctrl+C ends)".into(), |s| format!(" ({s} s)"))
         ));
+        let mut hdr = hdr_displays().unwrap_or_default();
         for d in &last {
             let (w, h, hz) = d.signal;
             say(&format!(
-                "  {}: desktop {}x{} at {},{}  signal {w}x{h} @ {}.{:03} Hz  scaling {}",
+                "  {}: desktop {}x{} at {},{}  signal {w}x{h} @ {}.{:03} Hz  scaling {}  HDR {}",
                 d.name,
                 d.desk.w,
                 d.desk.h,
@@ -312,7 +313,8 @@ mod win {
                 d.desk.y,
                 hz / 1000,
                 hz % 1000,
-                d.scaling
+                d.scaling,
+                if hdr.contains(&d.name) { "on" } else { "off" }
             ));
         }
         let class: Vec<u16> = "rs-display-watch\0".encode_utf16().collect();
@@ -384,6 +386,12 @@ mod win {
                             c.iter().for_each(|l| say(&format!("+{}.{:03} s  {l}", t / 1000, t % 1000)));
                             LOG.lock().unwrap().extend(c.into_iter().map(|l| (t, Some(l))));
                         }
+                        // alpha.84: an HDR display switched to SDR or back (a game in exclusive fullscreen can do it)
+                        let h = hdr_displays().unwrap_or_default();
+                        let names: Vec<String> = now.iter().map(|d| d.name.clone()).collect();
+                        let t = t0.elapsed().as_millis();
+                        hdr_changes(&names, &hdr, &h).iter().for_each(|l| say(&format!("+{}.{:03} s  {l}", t / 1000, t % 1000)));
+                        hdr = h;
                         last = now;
                     }
                     _ => {

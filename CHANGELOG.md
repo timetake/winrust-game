@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.84（2026-12-15）
+
+- v1.4：`rs-display watch` 开头每块屏也写 HDR 开没开；每次显示配置变化后再读一次，哪块屏 HDR 开关变了就记一行
+  `<屏>: HDR on -> off`，和信号变化、Alt+Tab 计时在同一条时间线上。只读。类型：**已实现，待 CI**（虚拟机没有 HDR，
+  只能验证“都写 off、没有误报”；切换那一行要实体机）。
+
 ## v2.0.0-alpha.83（2026-12-15）
 
 - v1.4：`rs-display status` 每块屏末尾写 `HDR on/off`（IDXGIOutput6::GetDesc1 的颜色空间，微软《Use DirectX with Advanced Color

@@ -162,6 +162,13 @@ pub fn alt_tabs(presses: &[u128], log: &[(u128, Option<String>)]) -> Vec<String>
     out
 }
 
+/// alpha.84: displays whose HDR state differs between two looks (`on` lists the names with HDR on), as "<name>: HDR on ->
+/// off". `names` are the displays to report, in their order.
+pub fn hdr_changes(names: &[String], was: &[String], now: &[String]) -> Vec<String> {
+    let on = |l: &[String], n: &String| if l.contains(n) { "on" } else { "off" };
+    names.iter().filter(|n| was.contains(n) != now.contains(n)).map(|n| format!("{n}: HDR {} -> {}", on(was, n), on(now, n))).collect()
+}
+
 /// His acceptance for v1.4 in one line: the displays other than the main one (the one at 0,0) never go black on Alt+Tab.
 /// The signal log can only show the black-out kind of flicker; a stutter without a signal change needs his recording.
 pub fn second_screens(d: &[Disp], log: &[(u128, Option<String>)]) -> String {
@@ -196,6 +203,17 @@ fn hz((w, h, mhz): (u32, u32, u64)) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hdr_switch() {
+        let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let names = v(&[r"\\.\DISPLAY1", r"\\.\DISPLAY2"]);
+        assert_eq!(hdr_changes(&names, &v(&[r"\\.\DISPLAY2"]), &v(&[r"\\.\DISPLAY2"])), Vec::<String>::new());
+        assert_eq!(
+            hdr_changes(&names, &v(&[r"\\.\DISPLAY1"]), &v(&[r"\\.\DISPLAY2"])),
+            v(&[r"\\.\DISPLAY1: HDR on -> off", r"\\.\DISPLAY2: HDR off -> on"])
+        );
+    }
 
     #[test]
     fn alt_tab_times() {
