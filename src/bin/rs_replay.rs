@@ -654,14 +654,34 @@ mod win {
         }
         let mut ring: Vec<(Seg, PathBuf)> = vec![];
         // how long closing each segment took, and the ones closed for a save (to tell the encoder's flush from the rest)
-        let (mut fin, mut fin_save, mut last_fin) = (vec![], vec![], 0u128);
+        let (mut fin, mut fin_save, mut last_fin) = (vec![], vec![], String::new());
+        let mut backlog = vec![];
         for job in rx {
             match job {
                 Job::Done(enc) => {
+                    // what the writer still held when the segment ended: frames/packets taken but not yet encoded
+                    let held = |s: u32| unsafe {
+                        let mut st = MF_SINK_WRITER_STATISTICS { cb: size_of::<MF_SINK_WRITER_STATISTICS>() as u32, ..Default::default() };
+                        enc.w.GetStatistics(s, &mut st).ok().map(|_| {
+                            (
+                                st.qwNumSamplesReceived.saturating_sub(st.qwNumSamplesEncoded),
+                                (st.llLastTimestampReceived - st.llLastTimestampEncoded) / 10_000,
+                            )
+                        })
+                    };
+                    let video = held(0);
+                    let sound = enc.audio.and_then(held);
                     let t = Instant::now();
                     let r = unsafe { enc.w.Finalize() };
-                    last_fin = t.elapsed().as_millis();
-                    fin.push(last_fin);
+                    let ms = t.elapsed().as_millis();
+                    fin.push(ms);
+                    if let Some((n, _)) = video {
+                        backlog.push(n);
+                    }
+                    let part = |name: &str, h: Option<(u64, i64)>| {
+                        h.map_or(String::new(), |(n, lag)| format!(", {name} {n} not encoded ({lag} ms)"))
+                    };
+                    last_fin = format!("{ms} ms{}{}", part("video", video), part("sound", sound));
                     if let Err(e) = r {
                         eprintln!("rs-replay: segment {}: {e}", enc.seg.index);
                         let _ = std::fs::remove_file(&enc.path);
@@ -673,7 +693,7 @@ mod win {
                     }
                 }
                 Job::Save => {
-                    fin_save.push(last_fin);
+                    fin_save.push(last_fin.clone());
                     let t = Instant::now();
                     let segs: Vec<Seg> = ring.iter().map(|r| r.0).collect();
                     let asked = ring_dir().join("save-len.txt");
@@ -705,13 +725,18 @@ mod win {
         }
         if !fin.is_empty() {
             fin.sort_unstable();
+            backlog.sort_unstable();
             println!(
-                "closing a segment: {} ms typical, {} ms at most over {}; the ones closed for a save: {:?} ms",
+                "closing a segment: {} ms typical, {} ms at most over {}; video frames not yet encoded when a segment ended: {} typical, {} at most",
                 fin[fin.len() / 2],
                 fin[fin.len() - 1],
                 fin.len(),
-                fin_save
+                backlog.get(backlog.len() / 2).unwrap_or(&0),
+                backlog.last().unwrap_or(&0)
             );
+            for f in &fin_save {
+                println!("closed for a save: {f}");
+            }
         }
     }
 
