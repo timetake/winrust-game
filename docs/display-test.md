@@ -13,6 +13,9 @@ CI 虚拟机只有基础显示适配器和一块虚拟屏，只能证明“切�
    alpha.83 起每块屏最后写 `HDR on` 或 `HDR off`（按微软《Use DirectX with Advanced Color》文档的方法读：输出的颜色空间是
    ST.2084/BT.2020 就是 HDR 开着）。主屏开着 HDR、游戏是 SDR 独占全屏时，进出游戏可能让显示器在 HDR 和 SDR 之间切换而黑一下；
    副屏闪的话也先看它是不是 HDR。这只是记录，rs-display 不改 HDR 设置；要不要关 HDR 测一次对照，由你决定。
+   alpha.89 起再写 `MPO yes` 或 `MPO no`：显卡驱动是否支持多平面叠加（微软 IDXGIOutput2::SupportsOverlays 文档：
+   只有主显卡的输出、并且支持多平面叠加时才返回是，所以接在别的显卡上的屏总是 no）。录屏对比时把这一列一起记下，
+   方便以后对照副屏闪烁和驱动的关系。只读，不改任何设置。
 
 ## A. 对照组：不用 rs-display
 

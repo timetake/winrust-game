@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.89（2026-12-15）
+
+- v1.4：`rs-display status` 每块屏末尾加 `MPO yes/no`，读显卡驱动是否支持多平面叠加（IDXGIOutput2::SupportsOverlays，
+  微软文档写明只对主显卡的输出返回是）。只读，用来在你的录屏里对照副屏闪烁和驱动能力；不改任何设置、不写注册表。
+  HDR 和 MPO 共用一段枚举输出的代码。类型：**已实现，待 CI**（虚拟机只验证格式）。
+
 ## v2.0.0-alpha.88（2026-12-15）
 
 - v1.3：会话报告加一行游戏运行期间最低的可用内存（GetPerformanceInfo 的 PhysicalAvailable，和总内存的比例），

@@ -108,10 +108,9 @@ mod win {
     /// BT.2020), as Microsoft's "Use DirectX with Advanced Color" page says to check with IDXGIOutput6::GetDesc1. An SDR
     /// game in exclusive fullscreen on such a display may switch it out of HDR, which blanks it; worth knowing when a
     /// screen flickers on Alt+Tab. None when DXGI is not there.
-    fn hdr_displays() -> Option<Vec<String>> {
-        use windows::Win32::Graphics::Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
-        use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput6};
-        use windows::core::Interface;
+    /// GDI names (\\.\DISPLAYn) of the outputs that pass `test`, or None without DXGI.
+    fn outputs(test: impl Fn(&windows::Win32::Graphics::Dxgi::IDXGIOutput) -> bool) -> Option<Vec<String>> {
+        use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
         let mut on = vec![];
         unsafe {
             let f: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
@@ -121,8 +120,8 @@ mod win {
                 let mut o = 0;
                 while let Ok(out) = adapter.EnumOutputs(o) {
                     o += 1;
-                    let Ok(d) = out.cast::<IDXGIOutput6>().and_then(|x| x.GetDesc1()) else { continue };
-                    if d.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 {
+                    let Ok(d) = out.GetDesc() else { continue };
+                    if test(&out) {
                         let n = d.DeviceName.iter().position(|&c| c == 0).unwrap_or(32);
                         on.push(String::from_utf16_lossy(&d.DeviceName[..n]));
                     }
@@ -132,13 +131,36 @@ mod win {
         Some(on)
     }
 
+    /// Outputs showing HDR now: colour space ST.2084 with BT.2020 (IDXGIOutput6::GetDesc1).
+    fn hdr_displays() -> Option<Vec<String>> {
+        use windows::Win32::Graphics::Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+        use windows::Win32::Graphics::Dxgi::IDXGIOutput6;
+        use windows::core::Interface;
+        outputs(|o| {
+            unsafe { o.cast::<IDXGIOutput6>().and_then(|x| x.GetDesc1()) }
+                .is_ok_and(|d| d.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020)
+        })
+    }
+
+    /// Outputs whose driver supports multiplane overlays (IDXGIOutput2::SupportsOverlays); read only.
+    fn overlay_displays() -> Option<Vec<String>> {
+        use windows::Win32::Graphics::Dxgi::IDXGIOutput2;
+        use windows::core::Interface;
+        outputs(|o| o.cast::<IDXGIOutput2>().is_ok_and(|x| unsafe { x.SupportsOverlays() }.as_bool()))
+    }
+
     fn status(c: &Config) {
         let p = primary(c);
-        let hdr = hdr_displays();
+        let (hdr, mpo) = (hdr_displays(), overlay_displays());
+        let has = |l: &Option<Vec<String>>, i: usize, y: &'static str, n: &'static str| match l {
+            Some(l) if l.iter().any(|x| *x == gdi_name(&c.0[i])) => y,
+            Some(_) => n,
+            None => "unknown",
+        };
         for i in 0..c.0.len() {
             let (s, (sw, sh, hz)) = (src(c, i), signal(c, i));
             println!(
-                "{}{:<14} desktop {}x{} ({}) at {},{}  signal {sw}x{sh} @ {}.{:03} Hz  scaling {}  HDR {}",
+                "{}{:<14} desktop {}x{} ({}) at {},{}  signal {sw}x{sh} @ {}.{:03} Hz  scaling {}  HDR {}  MPO {}",
                 if Some(i) == p { "* " } else { "  " },
                 gdi_name(&c.0[i]),
                 s.width,
@@ -149,11 +171,8 @@ mod win {
                 hz / 1000,
                 hz % 1000,
                 scaling(c.0[i].targetInfo.scaling),
-                match &hdr {
-                    Some(h) if h.iter().any(|n| *n == gdi_name(&c.0[i])) => "on",
-                    Some(_) => "off",
-                    None => "unknown",
-                }
+                has(&hdr, i, "on", "off"),
+                has(&mpo, i, "yes", "no"),
             );
         }
     }
