@@ -317,6 +317,16 @@ mod sys {
         use windows_sys::Win32::UI::Shell::{FOLDERID_CommonStartup, FOLDERID_Startup, SHGetKnownFolderPath};
         let mut out = vec![];
         let var = |n: &str| std::env::var(n).ok();
+        // Task Manager's on/off: StartupApproved\Run, Run32 (WOW6432Node) and StartupFolder, read as `rs-tune startup` does
+        let approved = |root: HKEY, sub: &str, name: &str| -> bool {
+            let key = w(&format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\{sub}"));
+            let mut b = [0u8; 16];
+            let mut len = b.len() as u32;
+            let r = unsafe {
+                RegGetValueW(root, key.as_ptr(), w(name).as_ptr(), RRF_RT_REG_BINARY, null_mut(), b.as_mut_ptr().cast(), &mut len)
+            };
+            winrust_game::tune::startup_on((r == 0).then_some(&b[..(len as usize).min(b.len())]))
+        };
         let keys = [
             (HKEY_LOCAL_MACHINE, "HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"),
             (HKEY_LOCAL_MACHINE, "HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"),
@@ -344,16 +354,19 @@ mod sys {
                 let d = &data[..(dl as usize / 2).min(data.len())];
                 let cmd = String::from_utf16_lossy(&d[..d.iter().position(|&c| c == 0).unwrap_or(d.len())]);
                 let file = winrust_game::bench::service_file(Some(&winrust_game::bench::expand(&cmd, var)), None);
-                out.push(winrust_game::bench::Startup {
-                    place: place.clone(),
-                    name: String::from_utf16_lossy(&name[..nl as usize]),
-                    company: company(&file),
-                    file,
-                });
+                let name = String::from_utf16_lossy(&name[..nl as usize]);
+                let on = match (key.ends_with("Run"), key.contains("WOW6432Node")) {
+                    (false, _) => true,
+                    (true, wow) => approved(root, if wow { "Run32" } else { "Run" }, &name),
+                };
+                out.push(winrust_game::bench::Startup { place: place.clone(), name, company: company(&file), file, on });
             }
             unsafe { RegCloseKey(hk) };
         }
-        for (id, place) in [(FOLDERID_Startup, "Startup folder (this user)"), (FOLDERID_CommonStartup, "Startup folder (all users)")] {
+        for (id, place, root) in [
+            (FOLDERID_Startup, "Startup folder (this user)", HKEY_CURRENT_USER),
+            (FOLDERID_CommonStartup, "Startup folder (all users)", HKEY_LOCAL_MACHINE),
+        ] {
             let mut p = null_mut();
             if unsafe { SHGetKnownFolderPath(&id, 0, null_mut(), &mut p) } != 0 {
                 continue;
@@ -367,7 +380,8 @@ mod sys {
                 }
                 let file = e.path().to_string_lossy().into_owned();
                 let company = if name.to_ascii_lowercase().ends_with(".lnk") { String::new() } else { company(&file) };
-                out.push(winrust_game::bench::Startup { place: place.into(), name, file, company });
+                let on = approved(root, "StartupFolder", &name);
+                out.push(winrust_game::bench::Startup { place: place.into(), name, file, company, on });
             }
         }
         out

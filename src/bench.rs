@@ -368,29 +368,33 @@ pub struct Startup {
     pub name: String,
     pub file: String,
     pub company: String,
+    /// Task Manager's on/off (Startup apps), the same reading as `rs-tune startup`; RunOnce entries are always on.
+    pub on: bool,
 }
 
 /// startup.json: every sign-in program with its maker, those not from Microsoft first. Read-only.
 pub fn startup_report(items: &[Startup], version: &str) -> String {
     let ms = |d: &Startup| d.company.to_ascii_lowercase().contains("microsoft");
     let mut v: Vec<&Startup> = items.iter().collect();
-    v.sort_by_key(|d| (ms(d), d.place.clone(), d.name.to_ascii_lowercase()));
+    v.sort_by_key(|d| (!d.on, ms(d), d.place.clone(), d.name.to_ascii_lowercase()));
     let rows: Vec<String> = v
         .iter()
         .map(|d| {
             format!(
-                "\n    {{\"name\": {}, \"place\": {}, \"company\": {}, \"file\": {}}}",
+                "\n    {{\"name\": {}, \"place\": {}, \"on\": {}, \"company\": {}, \"file\": {}}}",
                 js(&d.name),
                 js(&d.place),
+                d.on,
                 js(&d.company),
                 js(&d.file)
             )
         })
         .collect();
     format!(
-        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"startup\",\n  \"listed\": {},\n  \"not_microsoft\": {},\n  \"startup\": [{}{}]\n}}",
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"startup\",\n  \"listed\": {},\n  \"on\": {},\n  \"on_not_microsoft\": {},\n  \"startup\": [{}{}]\n}}",
         v.len(),
-        v.iter().filter(|d| !ms(d)).count(),
+        v.iter().filter(|d| d.on).count(),
+        v.iter().filter(|d| d.on && !ms(d)).count(),
         rows.join(","),
         if rows.is_empty() { "" } else { "\n  " }
     )
@@ -761,9 +765,10 @@ mod tests {
             name: name.into(),
             file: format!(r"C:\{name}.exe"),
             company: company.into(),
+            on: true,
         };
         let j = super::startup_report(&[s("HKCU Run", "OneDrive", "Microsoft Corporation"), s("HKLM Run", "RGB", "Maker Inc.")], "1");
-        assert!(j.contains("\"listed\": 2,\n  \"not_microsoft\": 1,"), "{j}");
+        assert!(j.contains("\"listed\": 2,\n  \"on\": 2,\n  \"on_not_microsoft\": 1,"), "{j}");
         assert!(j.find("RGB").unwrap() < j.find("OneDrive").unwrap(), "{j}");
         assert!(super::startup_report(&[], "1").ends_with("\"startup\": []\n}"));
         let k = super::startup_report(&[s("HKLM Run", "RGB", "Maker Inc."), s("HKCU Run", "Steam", "Valve")], "1");

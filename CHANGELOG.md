@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.95（2026-12-15）
+
+- v1.2：startup.json 每项加 `on`（任务管理器“启动应用”里的开/关，读法和已有的 `rs-tune startup` 相同），计数改成
+  listed、on、on_not_microsoft，开着的排前面。这样 `rs-bench all` 文件夹里就是 `rs-tune startup` 的完整版（多了厂商和
+  RunOnce），两者不再各说各的。只读。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.94（2026-12-15）
 
 - v1.2：`rs-bench diff <文件夹A> <文件夹B>` 也比较 startup.json：除了数量表，再按名字列出只在一边自启的程序（和驱动、服务

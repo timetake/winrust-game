@@ -172,7 +172,7 @@ jobs:
           $st = & $b startup | ConvertFrom-Json
           $ci = $st.startup | Where-Object { $_.name -eq 'WinRustCiTest' }
           if (-not $ci -or $ci.place -notmatch '^HKCU\\.*\\Run$' -or $ci.file -ne "$env:SystemRoot\System32\notepad.exe" -or $ci.company -notmatch 'Microsoft') { $st | ConvertTo-Json -Depth 3; throw 'rs-bench startup: the test Run value (alpha.93)' }
-          if ($st.listed -ne @($st.startup).Count -or $st.not_microsoft -gt $st.listed) { throw 'rs-bench startup: counts' }
+          if ($st.listed -ne @($st.startup).Count -or $st.on -gt $st.listed -or $st.on_not_microsoft -gt $st.on -or -not $ci.on) { throw 'rs-bench startup: counts or on/off (alpha.95)' }
           Remove-ItemProperty $run -Name WinRustCiTest
           if ((& $b startup | ConvertFrom-Json).startup | Where-Object { $_.name -eq 'WinRustCiTest' }) { throw 'rs-bench startup: removed value still listed' }
           # one command for the physical tests: drivers, boot and idle into one folder
