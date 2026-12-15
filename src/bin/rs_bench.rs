@@ -16,7 +16,7 @@ use winrust_game::bench::{
     ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes, replay_targets, targets,
 };
 #[cfg(windows)]
-use winrust_game::bench::{driver_report, not_microsoft, service_report};
+use winrust_game::bench::{driver_report, not_microsoft, service_report, startup_report};
 
 fn opt(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
@@ -90,6 +90,8 @@ fn main() {
         Some("drivers") => emit(&driver_report(&sys::drivers(), env!("CARGO_PKG_VERSION")), &args),
         #[cfg(windows)]
         Some("services") => emit(&service_report(&sys::services(), env!("CARGO_PKG_VERSION")), &args),
+        #[cfg(windows)]
+        Some("startup") => emit(&startup_report(&sys::startup(), env!("CARGO_PKG_VERSION")), &args),
         // everything read-only in one go, for the physical tests: one folder to send back
         #[cfg(windows)]
         Some("all") => {
@@ -104,6 +106,7 @@ fn main() {
                 (driver_report(&sys::drivers(), env!("CARGO_PKG_VERSION")), service_report(&sys::services(), env!("CARGO_PKG_VERSION")));
             put("drivers.json", &dj);
             put("services.json", &sj);
+            put("startup.json", &startup_report(&sys::startup(), env!("CARGO_PKG_VERSION")));
             // the short list to read first: what runs and is not from Microsoft
             let mut nm = not_microsoft("drivers", &dj);
             nm.extend(not_microsoft("services", &sj));
@@ -180,7 +183,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | all [seconds] [--out dir] [--label x]"
             )
         }
     }
@@ -300,6 +303,70 @@ mod sys {
             CloseServiceHandle(scm);
         }
         out.sort_by_key(|s| s.to_lowercase());
+        out
+    }
+
+    /// Sign-in programs from the Run and RunOnce keys and the Startup folders, with their makers (read-only). A
+    /// shortcut in a Startup folder is listed as the shortcut itself, without a maker.
+    pub fn startup() -> Vec<winrust_game::bench::Startup> {
+        use windows_sys::Win32::System::Com::CoTaskMemFree;
+        use windows_sys::Win32::System::Registry::*;
+        use windows_sys::Win32::UI::Shell::{FOLDERID_CommonStartup, FOLDERID_Startup, SHGetKnownFolderPath};
+        let mut out = vec![];
+        let var = |n: &str| std::env::var(n).ok();
+        let keys = [
+            (HKEY_LOCAL_MACHINE, "HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"),
+            (HKEY_LOCAL_MACHINE, "HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"),
+            (HKEY_LOCAL_MACHINE, "HKLM", r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"),
+            (HKEY_LOCAL_MACHINE, "HKLM", r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce"),
+            (HKEY_CURRENT_USER, "HKCU", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"),
+            (HKEY_CURRENT_USER, "HKCU", r"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"),
+        ];
+        for (root, rn, key) in keys {
+            let mut hk: HKEY = null_mut();
+            if unsafe { RegOpenKeyExW(root, w(key).as_ptr(), 0, KEY_READ, &mut hk) } != 0 {
+                continue;
+            }
+            let place = format!(r"{rn}\{key}");
+            for i in 0.. {
+                let (mut name, mut data) = ([0u16; 512], [0u16; 2048]);
+                let (mut nl, mut dl, mut ty) = (name.len() as u32, size_of_val(&data) as u32, 0u32);
+                let r = unsafe { RegEnumValueW(hk, i, name.as_mut_ptr(), &mut nl, null(), &mut ty, data.as_mut_ptr().cast(), &mut dl) };
+                if r != 0 {
+                    break;
+                }
+                if ty != REG_SZ && ty != REG_EXPAND_SZ {
+                    continue;
+                }
+                let d = &data[..(dl as usize / 2).min(data.len())];
+                let cmd = String::from_utf16_lossy(&d[..d.iter().position(|&c| c == 0).unwrap_or(d.len())]);
+                let file = winrust_game::bench::service_file(Some(&winrust_game::bench::expand(&cmd, var)), None);
+                out.push(winrust_game::bench::Startup {
+                    place: place.clone(),
+                    name: String::from_utf16_lossy(&name[..nl as usize]),
+                    company: company(&file),
+                    file,
+                });
+            }
+            unsafe { RegCloseKey(hk) };
+        }
+        for (id, place) in [(FOLDERID_Startup, "Startup folder (this user)"), (FOLDERID_CommonStartup, "Startup folder (all users)")] {
+            let mut p = null_mut();
+            if unsafe { SHGetKnownFolderPath(&id, 0, null_mut(), &mut p) } != 0 {
+                continue;
+            }
+            let dir = unsafe { String::from_utf16_lossy(std::slice::from_raw_parts(p, (0..).take_while(|&i| *p.add(i) != 0).count())) };
+            unsafe { CoTaskMemFree(p.cast()) };
+            for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.eq_ignore_ascii_case("desktop.ini") {
+                    continue;
+                }
+                let file = e.path().to_string_lossy().into_owned();
+                let company = if name.to_ascii_lowercase().ends_with(".lnk") { String::new() } else { company(&file) };
+                out.push(winrust_game::bench::Startup { place: place.into(), name, file, company });
+            }
+        }
         out
     }
 

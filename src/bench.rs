@@ -337,6 +337,65 @@ pub fn service_file(image: Option<&str>, dll: Option<&str>) -> String {
     }
 }
 
+/// %NAME% in a startup command replaced from `var` (unknown names stay as they are).
+pub fn expand(cmd: &str, var: impl Fn(&str) -> Option<String>) -> String {
+    let mut out = String::new();
+    let mut rest = cmd;
+    while let Some(i) = rest.find('%') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        match after.find('%').map(|j| (&after[..j], j)) {
+            Some((name, j))
+                if !name.is_empty()
+                    && let Some(v) = var(name) =>
+            {
+                out.push_str(&v);
+                rest = &after[j + 1..];
+            }
+            _ => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out + rest
+}
+
+/// v1.2 (alpha.93): a program that starts when the user signs in, from the places Microsoft documents for it: the Run and
+/// RunOnce registry keys (HKLM and HKCU, and the HKLM copy 32-bit programs write under WOW6432Node) and the Startup folders.
+pub struct Startup {
+    pub place: String,
+    pub name: String,
+    pub file: String,
+    pub company: String,
+}
+
+/// startup.json: every sign-in program with its maker, those not from Microsoft first. Read-only.
+pub fn startup_report(items: &[Startup], version: &str) -> String {
+    let ms = |d: &Startup| d.company.to_ascii_lowercase().contains("microsoft");
+    let mut v: Vec<&Startup> = items.iter().collect();
+    v.sort_by_key(|d| (ms(d), d.place.clone(), d.name.to_ascii_lowercase()));
+    let rows: Vec<String> = v
+        .iter()
+        .map(|d| {
+            format!(
+                "\n    {{\"name\": {}, \"place\": {}, \"company\": {}, \"file\": {}}}",
+                js(&d.name),
+                js(&d.place),
+                js(&d.company),
+                js(&d.file)
+            )
+        })
+        .collect();
+    format!(
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"startup\",\n  \"listed\": {},\n  \"not_microsoft\": {},\n  \"startup\": [{}{}]\n}}",
+        v.len(),
+        v.iter().filter(|d| !ms(d)).count(),
+        rows.join(","),
+        if rows.is_empty() { "" } else { "\n  " }
+    )
+}
+
 /// One kernel driver service: name, Start (0 boot, 1 system, 2 automatic, 3 on demand, 4 off), running, file, the
 /// file's CompanyName.
 pub struct Driver {
@@ -673,6 +732,23 @@ mod tests {
         assert_eq!(super::running_names(&a), ["Ab\"c", "Spooler", "WSearch"]);
         assert_eq!(super::list_diff(&a, &b), ["running only before (2): Ab\"c, WSearch", "running only after (1): Vgc"]);
         assert_eq!(super::list_diff(&b, &b), ["running only before (0): none", "running only after (0): none"]);
+    }
+
+    #[test]
+    fn startup() {
+        let var = |n: &str| (n == "ProgramFiles").then(|| r"C:\Program Files".to_owned());
+        assert_eq!(super::expand(r"%ProgramFiles%\a.exe -x 50%", var), r"C:\Program Files\a.exe -x 50%");
+        assert_eq!(super::expand("%NOPE%\\b.exe", var), "%NOPE%\\b.exe");
+        let s = |place: &str, name: &str, company: &str| super::Startup {
+            place: place.into(),
+            name: name.into(),
+            file: format!(r"C:\{name}.exe"),
+            company: company.into(),
+        };
+        let j = super::startup_report(&[s("HKCU Run", "OneDrive", "Microsoft Corporation"), s("HKLM Run", "RGB", "Maker Inc.")], "1");
+        assert!(j.contains("\"listed\": 2,\n  \"not_microsoft\": 1,"), "{j}");
+        assert!(j.find("RGB").unwrap() < j.find("OneDrive").unwrap(), "{j}");
+        assert!(super::startup_report(&[], "1").ends_with("\"startup\": []\n}"));
     }
 
     #[test]
