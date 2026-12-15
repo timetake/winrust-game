@@ -259,6 +259,17 @@ pub fn manifest_compiler(t: &str) -> Option<String> {
     t.lines().find_map(|l| l.strip_prefix("compiler ").filter(|c| c.starts_with("rustc ")).map(str::to_owned))
 }
 
+/// alpha.77: the `<file.wim>.sha256` rs-vhd capture writes next to its WIM, in sha256sum's format, so a copy on another PC
+/// can be checked before it is deployed. `sidecar_sha` reads the hash back (None unless it is 64 hex digits).
+pub fn sidecar_line(sha256: &str, file_name: &str) -> String {
+    format!("{sha256}  {file_name}\n")
+}
+
+pub fn sidecar_sha(t: &str) -> Option<String> {
+    let h = t.split_whitespace().next()?.trim_start_matches('\u{feff}').to_ascii_lowercase();
+    (h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit())).then_some(h)
+}
+
 /// v2.0 repeatable: the size and SHA-256 of the official image the VHDX was made from, when build.txt has them.
 pub fn manifest_source(t: &str) -> Option<Tool> {
     t.lines().find_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
@@ -429,6 +440,9 @@ mod tests {
         assert_eq!((manifest_commit(&m).as_deref(), manifest_commit(&m2)), (Some("0123456789abcdef0123456789abcdef01234567"), None));
         assert_eq!((manifest_source(&m2), manifest_source(&m)), (Some(src), None));
         assert_eq!((manifest_compiler(&m).as_deref(), manifest_compiler(&m2)), (Some("rustc 1.92.0 (ded5c06cf 2025-12-08)"), None));
+        let h = "AB".repeat(32);
+        assert_eq!(sidecar_sha(&sidecar_line(&h, "game.wim")), Some(h.to_lowercase()));
+        assert_eq!((sidecar_sha("abc  game.wim"), sidecar_sha("")), (None, None));
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         let me = ("0123456789abcdef0123456789abcdef01234567", "rustc 1.92.0 (ded5c06cf 2025-12-08)");
         let (add, notes) = like_args(&(m2.clone() + "drivers host\n"), &[], me);

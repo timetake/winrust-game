@@ -54,7 +54,7 @@ mod win {
         FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
         diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, like_args,
         manifest_commit, manifest_compiler, manifest_source, needed_bytes, offline_mode, parse_manifest, parse_record, profiles,
-        reg_query_dword, setup_complete, start_value, utf16_file, verify_tools, vhd_device,
+        reg_query_dword, setup_complete, sidecar_line, sidecar_sha, start_value, utf16_file, verify_tools, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -626,12 +626,20 @@ mod win {
                     &format!(r"/CaptureDir:{letter}:\"),
                     "/Name:WinRust Game",
                     "/Compress:max",
+                    // alpha.77: DISM's own checks (learn.microsoft.com, DISM image management options): /Verify checks
+                    // for errors while capturing, /CheckIntegrity adds the table DISM uses to find a damaged .wim later
+                    "/CheckIntegrity",
+                    "/Verify",
                 ],
             )
         })();
         diskpart(&diskpart_detach(&file))?;
         res?;
-        println!("captured: {out}");
+        // alpha.77: its SHA-256 next to it, so create --wim can check a copy on another PC before deploying it
+        let w = tool(Path::new(out), "the WIM")?;
+        let name = Path::new(out).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        fs::write(format!("{out}.sha256"), sidecar_line(&w.sha256, &name)).map_err(|e| format!("{out}.sha256: {e}"))?;
+        println!("captured: {out} ({} bytes, sha256 {}); copy {name}.sha256 along with it", w.size, w.sha256);
         Ok(0)
     }
 
@@ -657,6 +665,19 @@ mod win {
         let wim = opt(args, "--wim").ok_or("--wim <install.wim or install.esd> is needed (from your own Windows 11 ISO)")?;
         if !Path::new(wim).is_file() {
             return Err(format!("{wim} not found"));
+        }
+        // alpha.77: a WIM from rs-vhd capture has <wim>.sha256 next to it: a damaged copy stops here, before anything changes
+        let side = format!("{wim}.sha256");
+        if let Ok(t) = fs::read_to_string(&side) {
+            let want = sidecar_sha(&t).ok_or(format!("{side} has no SHA-256 in it"))?;
+            let w = tool(Path::new(wim), "the WIM")?;
+            if w.sha256 != want {
+                return Err(format!(
+                    "{wim} does not match {side} (sha256 {}, expected {want}): the copy is damaged, copy it again",
+                    w.sha256
+                ));
+            }
+            println!("{wim}: matches {side}");
         }
         if let Some(s) = like.as_deref().and_then(manifest_source) {
             let w = tool(Path::new(wim), "source")?;

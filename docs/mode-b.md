@@ -84,6 +84,9 @@ bcdedit /displayorder {id} /addlast
 `create --trim --tools` 做好、**还没开机**时：`rs-vhd capture --out D:\winrust-game.wim --yes`。之后在任何电脑上
 `rs-vhd create --wim D:\winrust-game.wim --index 1 --on D: --yes` 得到一样的系统。开过机、登录过的不能打包（要 sysprep，这里不做）。
 
+alpha.77 起：打包时用 DISM 自带的 `/Verify`（打包时检查错误）和 `/CheckIntegrity`（给 WIM 加完整性表），并在旁边写一个
+`winrust-game.wim.sha256`。两个文件一起拷到别的电脑；`create --wim` 看到旁边有 .sha256 就先核对，拷坏了直接停下，什么都不改。
+
 ## v2.0 第三步：第一次登录自动装好（`--setup`）
 
 `create` 加 `--setup recommended`（或 safe / aggressive / none，是 rs-tune 的档；加 `--search` 也装 rust-search）：

@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.77（2026-12-15）
+
+- v2.0：`rs-vhd capture` 打包时加上 DISM 自带的 `/Verify` 和 `/CheckIntegrity`（微软 DISM 镜像管理选项文档），打包后在 WIM
+  旁边写 `<名字>.wim.sha256`。在别的电脑上 `create --wim` 部署前，如果旁边有这个文件就先核对，拷坏的 WIM 会被拒绝，什么都不改。
+  类型：**已实现，待 CI**（CI 打包、核对、故意改坏一个字节）。
+
 ## v2.0.0-alpha.76（2026-12-15）
 
 - v2.0：rs-game、rs-bench、rs-display、rs-env、rs-tune、rs-vhd 的 `--version` 都写成同一种格式：版本、git 提交和 Rust 版本。

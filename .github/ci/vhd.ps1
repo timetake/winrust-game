@@ -162,7 +162,10 @@ $wi = Get-WindowsImage -ImagePath $cap
 if (@($wi).Count -ne 1 -or $wi.ImageName -ne 'WinRust Game') { throw "captured WIM: $(@($wi).Count) image(s), name $($wi.ImageName)" }
 $files = dism /English /List-Image /ImageFile:$cap /Index:1 | Out-String
 if ($files -notmatch 'rs-vhd-marker\.txt' -or $files -notmatch 'build\.txt') { throw 'captured WIM lacks the image or the build note' }
-Write-Host "capture: ok in $capSecs s, $([math]::Round((Get-Item $cap).Length / 1MB, 1)) MB"
+# alpha.77: the WIM's SHA-256 next to it, in sha256sum's format
+$capSha = (Get-FileHash $cap -Algorithm SHA256).Hash.ToLower()
+if ((Get-Content "$cap.sha256" -Raw).Trim() -ne "$capSha  vhd-capture.wim") { throw "vhd-capture.wim.sha256: $(Get-Content "$cap.sha256" -Raw)" }
+Write-Host "capture: ok in $capSecs s, $([math]::Round((Get-Item $cap).Length / 1MB, 1)) MB, sha256 file matches"
 # a signed-in profile in the image: capture must refuse
 $img = Mount-DiskImage -ImagePath $file -PassThru
 try {
@@ -191,6 +194,16 @@ if (Test-Path $file) { throw 'VHDX left after remove' }
 if (Test-Path $record) { throw 'record left after remove' }
 $b1 = Boot
 if ($b1 -ne $b0) { Compare-Object ($b0 -split "`n") ($b1 -split "`n") | Out-String | Write-Host; throw 'boot configuration differs after remove' }
+
+# alpha.77: deploying the captured WIM checks it against its .sha256 first; a damaged copy is refused before anything changes
+$code = V @('create', '--wim', $cap, '--on', $on, '--size', '2') vhd-deploy-dry.txt
+if ($code -ne 2 -or -not (Select-String -Quiet -SimpleMatch 'vhd-capture.wim: matches' vhd-deploy-dry.txt)) { throw "create from the captured WIM exited with $code or did not check its .sha256" }
+$bad = "$PWDhd-damaged.wim"
+Copy-Item $cap $bad; Copy-Item "$cap.sha256" "$bad.sha256"
+$fs = [IO.File]::Open($bad, 'Open', 'ReadWrite'); $fs.Seek(-1, 'End') | Out-Null; $last = $fs.ReadByte(); $fs.Seek(-1, 'End') | Out-Null; $fs.WriteByte($last -bxor 0xff); $fs.Close()
+$code = V @('create', '--wim', $bad, '--on', $on, '--size', '2') vhd-deploy-bad.txt
+if ($code -ne 1 -or -not (Select-String -Quiet 'does not match .*the copy is damaged' vhd-deploy-bad.txt) -or (Test-Path $record)) { throw "create from a damaged copy exited with $code or went on" }
+Write-Host 'deploy check: captured WIM matches its .sha256, a damaged copy refused: ok'
 
 # v1.2 tune-image: rs-tune's service start modes and policies written into an offline image's hives. The image here is
 # a copy of this VM's own SYSTEM and SOFTWARE hives; the running system must not change.
