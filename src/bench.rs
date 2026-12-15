@@ -463,7 +463,8 @@ fn running_names(json: &str) -> Vec<String> {
         .collect()
 }
 
-/// The running drivers or services of a drivers.json or services.json that are not from Microsoft, one line each with
+/// The running drivers or services of a drivers.json or services.json (or the switched-on programs of a startup.json)
+/// that are not from Microsoft, one line each with
 /// maker and file: the short list to look at first when the idle machine is busier than it should be. Read-only advice,
 /// nothing is changed; a heading line counts them.
 pub fn not_microsoft(kind: &str, json: &str) -> Vec<String> {
@@ -484,9 +485,11 @@ pub fn not_microsoft(kind: &str, json: &str) -> Vec<String> {
         }
         out
     };
+    // startup.json says "on" (Task Manager's switch) where the other two say "running"
+    let (flag, state) = if kind == "startup" { ("\"on\": true", "on") } else { ("\"running\": true", "running") };
     let mut rows: Vec<String> = json
         .lines()
-        .filter(|l| l.contains("\"running\": true"))
+        .filter(|l| l.contains(flag))
         .filter(|l| !field(l, "company").to_ascii_lowercase().contains("microsoft"))
         .map(|l| {
             let c = field(l, "company");
@@ -494,7 +497,7 @@ pub fn not_microsoft(kind: &str, json: &str) -> Vec<String> {
         })
         .collect();
     rows.sort_by_key(|r| r.to_ascii_lowercase());
-    let mut v = vec![format!("{kind} running, not from Microsoft: {}", rows.len())];
+    let mut v = vec![format!("{kind} {state}, not from Microsoft: {}", rows.len())];
     v.extend(rows);
     v
 }
@@ -729,6 +732,21 @@ mod tests {
         assert_eq!(v[1], "  nvlddmkm  (NVIDIA Corporation)  C:\\x\\nvlddmkm.sys");
         assert_eq!(v[2], "  odd\"one  (no maker given)  odd.sys");
         assert_eq!(not_microsoft("services", "{}"), vec!["services running, not from Microsoft: 0"]);
+        let st = [
+            Startup { place: "HKCU Run".into(), name: "Steam".into(), file: "s.exe".into(), company: "Valve".into(), on: true },
+            Startup { place: "HKCU Run".into(), name: "Off".into(), file: "o.exe".into(), company: "X".into(), on: false },
+            Startup {
+                place: "HKLM Run".into(),
+                name: "Sec".into(),
+                file: "m.exe".into(),
+                company: "Microsoft Corporation".into(),
+                on: true,
+            },
+        ];
+        assert_eq!(
+            not_microsoft("startup", &startup_report(&st, "t")),
+            vec!["startup on, not from Microsoft: 1", "  Steam  (Valve)  s.exe"]
+        );
     }
 
     #[test]

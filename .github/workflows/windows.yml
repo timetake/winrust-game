@@ -202,6 +202,9 @@ jobs:
           # alpha.82: idle.json has the system timer resolution, between 0.1 and 20 ms
           $ij = Get-Content allres\idle.json -Raw | ConvertFrom-Json
           if (-not ($ij.timer_ms -gt 0.05 -and $ij.timer_ms -lt 20)) { throw "idle.json timer_ms: $($ij.timer_ms)" }
+          # alpha.97: and the switched-on sign-in programs, counted the same as startup.json
+          $nt = [int]((@($nm) -match '^startup on, not from Microsoft: (\d+)$')[0] -replace '\D', '')
+          if ($nt -ne (Get-Content allres\startup.json -Raw | ConvertFrom-Json).on_not_microsoft) { throw "not-microsoft.txt startup: $nt" }
           if ($nd -ne $adj.running_not_microsoft -or $ns -ne $sj.running_not_microsoft) { throw "not-microsoft.txt: $nd/$ns vs $($adj.running_not_microsoft)/$($sj.running_not_microsoft)" }
           if (@($nm | Where-Object { $_ -match '^  .*\(Microsoft' }).Count) { throw 'not-microsoft.txt lists a Microsoft entry' }
           "not from Microsoft on this VM: $nd drivers, $ns services" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY

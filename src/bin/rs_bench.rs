@@ -10,7 +10,7 @@
 //! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder,
-//!     plus not-microsoft.txt: the running drivers and services from other makers
+//!     plus not-microsoft.txt: the running drivers and services, and the switched-on sign-in programs, from other makers
 
 use winrust_game::bench::{
     ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes, replay_targets, startup_diff, targets,
@@ -106,10 +106,12 @@ fn main() {
                 (driver_report(&sys::drivers(), env!("CARGO_PKG_VERSION")), service_report(&sys::services(), env!("CARGO_PKG_VERSION")));
             put("drivers.json", &dj);
             put("services.json", &sj);
-            put("startup.json", &startup_report(&sys::startup(), env!("CARGO_PKG_VERSION")));
+            let tj = startup_report(&sys::startup(), env!("CARGO_PKG_VERSION"));
+            put("startup.json", &tj);
             // the short list to read first: what runs and is not from Microsoft
             let mut nm = not_microsoft("drivers", &dj);
             nm.extend(not_microsoft("services", &sj));
+            nm.extend(not_microsoft("startup", &tj));
             std::fs::write(format!("{dir}/not-microsoft.txt"), nm.join("\r\n") + "\r\n").unwrap_or_else(|e| fail(&format!("{dir}: {e}")));
             println!("{dir}/not-microsoft.txt");
             match boot_events() {
