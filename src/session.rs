@@ -287,6 +287,15 @@ pub fn summary(hist: &str) -> Vec<String> {
     if let Some(m) = low.iter().min() {
         out.push(format!("lowest available RAM in {} game(s): {m} MB", low.len()));
     }
+    let paged: Vec<f64> =
+        hist.lines().filter_map(|l| l.strip_prefix("hard page reads while the game ran: ")?.split(' ').next()?.parse().ok()).collect();
+    if let Some(m) = paged.iter().copied().reduce(f64::max) {
+        out.push(format!(
+            "hard page reads in {} game(s): {:.0} pages/s on average, {m:.0} in the worst game",
+            paged.len(),
+            paged.iter().sum::<f64>() / paged.len() as f64
+        ));
+    }
     let grew: Vec<(i64, i64)> = hist
         .lines()
         .filter_map(|l| {
@@ -431,7 +440,7 @@ mod tests {
         );
         assert_eq!(super::summary(""), vec!["no games in session-history.txt yet"]);
         // alpha.87: a whole report as rs-session writes it; the measurement lines are not taken for programs
-        let full = "== 12-15 11:00 g.exe\r\nbackground CPU over 60 s: 0.0 s in all (0.0% of one core); the game itself 1.0 s\r\nDPC + interrupts during the game: 0.46% of all CPU time (DPC 0.05%, interrupts 0.40%), busiest core 3 at 0.49%; compare\r\nsystem when the game started / ended: 148 / 150 processes, 1379 / 1312 threads, 2647 / 2584 MB committed\r\nsystem timer resolution while the game ran: 1.00 to 15.62 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\n== 12-15 10:00 g.exe\r\nsystem when the game started / ended: 140 / 140 processes, 1300 / 1400 threads, 2600 / 2600 MB committed\r\nsystem timer resolution while the game ran: 0.50 to 0.50 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\nlowest available RAM while the game ran: 4100 MB of 16000 MB (26%)\r\n";
+        let full = "== 12-15 11:00 g.exe\r\nbackground CPU over 60 s: 0.0 s in all (0.0% of one core); the game itself 1.0 s\r\nDPC + interrupts during the game: 0.46% of all CPU time (DPC 0.05%, interrupts 0.40%), busiest core 3 at 0.49%; compare\r\nsystem when the game started / ended: 148 / 150 processes, 1379 / 1312 threads, 2647 / 2584 MB committed\r\nsystem timer resolution while the game ran: 1.00 to 15.62 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\n== 12-15 10:00 g.exe\r\nsystem when the game started / ended: 140 / 140 processes, 1300 / 1400 threads, 2600 / 2600 MB committed\r\nsystem timer resolution while the game ran: 0.50 to 0.50 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\nlowest available RAM while the game ran: 4100 MB of 16000 MB (26%)\r\nhard page reads while the game ran: 12 pages/s on average, 30 at most (3 samples)\r\n";
         assert_eq!(
             super::summary(full),
             vec![
@@ -439,6 +448,7 @@ mod tests {
                 "DPC + interrupts in 1 game(s): 0.46% of all CPU time on average, 0.46% at most; one core up to 0.49%",
                 "system timer in 2 game(s): 0.50 to 15.62 ms",
                 "lowest available RAM in 1 game(s): 4100 MB",
+                "hard page reads in 1 game(s): 12 pages/s on average, 12 in the worst game",
                 "during a game, on average across 2 game(s): +1 processes, +16 threads",
             ]
         );

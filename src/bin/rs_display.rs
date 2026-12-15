@@ -321,10 +321,11 @@ mod win {
             secs.map_or(" (Ctrl+C ends)".into(), |s| format!(" ({s} s)"))
         ));
         let mut hdr = hdr_displays().unwrap_or_default();
+        let mpo = overlay_displays().unwrap_or_default();
         for d in &last {
             let (w, h, hz) = d.signal;
             say(&format!(
-                "  {}: desktop {}x{} at {},{}  signal {w}x{h} @ {}.{:03} Hz  scaling {}  HDR {}",
+                "  {}: desktop {}x{} at {},{}  signal {w}x{h} @ {}.{:03} Hz  scaling {}  HDR {}  MPO {}",
                 d.name,
                 d.desk.w,
                 d.desk.h,
@@ -333,7 +334,8 @@ mod win {
                 hz / 1000,
                 hz % 1000,
                 d.scaling,
-                if hdr.contains(&d.name) { "on" } else { "off" }
+                if hdr.contains(&d.name) { "on" } else { "off" },
+                if mpo.contains(&d.name) { "yes" } else { "no" }
             ));
         }
         let class: Vec<u16> = "rs-display-watch\0".encode_utf16().collect();
