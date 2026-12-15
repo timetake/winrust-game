@@ -1,21 +1,26 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.74（2026-12-15）
+
+- v2.0：`rust-toolchain.toml` 固定 Rust 1.100.1（就是 CI 机器现在的版本）。以后 GitHub 的机器换了新 Rust，构建仍用这个版本，
+  同一个提交出来的程序还是同样的字节；你自己重建时 rustup 也会自动用它，不用手动选版本。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.73（2026-12-15）
 
 - v2.0：程序再记下自己是用哪个 Rust 编译的（`rustc -V`）。镜像的 build.txt 多一行 `compiler rustc …`，`rs-vhd --version`
   和 `rs-vhd verify` 显示它，KIT.txt 最后多一行“Built with rustc …”。同一个提交换 Rust 版本，程序就不逐字节相同，
-  所以核对时要知道这个版本。类型：**已实现，待 CI**。
+  所以核对时要知道这个版本。类型：**已实现，CI 验证**（CI 上是 rustc 1.100.1，build.txt、verify、`--version` 三处都核对过）。
 
 ## v2.0.0-alpha.72（2026-12-15）
 
 - v2.0：程序记下自己是从哪个 git 提交构建的（构建时读取，`build.rs`）。`rs-vhd --version` 显示它，镜像里的 build.txt 多一行
   `commit <提交号>`，`rs-vhd verify` 会说“从这个提交、用 CARGO_HOME=C:\wr-cargo 重建，SHA-256 应该一样”。这样一份镜像能指回
-  确切的源码。类型：**已实现，待 CI**。
+  确切的源码。类型：**已实现，CI 验证**。
 
 ## v2.0.0-alpha.71（2026-12-15）
 
 - v1.5：`rs-bench ab --replay` 在对比表后面加两行 METRICS 第 4 节的判定：开录制后平均 FPS 降了多少（目标 ≤ 3%）、
-  1% Low 降了多少（目标 ≤ 5%）。baseline.cmd 比较 `frames\replay` 时自动加上，结果在 ab-replay.txt。类型：**已实现，CI 验证格式**；
+  1% Low 降了多少（目标 ≤ 5%）。baseline.cmd 比较 `frames\replay` 时自动加上，结果在 ab-replay.txt。类型：**已实现，CI 验证格式**（两行判定都出现了）；
   真实数字待实体机（第 4 项）。
 
 ## v2.0.0-alpha.70（2026-12-15）

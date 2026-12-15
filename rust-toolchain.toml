@@ -1,0 +1,6 @@
+# v2.0 (alpha.74): one Rust for every build, so the same commit always gives the same bytes (docs/reproducible.md).
+# This is the version on GitHub's windows-latest runner when it was pinned; rustup installs it by itself elsewhere.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

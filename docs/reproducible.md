@@ -19,7 +19,8 @@ KIT.txt 最后多一行“Built with rustc …”。同一个提交换个 Rust �
 
 ## 自己核对（可选）
 
-在一台装了 Rust（版本用 KIT.txt 或 build.txt 里写的那个，`rustup toolchain install 1.x.y` 后在命令前加 `+1.x.y`）和 VS 生成工具的电脑上：
+在一台装了 rustup 和 VS 生成工具的电脑上（alpha.74 起仓库里的 `rust-toolchain.toml` 固定了 Rust 版本，rustup 会自动装上并使用；
+更早的提交要手动用 KIT.txt 或 build.txt 里写的版本，在 cargo 后加 `+1.x.y`）：
 
 ```
 git clone https://github.com/timetake/winrust-game
@@ -38,4 +39,4 @@ certutil -hashfile target\release\rs-bench.exe SHA256
 
 ## 还没验证的
 
-- 只在 CI 机器上验证过。换机器或 VS 版本可能不同；Rust 版本现在写在 KIT.txt 和 build.txt 里。
+- 只在 CI 机器上验证过。换机器或 VS 版本可能不同；Rust 版本现在写在 KIT.txt 和 build.txt 里，并由 `rust-toolchain.toml` 固定。
