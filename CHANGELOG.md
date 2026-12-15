@@ -10,25 +10,25 @@
 
 - v1.4：`rs-display status` 每块屏末尾写 `HDR on/off`（IDXGIOutput6::GetDesc1 的颜色空间，微软《Use DirectX with Advanced Color
   on high/standard dynamic range displays》给的判断方法）。SDR 游戏独占全屏时 HDR 屏可能切换模式黑屏，这是查 Alt+Tab
-  闪屏时要先排除的一项。baseline.cmd 的 displays.txt 也就带上了它。只读。类型：**已实现，待 CI**；有没有关系要看你的录屏。
+  闪屏时要先排除的一项。baseline.cmd 的 displays.txt 也就带上了它。只读。类型：**已实现，CI 验证**（虚拟机写 HDR off）；有没有关系要看你的录屏。
 
 ## v2.0.0-alpha.82（2026-12-15）
 
 - v1.2：`rs-bench idle`（也就是 baseline.cmd）的 idle.json 多一个 `timer_ms`：空闲采样结束时的系统计时器精度。低于 Windows 默认
   约 15.6 ms，说明后台有程序用 timeBeginPeriod 要了更细的计时器（依据同 alpha.81 的微软文档）。只读，`rs-bench diff` 自动对比两次。
-  METRICS.md 第 2 节注明 alpha.79/81 那两行只用来排查、不算成败。ROADMAP 的 v2.0 行补上 alpha.78。类型：**已实现，待 CI**。
+  METRICS.md 第 2 节注明 alpha.79/81 那两行只用来排查、不算成败。ROADMAP 的 v2.0 行补上 alpha.78。类型：**已实现，CI 验证**（虚拟机 15.625 ms）。
 
 ## v2.0.0-alpha.81（2026-12-15）
 
 - v1.3：会话报告再加一行系统计时器精度：游戏运行时每 5 秒读一次（NtQueryTimerResolution），写出最细和最粗，以及硬件最细、
   Windows 默认（约 15.6 ms）。依据：微软 timeBeginPeriod 文档——计时器按程序请求的最细值运行；Windows 10 2004 起只有请求过的程序
   才保证拿到，Windows 11 起最小化或被完全遮住的程序也不保证。所以这一行是“游戏运行时系统计时器实际在什么精度”，只测量，
-  会话不改计时器（不做网上流传的“强制 0.5 ms”那类调整）。类型：**已实现，待 CI**。
+  会话不改计时器（不做网上流传的“强制 0.5 ms”那类调整）。类型：**已实现，CI 验证**（虚拟机上 15.62 ms，没有程序要求更细）。
 
 ## v2.0.0-alpha.80（2026-12-15）
 
 - v1.3：`rs-session history` 把最近各局的 DPC + 中断那一行也汇总：平均、最高，以及单个核最高到多少。一局偶尔高可能是巧合，
-  多局都高才值得去查驱动。类型：**已实现，待 CI**。
+  多局都高才值得去查驱动。类型：**已实现，CI 验证**。
 
 ## v2.0.0-alpha.79（2026-12-15）
 
