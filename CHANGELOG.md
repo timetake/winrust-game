@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.80（2026-12-15）
+
+- v1.3：`rs-session history` 把最近各局的 DPC + 中断那一行也汇总：平均、最高，以及单个核最高到多少。一局偶尔高可能是巧合，
+  多局都高才值得去查驱动。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.79（2026-12-15）
 
 - v1.3：rs-session 的会话报告（session-report.txt，也进 session-history.txt）多一行“DPC + interrupts during the game”：整局游戏里

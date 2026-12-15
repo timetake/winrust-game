@@ -33,6 +33,7 @@ alpha.79 起还多一行 `DPC + interrupts during the game`：整局里 CPU 花�
 `rs-bench idle` 的 `dpc_pct` + `isr_pct` 是同一个计数（每个核的 SystemProcessorPerformanceInformation），开局和结束各读一次。
 驱动的 DPC 和中断会抢在所有线程前面运行，所以如果它明显高于空闲时，或者某一个核特别高，卡顿更可能来自驱动（网卡、声卡、
 存储、显卡），去掉后台程序帮不了，要用 Windows Performance Recorder 查是哪一个驱动。这一行只给数，不判断好坏；判断要实体机上和空闲时对比。
+alpha.80 起 `rs-session history` 也汇总最近各局的这一行（平均、最高、单核最高），多局都高才值得去查驱动。
 
 ## CI 结果（虚拟机，只证明功能）
 

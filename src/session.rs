@@ -202,6 +202,30 @@ pub fn history(old: &str, new: &str, keep: usize) -> String {
 /// v1.3: across the games in session-history.txt, the background programs that were busy (1% of one core or more) in at
 /// least half of them, most often first: firmer ground for `--eco-list` than a single game.
 pub fn summary(hist: &str) -> Vec<String> {
+    let mut out = busy(hist);
+    // alpha.80: the DPC + interrupt line of each game (alpha.79 on), across the games that have one
+    let v: Vec<(f64, f64)> = hist
+        .lines()
+        .filter_map(|l| {
+            let r = l.strip_prefix("DPC + interrupts during the game: ")?;
+            let all = r.split('%').next()?.parse().ok()?;
+            let core = r.split(" at ").nth(1)?.split('%').next()?.parse().ok()?;
+            Some((all, core))
+        })
+        .collect();
+    if !v.is_empty() {
+        out.push(format!(
+            "DPC + interrupts in {} game(s): {:.2}% of all CPU time on average, {:.2}% at most; one core up to {:.2}%",
+            v.len(),
+            v.iter().map(|x| x.0).sum::<f64>() / v.len() as f64,
+            v.iter().map(|x| x.0).fold(0.0, f64::max),
+            v.iter().map(|x| x.1).fold(0.0, f64::max)
+        ));
+    }
+    out
+}
+
+fn busy(hist: &str) -> Vec<String> {
     let mut games = 0usize;
     let mut seen: Vec<(String, usize, f64)> = vec![]; // program, games busy in, sum of %
     for l in hist.lines() {
@@ -321,6 +345,14 @@ mod tests {
             ]
         );
         assert_eq!(super::summary(""), vec!["no games in session-history.txt yet"]);
+        let d = "== 12-15 10:00 g.exe\r\nDPC + interrupts during the game: 0.50% of all CPU time (DPC 0.40%, interrupts 0.10%), busiest core 0 at 3.00%; compare\r\n== 12-15 09:00 g.exe\r\nDPC + interrupts during the game: 1.50% of all CPU time (DPC 1.00%, interrupts 0.50%), busiest core 2 at 9.25%; compare\r\n";
+        assert_eq!(
+            super::summary(d),
+            vec![
+                "no background program was busy in half of the 2 game(s)",
+                "DPC + interrupts in 2 game(s): 1.00% of all CPU time on average, 1.50% at most; one core up to 9.25%",
+            ]
+        );
         assert_eq!(super::history_list(h), vec!["chrome.exe"]);
         assert!(super::history_list("").is_empty());
     }
@@ -342,7 +374,8 @@ mod tests {
             interrupts(&before, &after).unwrap(),
             "DPC + interrupts during the game: 6.00% of all CPU time (DPC 5.50%, interrupts 0.50%), busiest core 1 at 10.00%; compare with dpc_pct + isr_pct from rs-bench idle"
         );
-        assert!(summary(&format!("== x g.exe\r\n{}", interrupts(&before, &after).unwrap())).iter().all(|l| !l.contains("DPC")));
+        let one = summary(&format!("== x g.exe\r\n{}", interrupts(&before, &after).unwrap()));
+        assert_eq!(one[0], "no background program was busy in half of the 1 game(s)"); // not taken for a program
     }
 
     #[test]

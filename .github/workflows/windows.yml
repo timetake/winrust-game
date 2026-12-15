@@ -392,6 +392,7 @@ jobs:
           $sum = & $rs history
           $sum
           if ($sum[0] -notmatch '^1 game\(s\)' -or -not ($sum -match '^\s+pwsh\.exe\s+in 1 of 1') -or -not ($sum -match 'to quiet them: --eco-list \S*pwsh\.exe')) { throw 'rs-session history: the hog is not named' }
+          if (-not ($sum -match '^DPC \+ interrupts in 1 game\(s\): \d+\.\d\d% of all CPU time on average')) { throw 'rs-session history: no DPC + interrupts line (alpha.80)' }
           # alpha.47 --eco-list history: a short second game takes that list and quiets the hog for the whole game
           $s2 = Start-Process $rs -ArgumentList 'run', 'game.exe', '--eco-list', 'history' -PassThru -NoNewWindow -RedirectStandardOutput session2.txt -RedirectStandardError session2.err
           Start-Sleep 3
