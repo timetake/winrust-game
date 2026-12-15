@@ -147,7 +147,7 @@
 
 - v2.0：所有构建固定用 `C:\wr-cargo` 作 Cargo 目录（不在用户文件夹下），程序里的依赖路径就和用户名无关。`repro` 任务改为
   检查每个程序里没有任何 `C:\Users\` 开头的路径，有就失败。重新构建核对时也设 `CARGO_HOME=C:\wr-cargo`（见
-  docs/reproducible.md）。类型：**已实现，待 CI**。
+  docs/reproducible.md）。类型：**已实现，CI 验证**（repro 任务此后一直通过）。
 
 ## v2.0.0-alpha.68（2026-12-15）
 
