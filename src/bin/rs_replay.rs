@@ -653,10 +653,16 @@ mod win {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
         let mut ring: Vec<(Seg, PathBuf)> = vec![];
+        // how long closing each segment took, and the ones closed for a save (to tell the encoder's flush from the rest)
+        let (mut fin, mut fin_save, mut last_fin) = (vec![], vec![], 0u128);
         for job in rx {
             match job {
                 Job::Done(enc) => {
-                    if let Err(e) = unsafe { enc.w.Finalize() } {
+                    let t = Instant::now();
+                    let r = unsafe { enc.w.Finalize() };
+                    last_fin = t.elapsed().as_millis();
+                    fin.push(last_fin);
+                    if let Err(e) = r {
                         eprintln!("rs-replay: segment {}: {e}", enc.seg.index);
                         let _ = std::fs::remove_file(&enc.path);
                         continue;
@@ -667,6 +673,7 @@ mod win {
                     }
                 }
                 Job::Save => {
+                    fin_save.push(last_fin);
                     let t = Instant::now();
                     let segs: Vec<Seg> = ring.iter().map(|r| r.0).collect();
                     let asked = ring_dir().join("save-len.txt");
@@ -695,6 +702,16 @@ mod win {
         }
         for (_, p) in ring {
             let _ = std::fs::remove_file(p);
+        }
+        if !fin.is_empty() {
+            fin.sort_unstable();
+            println!(
+                "closing a segment: {} ms typical, {} ms at most over {}; the ones closed for a save: {:?} ms",
+                fin[fin.len() / 2],
+                fin[fin.len() - 1],
+                fin.len(),
+                fin_save
+            );
         }
     }
 
