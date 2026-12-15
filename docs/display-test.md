@@ -10,6 +10,9 @@ CI 虚拟机只有基础显示适配器和一块虚拟屏，只能证明“切�
 2. 手机录像设为 120 或 240 帧，镜头同时拍到主屏和副屏，录整个过程。
 3. 记下：显卡型号和驱动版本、主屏分辨率和刷新率、副屏分辨率和刷新率、接口（DP/HDMI）、游戏和它的显示模式设置。
 4. 运行 `rs-display status`，把输出存下来（`rs-display status > before.txt`）。
+   alpha.83 起每块屏最后写 `HDR on` 或 `HDR off`（按微软《Use DirectX with Advanced Color》文档的方法读：输出的颜色空间是
+   ST.2084/BT.2020 就是 HDR 开着）。主屏开着 HDR、游戏是 SDR 独占全屏时，进出游戏可能让显示器在 HDR 和 SDR 之间切换而黑一下；
+   副屏闪的话也先看它是不是 HDR。这只是记录，rs-display 不改 HDR 设置；要不要关 HDR 测一次对照，由你决定。
 
 ## A. 对照组：不用 rs-display
 

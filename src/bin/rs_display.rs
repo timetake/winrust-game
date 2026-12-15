@@ -5,7 +5,7 @@
 //! display keeps its signal; their desktops are only moved so they still touch the primary one. When the game then takes
 //! exclusive fullscreen at the same resolution and refresh rate, there is no mode change, so Alt+Tab has none either.
 //!
-//! `rs-display status`             every active display: desktop size, signal, scaling
+//! `rs-display status`             every active display: desktop size, signal, scaling, and HDR on or off (alpha.83)
 //! `rs-display modes`              desktop sizes the primary display offers
 //! `rs-display set 1280x960`       primary desktop to that size, stretched (the original is saved first)
 //! `rs-display restore`            back to the saved configuration
@@ -104,12 +104,41 @@ mod win {
         }
     }
 
+    /// GDI names (\\.\DISPLAY1 ...) of the displays where HDR is on: the output's color space is the HDR one (ST.2084,
+    /// BT.2020), as Microsoft's "Use DirectX with Advanced Color" page says to check with IDXGIOutput6::GetDesc1. An SDR
+    /// game in exclusive fullscreen on such a display may switch it out of HDR, which blanks it; worth knowing when a
+    /// screen flickers on Alt+Tab. None when DXGI is not there.
+    fn hdr_displays() -> Option<Vec<String>> {
+        use windows::Win32::Graphics::Dxgi::Common::DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+        use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput6};
+        use windows::core::Interface;
+        let mut on = vec![];
+        unsafe {
+            let f: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+            let mut a = 0;
+            while let Ok(adapter) = f.EnumAdapters1(a) {
+                a += 1;
+                let mut o = 0;
+                while let Ok(out) = adapter.EnumOutputs(o) {
+                    o += 1;
+                    let Ok(d) = out.cast::<IDXGIOutput6>().and_then(|x| x.GetDesc1()) else { continue };
+                    if d.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 {
+                        let n = d.DeviceName.iter().position(|&c| c == 0).unwrap_or(32);
+                        on.push(String::from_utf16_lossy(&d.DeviceName[..n]));
+                    }
+                }
+            }
+        }
+        Some(on)
+    }
+
     fn status(c: &Config) {
         let p = primary(c);
+        let hdr = hdr_displays();
         for i in 0..c.0.len() {
             let (s, (sw, sh, hz)) = (src(c, i), signal(c, i));
             println!(
-                "{}{:<14} desktop {}x{} ({}) at {},{}  signal {sw}x{sh} @ {}.{:03} Hz  scaling {}",
+                "{}{:<14} desktop {}x{} ({}) at {},{}  signal {sw}x{sh} @ {}.{:03} Hz  scaling {}  HDR {}",
                 if Some(i) == p { "* " } else { "  " },
                 gdi_name(&c.0[i]),
                 s.width,
@@ -119,7 +148,12 @@ mod win {
                 s.position.y,
                 hz / 1000,
                 hz % 1000,
-                scaling(c.0[i].targetInfo.scaling)
+                scaling(c.0[i].targetInfo.scaling),
+                match &hdr {
+                    Some(h) if h.iter().any(|n| *n == gdi_name(&c.0[i])) => "on",
+                    Some(_) => "off",
+                    None => "unknown",
+                }
             );
         }
     }

@@ -291,6 +291,8 @@ jobs:
           $s0
           & $d modes | Select-Object -First 12
           $size = if ("$s0" -match 'desktop 800x600') { '1024x768' } else { '800x600' }
+          # alpha.83: each display says whether HDR is on (the CI VM's basic adapter has no HDR)
+          if (@($s0 | Where-Object { $_ -match ' scaling \S+  HDR off$' }).Count -ne @($s0).Count) { throw 'rs-display status: every display should end with HDR off on the CI VM' }
           # v1.4 watch: running while set and restore happen, it must log both changes and use no CPU in between
           $w = Start-Process $d -ArgumentList 'watch', '--secs', '20' -PassThru -NoNewWindow -RedirectStandardOutput watch.txt
           Start-Sleep 3

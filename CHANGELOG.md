@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.83（2026-12-15）
+
+- v1.4：`rs-display status` 每块屏末尾写 `HDR on/off`（IDXGIOutput6::GetDesc1 的颜色空间，微软《Use DirectX with Advanced Color
+  on high/standard dynamic range displays》给的判断方法）。SDR 游戏独占全屏时 HDR 屏可能切换模式黑屏，这是查 Alt+Tab
+  闪屏时要先排除的一项。baseline.cmd 的 displays.txt 也就带上了它。只读。类型：**已实现，待 CI**；有没有关系要看你的录屏。
+
 ## v2.0.0-alpha.82（2026-12-15）
 
 - v1.2：`rs-bench idle`（也就是 baseline.cmd）的 idle.json 多一个 `timer_ms`：空闲采样结束时的系统计时器精度。低于 Windows 默认
