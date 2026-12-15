@@ -677,8 +677,8 @@ mod win {
                     let r = unsafe { enc.w.Finalize() };
                     let ms = t.elapsed().as_millis();
                     fin.push(ms);
-                    if let Some((n, _)) = video {
-                        backlog.push(n);
+                    if let Some((_, lag)) = video {
+                        backlog.push(lag.max(0));
                     }
                     let part = |name: &str, h: Option<(u64, i64)>| {
                         h.map_or(String::new(), |(n, lag)| format!(", {name} {n} not encoded ({lag} ms)"))
@@ -729,7 +729,7 @@ mod win {
             fin.sort_unstable();
             backlog.sort_unstable();
             println!(
-                "closing a segment: {} ms typical, {} ms at most over {}; video frames not yet encoded when a segment ended: {} typical, {} at most",
+                "closing a segment: {} ms typical, {} ms at most over {}; video encoder behind when a segment ended: {} ms typical, {} ms at most (near 0 when it keeps up)",
                 fin[fin.len() / 2],
                 fin[fin.len() - 1],
                 fin.len(),
