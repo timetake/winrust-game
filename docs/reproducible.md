@@ -19,13 +19,17 @@
 git clone https://github.com/timetake/winrust-game
 cd winrust-game
 git checkout <KIT.txt 第一行括号里的提交>
+set CARGO_HOME=C:\wr-cargo
 cargo build --release --locked
 certutil -hashfile target\release\rs-bench.exe SHA256
 ```
 
 和 KIT.txt 里同名那行比。
 
+`CARGO_HOME=C:\wr-cargo` 要设：alpha.68 发现 rs-replay 和 rs-tune 里带着依赖源码的路径（出错位置信息），
+默认 Cargo 目录在用户文件夹下，用户名不同程序就不同（换目录重建 8 个里只有 6 个相同）。alpha.69 起 CI 全部用
+`C:\wr-cargo`，并检查程序里没有 `C:\Users\` 开头的路径。
+
 ## 还没验证的
 
-- 只在同一台 CI 机器上换文件夹验证过。换机器、换用户名（依赖的源码路径在 `%USERPROFILE%\.cargo` 下，可能写进程序里的
-  出错信息）、换 Rust 或 VS 版本都可能不同；要完全一致需要同样的 Rust 版本和同样的用户目录名，这一点还没测。
+- 只在 CI 机器上验证过。换机器、换 Rust 或 VS 版本都可能不同，要用和 CI 日志里一样的 Rust 版本。

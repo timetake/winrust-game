@@ -13,6 +13,12 @@ on:
 permissions:
   contents: write # the screens branch
 
+# One Cargo home outside the user folder for every build (alpha.69): dependencies' source paths end up inside some
+# programs (rs-replay, rs-tune), so a Cargo home under C:\Users\<name> made the bytes depend on the user name.
+# To rebuild a kit and get the same SHA-256, use the same: set CARGO_HOME=C:\wr-cargo (docs/reproducible.md).
+env:
+  CARGO_HOME: C:\wr-cargo
+
 jobs:
   build:
     runs-on: windows-latest
@@ -640,24 +646,17 @@ jobs:
           $n = (Get-ChildItem a\target\release\*.exe).Count
           "reproducible: $($n - $diff) of $n programs identical"
           if ($diff) { throw "$diff programs differ between the two builds" }
-          # alpha.68, report only: a third build with another Cargo home (where dependencies' sources live, under the user
-          # folder by default), to see whether a different user folder changes the programs, and how many such paths are in them
-          $env:CARGO_HOME = "$env:RUNNER_TEMP\cargo-home-2"
-          Copy-Item -Recurse a "$env:RUNNER_TEMP\third"
-          Remove-Item -Recurse -Force "$env:RUNNER_TEMP\third\target"
-          Push-Location "$env:RUNNER_TEMP\third"; cargo build --release --locked; $third = $LASTEXITCODE; Pop-Location
-          Remove-Item Env:CARGO_HOME
-          if ($third) { "other Cargo home: build failed ($third)" } else {
-            $same3 = 0
-            foreach ($f in Get-ChildItem a\target\release\*.exe) {
-              $txt = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f.FullName))
-              $paths = ([regex]::Matches($txt, '[\x20-\x7e]*\.cargo[\\/][\x20-\x7e]*')).Value | Sort-Object -Unique
-              if ((Get-FileHash $f.FullName).Hash -eq (Get-FileHash "$env:RUNNER_TEMP\third\target\release\$($f.Name)").Hash) { $same3++ }
-              "{0,-16} paths under the Cargo home inside: {1}" -f $f.Name, @($paths).Count
-              @($paths) | Select-Object -First 2 | ForEach-Object { "  $_" }
-            }
-            "other Cargo home: $same3 of $n programs identical"
+          # alpha.69: no path under a user folder inside any program (alpha.68 found Cargo-home paths under C:\Users)
+          $bad = 0
+          foreach ($f in Get-ChildItem a\target\release\*.exe) {
+            $txt = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f.FullName))
+            $paths = @(([regex]::Matches($txt, '[A-Za-z]:\\Users\\[\x21-\x7e]*')).Value | Sort-Object -Unique)
+            $cargo = @(([regex]::Matches($txt, '[A-Za-z]:\\wr-cargo\\[\x21-\x7e]*')).Value | Sort-Object -Unique)
+            "{0,-16} user-folder paths: {1}; paths under C:\wr-cargo: {2}" -f $f.Name, $paths.Count, $cargo.Count
+            $paths | Select-Object -First 2 | ForEach-Object { "  $_" }
+            $bad += $paths.Count
           }
+          if ($bad) { throw "$bad user-folder paths inside the programs" }
           # for the kit job: the clean build's hashes, in sha256sum's format
           Get-ChildItem a\target\release\*.exe | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" } |
             Set-Content -Encoding ascii repro.txt
