@@ -107,3 +107,4 @@ CI 虚拟机用软件编码器，rs-replay 一开始录私有内存就在 150–
 停录时两行：`closing a segment … video encoder behind when a segment ended: N ms` 和 `video frames per second: X taken, Y encoded`。
 CI 虚拟机上每段结束时视频编码落后约 2 秒（开声音）/ 1 秒（关声音），所以收尾要 4 秒 / 1.6 秒。alpha.60 试过落后多就降帧，
 降到 30 帧落后也不变，已在 alpha.61 撤回：落后多少和帧率无关，不能拿来判断跟不跟得上。实体机先看 Y 是否接近 X，再看落后是否接近 0。
+alpha.62 直接在编码器上开低延迟模式，编码器接受了，落后和收尾都没变、CPU 升到 67%，alpha.63 已撤回。CI 上能试的四种办法都没用，等实体机数据。
