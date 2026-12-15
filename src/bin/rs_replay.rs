@@ -48,8 +48,8 @@ mod win {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
     use winrust_game::replay::{
-        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, keep, mem_trend, next_slot, own_line, parse_hotkey, parse_len, pick, save_start,
-        save_target, to_stereo,
+        AUDIO_RATE, Hist, Resampler, SEGMENT, Seg, gpu_line, keep, mem_trend, next_slot, own_line, parse_hotkey, parse_len, pick,
+        save_start, save_target, to_stereo,
     };
 
     const SAVE_EV: &str = r"Local\rs-replay-save";
@@ -83,6 +83,17 @@ mod win {
             K32GetProcessMemoryInfo(GetCurrentProcess(), &mut m, m.cb);
         }
         own_line(ft(k) + ft(u), began.elapsed().as_secs_f64(), m.PeakWorkingSetSize, m.WorkingSetSize)
+    }
+
+    /// This program's own use of the GPU's dedicated memory in MB (IDXGIAdapter3::QueryVideoMemoryInfo, local segment
+    /// group: the calling process's CurrentUsage), or None where the adapter cannot say.
+    fn gpu_mb(ctx: &ID3D11DeviceContext) -> Option<u64> {
+        unsafe {
+            let a: IDXGIAdapter3 = ctx.GetDevice().ok()?.cast::<IDXGIDevice>().ok()?.GetAdapter().ok()?.cast().ok()?;
+            let mut i = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            a.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut i).ok()?;
+            Some(i.CurrentUsage >> 20)
+        }
     }
 
     /// This program's private memory in MB.
@@ -1057,7 +1068,7 @@ mod win {
         let mut enc: Option<Enc> = None;
         let (mut slot, mut last_write, mut last_tex, mut next_tex) = (0i64, 0i64, None::<usize>, 0usize);
         let (mut index, mut announced) = (0u64, false);
-        let (mut cost, mut restarts, began, mut mem) = (Hist::default(), 0u32, Instant::now(), vec![]);
+        let (mut cost, mut restarts, began, mut mem, mut gpu) = (Hist::default(), 0u32, Instant::now(), vec![], None::<u64>);
         println!(
             "rs-replay: keeping the last {} s at up to {} fps, {} Mbit/s; save with `rs-replay save`{}",
             o.len,
@@ -1180,6 +1191,9 @@ mod win {
                     next_tex = (next_tex + 1) % POOL;
                     if !e.sampled && t - e.seg.start >= SEGMENT as i64 * SEC / 2 {
                         mem.push(private_mb());
+                        if let Some(g) = gpu_mb(&c.ctx) {
+                            gpu = Some(gpu.map_or(g, |p| p.max(g)));
+                        }
                         e.sampled = true;
                     }
                     if let Err(err) = feed_audio(e, &mut pending, now()) {
@@ -1207,6 +1221,7 @@ mod win {
         println!("capture started {restarts} time(s) (more than 1: display mode changes, fullscreen switches, lock screen)");
         println!("{}", own_cost(began));
         println!("{}", mem_trend(&mem, SEGMENT));
+        println!("{}", gpu_line(gpu));
         println!("rs-replay: stopped");
         0
     }

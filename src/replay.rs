@@ -99,6 +99,15 @@ pub fn own_line(cpu: u64, secs: f64, peak_ws: usize, ws: usize) -> String {
     )
 }
 
+/// v1.5 (alpha.90): the most GPU dedicated memory the recorder used, read halfway through every segment. METRICS has no
+/// target for it yet: it is the "显存" the roadmap compares with recording off, on the real PC.
+pub fn gpu_line(peak: Option<u64>) -> String {
+    match peak {
+        Some(mb) => format!("rs-replay GPU memory: {mb} MB at most (dedicated memory, this program only)"),
+        None => "rs-replay GPU memory: not reported by the adapter".into(),
+    }
+}
+
 /// v1.5: the recorder's memory (private MB) taken halfway through every segment, `every` seconds apart: the first minute
 /// against the last, to tell steady use from growth over a long run.
 pub fn mem_trend(mb: &[usize], every: u64) -> String {
@@ -356,6 +365,12 @@ mod tests {
             "rs-replay itself: 3.0 s CPU over 600 s (0.5% of one core), memory 95 MB at stop, 120 MB at most; targets: CPU <= 5% met, memory <= 150 MB met"
         );
         assert!(own_line(400_000_000, 60.0, 210 << 20, 55 << 20).ends_with("targets: CPU <= 5% not met, memory <= 150 MB not met"));
+    }
+
+    #[test]
+    fn gpu_memory() {
+        assert_eq!(super::gpu_line(Some(42)), "rs-replay GPU memory: 42 MB at most (dedicated memory, this program only)");
+        assert_eq!(super::gpu_line(None), "rs-replay GPU memory: not reported by the adapter");
     }
 
     #[test]

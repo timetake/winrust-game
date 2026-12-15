@@ -119,6 +119,10 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   # v1.5: memory halfway through every segment, first minute against last (growth over a long run)
   $mt = (Select-String 'memory while recording \(private, every 10 s, (\d+) samples\): (\d+) MB in the first minute, (\d+) MB in the last, ([+-]\d+) MB; highest (\d+) MB' $log).Matches
   if (-not $mt -or [int]$mt[0].Groups[1].Value -lt [math]::Floor($secs / 10)) { throw 'no memory trend line at stop' }
+  # alpha.90: the recorder's own GPU dedicated memory (the CI adapter may not report it)
+  $gl = Select-String '^rs-replay GPU memory: (\d+ MB at most \(dedicated memory, this program only\)|not reported by the adapter)$' $log
+  if (-not $gl) { throw 'no GPU memory line at stop (alpha.90)' }
+  Write-Host $gl.Line
   $r.mem_first_mb = [int]$mt[0].Groups[2].Value
   $r.mem_last_mb = [int]$mt[0].Groups[3].Value
   $step = (Select-String 'largest rise \+(\d+) MB at about (\d+) s' $log).Matches

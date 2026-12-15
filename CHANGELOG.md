@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.90（2026-12-15）
+
+- v1.5：`rs-replay` 停录时多写一行录制程序自己最多用了多少显存（IDXGIAdapter3::QueryVideoMemoryInfo，本地显存段，
+  只算本进程），每个片段中间读一次取最高。这就是路线图里“开/关录制的显存”那一项；METRICS 第 4 节还没有显存目标，
+  等实体机数据再定。类型：**已实现，待 CI**（虚拟机的显卡可能报不出来，那时写 not reported）。
+
 ## v2.0.0-alpha.89（2026-12-15）
 
 - v1.4：`rs-display status` 每块屏末尾加 `MPO yes/no`，读显卡驱动是否支持多平面叠加（IDXGIOutput2::SupportsOverlays，
