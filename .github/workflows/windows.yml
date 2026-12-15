@@ -599,6 +599,38 @@ jobs:
           name: winrust-game-kit
           path: kit/
 
+  # Reproducible builds (v2.0, alpha.65): build the release twice from two different folders, each with its own
+  # target folder and no cache, and require the same bytes for every program. Not a gate for the kit.
+  repro:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: a
+      - name: Build twice and compare
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item -Recurse a "$env:RUNNER_TEMP\elsewhere"
+          Push-Location a; cargo build --release --locked; if ($LASTEXITCODE) { throw 'first build' }; Pop-Location
+          Push-Location "$env:RUNNER_TEMP\elsewhere"; cargo build --release --locked; if ($LASTEXITCODE) { throw 'second build' }; Pop-Location
+          $diff = 0
+          foreach ($f in Get-ChildItem a\target\release\*.exe) {
+            $h1 = (Get-FileHash $f.FullName).Hash
+            $h2 = (Get-FileHash "$env:RUNNER_TEMP\elsewhere\target\release\$($f.Name)").Hash
+            $same = if ($h1 -eq $h2) { 'same' } else { $diff++; 'DIFFERENT' }
+            "{0,-16} {1} {2}" -f $f.Name, $same, $h1.Substring(0, 16)
+            if ($h1 -ne $h2) {
+              # where the bytes differ, to tell a timestamp from a path from code
+              $b1 = [IO.File]::ReadAllBytes($f.FullName); $b2 = [IO.File]::ReadAllBytes("$env:RUNNER_TEMP\elsewhere\target\release\$($f.Name)")
+              $at = @(); for ($i = 0; $i -lt [Math]::Min($b1.Length, $b2.Length) -and $at.Count -lt 8; $i++) { if ($b1[$i] -ne $b2[$i]) { $at += ('0x{0:X}' -f $i) } }
+              "  sizes $($b1.Length) / $($b2.Length); first differing offsets: $($at -join ' ')"
+            }
+          }
+          $n = (Get-ChildItem a\target\release\*.exe).Count
+          "reproducible: $($n - $diff) of $n programs identical"
+          if ($diff) { throw "$diff programs differ between the two builds" }
+
   replay:
     runs-on: windows-latest
     timeout-minutes: 40

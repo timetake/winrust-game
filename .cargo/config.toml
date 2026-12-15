@@ -1,0 +1,6 @@
+# Reproducible builds (v2.0, alpha.65): the same source gives the same .exe bytes, so the SHA-256 in KIT.txt and
+# build.txt can be checked by building again. MSVC's linker otherwise writes the link time into the PE header and a
+# random PDB id: /Brepro replaces both with a hash of the output. /PDBALTPATH keeps only the PDB's file name, not the
+# folder it was built in. Both are documented by the linker (link.exe and lld-link).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/Brepro", "-C", "link-arg=/PDBALTPATH:%_PDB%"]
