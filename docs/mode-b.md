@@ -102,6 +102,8 @@ CI：只验证计划行和缺文件夹时拒绝；第一次开机驱动是否生
 
 `rs-vhd create --wim <install.wim> --on <分区> --like <build.txt> --yes`：从 build.txt 带上 index、`--trim`、`--setup` 档位、
 `--host-drivers`（命令行给了的优先），先核对 install.wim 和 build.txt 的 source 行一致。
+alpha.75 起：原来带了程序（build.txt 有 `tool` 行）就也带上 `--tools`；如果原来的程序来自别的提交或别的 Rust 版本，
+会提示新镜像里的程序 SHA-256 会不一样，要完全一样就用原来那份套件里的 rs-vhd。
 
 ## v2.0 第六步：同一个源镜像（`verify --wim`）
 

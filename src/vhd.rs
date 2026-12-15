@@ -267,11 +267,31 @@ pub fn manifest_source(t: &str) -> Option<Tool> {
     })
 }
 
-/// v2.0 repeat a build: the create options a build.txt records (edition, --trim, --setup, --host-drivers) that the
-/// command line does not already give, and notes for what build.txt cannot bring back (a driver folder's path).
-pub fn like_args(t: &str, given: &[String]) -> (Vec<String>, Vec<String>) {
+/// v2.0 repeat a build: the create options a build.txt records (edition, --trim, --setup, --tools, --host-drivers) that
+/// the command line does not already give, and notes for what build.txt cannot bring back (a driver folder's path;
+/// alpha.75: programs of the same bytes, when this rs-vhd, `me` = (commit, compiler), was built from other source).
+pub fn like_args(t: &str, given: &[String], me: (&str, &str)) -> (Vec<String>, Vec<String>) {
     let has = |f: &str| given.iter().any(|a| a == f);
     let (mut add, mut notes) = (vec![], vec![]);
+    let tools = t.lines().any(|l| l.starts_with("tool "));
+    if tools && !has("--tools") && !has("--setup") && !t.lines().any(|l| l.starts_with("setup ")) {
+        add.push("--tools".into());
+    }
+    if tools {
+        let (c, r) = (manifest_commit(t), manifest_compiler(t));
+        let theirs = match (&c, &r) {
+            (Some(c), _) if c != me.0 => Some(format!("commit {c}")),
+            (Some(_), Some(r)) if r != me.1 => Some(r.clone()),
+            (None, _) => Some("an older version (no commit in build.txt)".to_owned()),
+            _ => None,
+        };
+        if let Some(x) = theirs {
+            notes.push(format!(
+                "that build's programs came from {x}; this rs-vhd is commit {} with {}, so the programs it puts in the image will have other SHA-256s (for the same bytes, run rs-vhd from that build's kit)",
+                me.0, me.1
+            ));
+        }
+    }
     for l in t.lines() {
         match l.split_whitespace().collect::<Vec<_>>()[..] {
             ["image", _, "index", i] if !has("--index") => add.extend(["--index".into(), i.to_owned()]),
@@ -410,11 +430,18 @@ mod tests {
         assert_eq!((manifest_source(&m2), manifest_source(&m)), (Some(src), None));
         assert_eq!((manifest_compiler(&m).as_deref(), manifest_compiler(&m2)), (Some("rustc 1.92.0 (ded5c06cf 2025-12-08)"), None));
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        let (add, notes) = like_args(&(m2.clone() + "drivers host\n"), &[]);
+        let me = ("0123456789abcdef0123456789abcdef01234567", "rustc 1.92.0 (ded5c06cf 2025-12-08)");
+        let (add, notes) = like_args(&(m2.clone() + "drivers host\n"), &[], me);
         assert_eq!((add, notes), (s(&["--index", "1", "--setup", "safe", "--host-drivers"]), vec![]));
-        let (add, notes) = like_args(&(m.clone() + "drivers folder\n"), &s(&["--index", "2"]));
-        assert_eq!(add, s(&["--trim"]));
+        let (add, notes) = like_args(&(m.clone() + "drivers folder\n"), &s(&["--index", "2"]), me);
+        assert_eq!(add, s(&["--tools", "--trim"]));
         assert_eq!(notes.len(), 1);
+        // the same build.txt read by an rs-vhd from another commit, or the same commit and another Rust
+        let (add, notes) = like_args(&m, &s(&["--tools"]), ("ffff", me.1));
+        assert_eq!((add, notes.len()), (s(&["--index", "6", "--trim"]), 1));
+        assert!(notes[0].starts_with("that build's programs came from commit 0123456789abcdef0123456789abcdef01234567;"));
+        let (_, notes) = like_args(&m, &[], (me.0, "rustc 1.100.1 (20ddd0171 2026-11-25)"));
+        assert!(notes[0].starts_with("that build's programs came from rustc 1.92.0"));
         assert_eq!(parse_manifest(&m), (true, None, vec![t.clone()]));
         assert_eq!(parse_manifest(&m2), (false, Some("safe".into()), vec![]));
         let other = Tool { sha256: "ff00".into(), ..t.clone() };

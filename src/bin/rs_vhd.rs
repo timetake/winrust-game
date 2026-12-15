@@ -12,7 +12,7 @@
 //!     an administrator: the whole environment with no command typed (log in \WinRustGame\first-logon.log).
 //!     --host-drivers (v2.0) adds this PC's third-party drivers to the image offline, --drivers <dir> those in a folder,
 //!     so the first start already has the graphics and network drivers. --like <build.txt> (v2.0) repeats an earlier
-//!     build: its edition, --trim, --setup and --host-drivers, and only from the same official image (SHA-256).
+//!     build: its edition, --trim, --setup, --tools and --host-drivers, and only from the same official image (SHA-256).
 //!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd capture --out <file.wim> [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
 //!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
@@ -644,7 +644,7 @@ mod win {
         let like = match opt(args, "--like") {
             Some(p) => {
                 let t = fs::read_to_string(p).map_err(|e| format!("{p}: {e}"))?;
-                let (add, notes) = like_args(&t, args);
+                let (add, notes) = like_args(&t, args, (env!("WINRUST_COMMIT"), env!("WINRUST_RUSTC")));
                 println!("as in {p}: {}", if add.is_empty() { "(nothing to add)".into() } else { add.join(" ") });
                 notes.iter().for_each(|n| println!("note: {n}"));
                 all.extend(add);
