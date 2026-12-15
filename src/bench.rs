@@ -508,6 +508,16 @@ pub fn list_diff(a: &str, b: &str) -> Vec<String> {
     names_diff(&running_names(a), &running_names(b), "running")
 }
 
+/// For two idle.json (alpha.101): the active power plan on each side, when both name one.
+pub fn power_diff(a: &str, b: &str) -> Option<String> {
+    let plan = |j: &str| -> Option<String> {
+        let rest = j.split_once("\"power_plan\": \"")?.1;
+        Some(rest[..rest.find('"')?].to_string())
+    };
+    let (x, y) = (plan(a)?, plan(b)?);
+    Some(if x == y { format!("power plan: {x} on both") } else { format!("power plan: {x} -> {y}") })
+}
+
 /// For two startup.json (alpha.94): the sign-in programs found only in the first and only in the second, by name; and
 /// (alpha.98) those in both whose Task Manager switch differs, so a program turned off on one side shows up too.
 pub fn startup_diff(a: &str, b: &str) -> Vec<String> {
@@ -766,6 +776,14 @@ mod tests {
             not_microsoft("startup", &startup_report(&st, "t")),
             vec!["startup on, not from Microsoft: 1", "  Steam  (Valve)  s.exe"]
         );
+    }
+
+    #[test]
+    fn power_plans() {
+        let j = |p: &str| format!("{{\n  \"timer_ms\": 15.625,\n  \"power_plan\": \"{p}\",\n  \"uptime_s\": 9\n}}");
+        assert_eq!(power_diff(&j("Balanced"), &j("Balanced")).unwrap(), "power plan: Balanced on both");
+        assert_eq!(power_diff(&j("Balanced"), &j("High performance")).unwrap(), "power plan: Balanced -> High performance");
+        assert_eq!(power_diff("{}", &j("Balanced")), None);
     }
 
     #[test]

@@ -13,7 +13,8 @@
 //!     plus not-microsoft.txt: the running drivers and services, and the switched-on sign-in programs, from other makers
 
 use winrust_game::bench::{
-    ab, boot_report, diff, frame_stats, js, list_diff, presentmon_frames, presentmon_modes, replay_targets, startup_diff, targets,
+    ab, boot_report, diff, frame_stats, js, list_diff, power_diff, presentmon_frames, presentmon_modes, replay_targets, startup_diff,
+    targets,
 };
 #[cfg(windows)]
 use winrust_game::bench::{driver_report, not_microsoft, service_report, startup_report};
@@ -150,6 +151,7 @@ fn main() {
                     let names = match f {
                         "drivers.json" | "services.json" => list_diff(&a, &b),
                         "startup.json" => startup_diff(&a, &b),
+                        "idle.json" => power_diff(&a, &b).into_iter().collect(),
                         _ => vec![],
                     };
                     for l in names {
@@ -609,6 +611,26 @@ mod sys {
         s.encode_utf16().chain([0]).collect()
     }
 
+    /// The active power plan's friendly name (alpha.101, as rs-session's), or "unknown".
+    fn power_plan() -> String {
+        use windows_sys::Win32::System::Power::{PowerGetActiveScheme, PowerReadFriendlyName};
+        unsafe {
+            let mut g: *mut windows_sys::core::GUID = null_mut();
+            if PowerGetActiveScheme(null_mut(), &mut g) != 0 || g.is_null() {
+                return "unknown".into();
+            }
+            let mut buf = [0u16; 128];
+            let mut len = (buf.len() * 2) as u32;
+            let ok = PowerReadFriendlyName(null_mut(), g, std::ptr::null(), std::ptr::null(), buf.as_mut_ptr().cast(), &mut len) == 0;
+            windows_sys::Win32::Foundation::LocalFree(g.cast());
+            if !ok {
+                return "unknown".into();
+            }
+            let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+            String::from_utf16_lossy(&buf[..n])
+        }
+    }
+
     /// Watch the idle machine for `secs` seconds, then describe it.
     pub fn idle(secs: u64, env: &str, label: &str) -> String {
         let (c0, cpus) = cpu();
@@ -649,7 +671,7 @@ mod sys {
         let names: Vec<String> = svcs.iter().map(|s| js(s)).collect();
 
         format!(
-            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
+            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"power_plan\": {},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
             env!("CARGO_PKG_VERSION"),
             js(env),
             js(label),
@@ -663,6 +685,7 @@ mod sys {
             mb(p.CommitTotal),
             mb(p.PhysicalTotal - p.PhysicalAvailable),
             mb(p.KernelNonpaged),
+            js(&power_plan()),
             unsafe { GetTickCount64() } / 1000,
             top.join(",\n"),
             names.join(", "),

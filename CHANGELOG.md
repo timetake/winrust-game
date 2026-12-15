@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.101（2026-12-15）
+
+- v1.2：`rs-bench idle`（和 `all`）的 idle.json 记当前电源计划名称；`rs-bench diff` 两个结果文件夹时写两边的电源计划，
+  原系统和镜像空闲对比时，先确认两边电源计划一样再比数字。只读。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.100（2026-12-15）
 
 - v1.3：`rs-session history` 汇总多局开局时的电源计划，按次数排，例如 `power plan at the start of 5 game(s): Balanced 3, High performance 2`，
