@@ -63,7 +63,11 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
   if (($Matches[5] -eq 'met') -ne ([int]$Matches[2] -le [double]$Matches[4] * 1000)) { throw "save target disagrees: $s" }
   $r.save_target = $Matches[5]
   $r.save_close_ms = [int]$Matches[6]; $r.save_join_ms = [int]$Matches[7]
-  if ($r.save_close_ms + $r.save_join_ms -ne $r.save_ms) { throw "save parts do not add up: $s" }
+  # alpha.64: closing the newest segment and joining the older ones run side by side, so the save takes at least the
+  # longer of the two and at most their sum (plus a little for opening the file and signalling)
+  $longer = [Math]::Max($r.save_close_ms, $r.save_join_ms)
+  if ($r.save_ms + 50 -lt $longer -or $r.save_ms -gt $r.save_close_ms + $r.save_join_ms + 500) { throw "save parts do not fit the total: $s" }
+  $r.save_overlap_ms = $r.save_close_ms + $r.save_join_ms - $r.save_ms
   $r.file_mb = [math]::Round((Get-Item $file).Length / 1MB, 1)
   # alpha.54: the joining speed printed is file size / joining time
   $r.join_mbps = [int]$Matches[8]
@@ -145,6 +149,6 @@ $results | ForEach-Object { [pscustomobject]$_ } | Format-List | Out-String -Wid
 $results | ConvertTo-Json | Set-Content replay-ci.json
 
 $md = "### rs-replay on the CI VM (software encoder, not a performance result)`n`n"
-$md += "| length | sound | saved s | sound s | peak | frames | key frames | size | save ms | closing ms | joining ms | joining MB/s | target | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---||---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
-foreach ($r in $results) { $md += "| $($r.len) | $($r.sound) | $($r.seconds) | $($r.audio_s) | $($r.audio_peak) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.save_close_ms) | $($r.save_join_ms) | $($r.join_mbps) | $($r.save_target) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
+$md += "| length | sound | saved s | sound s | peak | frames | key frames | size | save ms | closing ms | joining ms | side by side ms | joining MB/s | target | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
+foreach ($r in $results) { $md += "| $($r.len) | $($r.sound) | $($r.seconds) | $($r.audio_s) | $($r.audio_peak) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.save_close_ms) | $($r.save_join_ms) | $($r.save_overlap_ms) | $($r.join_mbps) | $($r.save_target) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
 Add-Content $env:GITHUB_STEP_SUMMARY $md

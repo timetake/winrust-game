@@ -190,13 +190,15 @@ mod win {
         }
         match std::fs::read_to_string(ring_dir().join("last.txt")) {
             Ok(s) if !s.starts_with("error") => {
-                // last.txt: the file, the seconds of video in it, the ms spent joining the segments; the rest of the wait
-                // was the newest segment being closed (the encoder flushing what it still held)
+                // last.txt: the file, the seconds of video in it, the ms spent joining the segments, the ms closing the newest
+                // segment (the encoder flushing what it still held). Since alpha.64 the two run side by side, so the
+                // wait is about the longer of them, not their sum
                 let ms = t.elapsed().as_millis();
                 let mut l = s.lines();
                 let file = l.next().unwrap_or_default();
                 let video = l.next().and_then(|v| v.trim().parse::<f64>().ok());
                 let join = l.next().and_then(|v| v.trim().parse::<u128>().ok());
+                let close = l.next().and_then(|v| v.trim().parse::<u128>().ok());
                 match (video, join) {
                     (Some(v), Some(j)) => {
                         // joining copies the segments as they are, so its speed is the disk's (MB/s, MB = 2^20 bytes)
@@ -204,7 +206,7 @@ mod win {
                         println!(
                             "{file} ({ms} ms; {}; {} ms closing the newest segment, {j} ms joining at {:.0} MB/s)",
                             save_target(v, ms),
-                            ms.saturating_sub(j),
+                            close.unwrap_or(ms.saturating_sub(j)),
                             mb * 1000.0 / j.max(1) as f64
                         )
                     }
@@ -647,7 +649,47 @@ mod win {
 
     enum Job {
         Done(Enc),
-        Save,
+        Save(Option<Enc>), // with the segment being recorded, which the save closes
+    }
+
+    /// A segment closed by Finalize, with what the writer still held just before.
+    struct Closed {
+        seg: Seg,
+        path: PathBuf,
+        ok: bool,
+        ms: u128,
+        lag: Option<i64>,         // video encoder behind at the segment end (ms)
+        rate: Option<(u32, u32)>, // the writer's average frames/s taken and encoded
+        desc: String,             // for the save lines at stop
+    }
+
+    fn close(enc: Enc) -> Closed {
+        // what the writer still held when the segment ended: frames/packets taken but not yet encoded
+        let stats = |s: u32| unsafe {
+            let mut st = MF_SINK_WRITER_STATISTICS { cb: size_of::<MF_SINK_WRITER_STATISTICS>() as u32, ..Default::default() };
+            enc.w.GetStatistics(s, &mut st).ok().map(|_| st)
+        };
+        let held = |s: u32| {
+            stats(s).map(|st| {
+                (
+                    st.qwNumSamplesReceived.saturating_sub(st.qwNumSamplesEncoded),
+                    (st.llLastTimestampReceived - st.llLastTimestampEncoded) / 10_000,
+                )
+            })
+        };
+        let video = held(0);
+        let rate = stats(0).map(|st| (st.dwAverageSampleRateReceived, st.dwAverageSampleRateEncoded));
+        let sound = enc.audio.and_then(held);
+        let t = Instant::now();
+        let r = unsafe { enc.w.Finalize() };
+        let ms = t.elapsed().as_millis();
+        let part = |name: &str, h: Option<(u64, i64)>| h.map_or(String::new(), |(n, lag)| format!(", {name} {n} not encoded ({lag} ms)"));
+        let desc = format!("{ms} ms{}{}", part("video", video), part("sound", sound));
+        if let Err(e) = &r {
+            eprintln!("rs-replay: segment {}: {e}", enc.seg.index);
+            let _ = std::fs::remove_file(&enc.path);
+        }
+        Closed { seg: enc.seg, path: enc.path.clone(), ok: r.is_ok(), ms, lag: video.map(|v| v.1.max(0)), rate, desc }
     }
 
     fn worker(rx: mpsc::Receiver<Job>, len: u64, dir: PathBuf, saved: usize) {
@@ -656,68 +698,75 @@ mod win {
         }
         let mut ring: Vec<(Seg, PathBuf)> = vec![];
         // how long closing each segment took, and the ones closed for a save (to tell the encoder's flush from the rest)
-        let (mut fin, mut fin_save, mut last_fin) = (vec![], vec![], String::new());
+        let (mut fin, mut fin_save) = (vec![], vec![]);
         let (mut backlog, mut rates) = (vec![], vec![]);
+        let mut keep_closed = |c: Closed, ring: &mut Vec<(Seg, PathBuf)>| {
+            fin.push(c.ms);
+            backlog.extend(c.lag);
+            rates.extend(c.rate);
+            if c.ok {
+                ring.push((c.seg, c.path));
+                while ring.len() > keep(len) {
+                    let _ = std::fs::remove_file(ring.remove(0).1);
+                }
+            }
+        };
         for job in rx {
             match job {
                 Job::Done(enc) => {
-                    // what the writer still held when the segment ended: frames/packets taken but not yet encoded
-                    let held = |s: u32| unsafe {
-                        let mut st = MF_SINK_WRITER_STATISTICS { cb: size_of::<MF_SINK_WRITER_STATISTICS>() as u32, ..Default::default() };
-                        enc.w.GetStatistics(s, &mut st).ok().map(|_| {
-                            (
-                                st.qwNumSamplesReceived.saturating_sub(st.qwNumSamplesEncoded),
-                                (st.llLastTimestampReceived - st.llLastTimestampEncoded) / 10_000,
-                            )
-                        })
-                    };
-                    let video = held(0);
-                    let rate = unsafe {
-                        let mut st = MF_SINK_WRITER_STATISTICS { cb: size_of::<MF_SINK_WRITER_STATISTICS>() as u32, ..Default::default() };
-                        enc.w.GetStatistics(0, &mut st).ok().map(|_| (st.dwAverageSampleRateReceived, st.dwAverageSampleRateEncoded))
-                    };
-                    if let Some(r) = rate {
-                        rates.push(r);
-                    }
-                    let sound = enc.audio.and_then(held);
-                    let t = Instant::now();
-                    let r = unsafe { enc.w.Finalize() };
-                    let ms = t.elapsed().as_millis();
-                    fin.push(ms);
-                    if let Some((_, lag)) = video {
-                        backlog.push(lag.max(0));
-                    }
-                    let part = |name: &str, h: Option<(u64, i64)>| {
-                        h.map_or(String::new(), |(n, lag)| format!(", {name} {n} not encoded ({lag} ms)"))
-                    };
-                    last_fin = format!("{ms} ms{}{}", part("video", video), part("sound", sound));
-                    if let Err(e) = r {
-                        eprintln!("rs-replay: segment {}: {e}", enc.seg.index);
-                        let _ = std::fs::remove_file(&enc.path);
-                        continue;
-                    }
-                    ring.push((enc.seg, enc.path));
-                    while ring.len() > keep(len) {
-                        let _ = std::fs::remove_file(ring.remove(0).1);
-                    }
+                    let c = close(enc);
+                    keep_closed(c, &mut ring);
                 }
-                Job::Save => {
-                    fin_save.push(last_fin.clone());
+                Job::Save(newest) => {
                     let t = Instant::now();
-                    let segs: Vec<Seg> = ring.iter().map(|r| r.0).collect();
+                    // alpha.64: the newest segment is closed on its own thread while the older ones are already being joined;
+                    // the join waits for it only when it gets there
+                    let last = newest.as_ref().map(|e| (e.seg, e.path.clone()));
+                    let mut closing = newest.map(|e| {
+                        std::thread::spawn(move || {
+                            unsafe {
+                                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                            }
+                            close(e)
+                        })
+                    });
+                    let mut all = ring.clone();
+                    all.extend(last.clone());
+                    let segs: Vec<Seg> = all.iter().map(|r| r.0).collect();
                     let asked = ring_dir().join("save-len.txt");
                     let len = std::fs::read_to_string(&asked).ok().and_then(|n| n.trim().parse::<u64>().ok()).map_or(len, |n| n.min(len));
                     let _ = std::fs::remove_file(&asked);
                     let picked = pick(&segs, len);
-                    let files: Vec<(Seg, PathBuf)> = ring.iter().filter(|r| picked.contains(&r.0)).cloned().collect();
+                    let files: Vec<(Seg, PathBuf)> = all.iter().filter(|r| picked.contains(&r.0)).cloned().collect();
                     let out = dir.join(file_name());
+                    let (mut waited, mut closed) = (Duration::ZERO, None::<Closed>);
+                    let mut ready = |s: &Seg| {
+                        if last.as_ref().is_none_or(|l| l.0 != *s) {
+                            return true;
+                        }
+                        if let Some(h) = closing.take() {
+                            let w = Instant::now();
+                            closed = h.join().ok();
+                            waited += w.elapsed();
+                        }
+                        closed.as_ref().is_some_and(|c| c.ok)
+                    };
                     let done = std::fs::create_dir_all(&dir)
                         .map_err(|e| e.to_string())
-                        .and_then(|_| remux(&files, save_start(&picked, len), &out).map_err(|e| e.to_string()));
+                        .and_then(|_| remux(&files, save_start(&picked, len), &out, &mut ready).map_err(|e| e.to_string()));
+                    if let Some(h) = closing.take() {
+                        closed = h.join().ok();
+                    }
+                    let close_ms = closed.as_ref().map_or(0, |c| c.ms);
+                    if let Some(c) = closed {
+                        fin_save.push(c.desc.clone());
+                        keep_closed(c, &mut ring);
+                    }
+                    let join_ms = t.elapsed().saturating_sub(waited).as_millis();
                     let msg = match done {
                         Ok(secs) => {
                             println!("saved {} ({secs:.1} s of video, {} ms)", out.display(), t.elapsed().as_millis());
-                            format!("{}\n{secs:.1}\n{}", out.display(), t.elapsed().as_millis())
+                            format!("{}\n{secs:.1}\n{join_ms}\n{close_ms}", out.display())
                         }
                         Err(e) => {
                             eprintln!("rs-replay: save: {e}");
@@ -862,8 +911,10 @@ mod win {
 
     /// Joins the segments into one MP4 without re-encoding, from the last key frame at or before `from`;
     /// returns the seconds of video.
-    fn remux(files: &[(Seg, PathBuf)], from: i64, out: &Path) -> Result<f64> {
-        let Some((_, first)) = files.first() else { return Err(fail("nothing recorded yet")) };
+    /// `ready` is asked before each file is read: false leaves that file out.
+    fn remux(files: &[(Seg, PathBuf)], from: i64, out: &Path, ready: &mut dyn FnMut(&Seg) -> bool) -> Result<f64> {
+        let files: Vec<&(Seg, PathBuf)> = files.iter().filter(|f| ready(&f.0)).collect();
+        let Some((_, first)) = files.first().copied() else { return Err(fail("nothing recorded yet")) };
         unsafe {
             // the output's streams: those of the newest-size segments, by kind (video, sound)
             let mut kinds = vec![];
@@ -1022,8 +1073,13 @@ mod win {
                 pending.retain(|p| p.t > old);
             }
             if save {
-                finish(&mut enc, &mut pending, now());
-                let _ = tx.send(Job::Save);
+                let newest = enc.take().map(|mut e| {
+                    if let Err(err) = feed_audio(&mut e, &mut pending, now()) {
+                        eprintln!("rs-replay: sound: {err}");
+                    }
+                    e
+                });
+                let _ = tx.send(Job::Save(newest));
             }
 
             let Some(c) = cap.as_ref() else {
