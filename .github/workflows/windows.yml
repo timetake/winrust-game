@@ -476,6 +476,9 @@ jobs:
             if ($got -notcontains $f) { throw "baseline zip has no $f (has: $($got -join ', '))" }
           }
           $kc = Get-Content ci-base-unzip\ci-base\kit-check.txt
+          # alpha.76: version.txt names the exact build (this commit and the runner's Rust)
+          $vt = (Get-Content ci-base-unzip\ci-base\version.txt) -join ''
+          if ($vt -notlike "rs-bench * (commit $env:GITHUB_SHA, $((rustc -V).Trim()))") { throw "baseline.cmd version.txt: $vt" }
           if ("$kc" -notmatch '^kit: all \d+ programs match KIT\.txt$') { throw "kit check: $kc" }
           $ab = Get-Content ci-base-unzip\ci-base\ab.txt
           if (-not (Test-Path ci-base-unzip\ci-base\frames\b2.json) -or -not ($ab | Select-String '^avg_fps .*bigger than the spread$') -or -not ($ab | Select-String '\(2 vs 2 runs\)')) { $ab; throw 'baseline.cmd: frames or ab.txt' }

@@ -91,7 +91,7 @@ mod win {
     fn run_cmd(args: &[String]) -> Result<i32, String> {
         let yes = args.iter().any(|a| a == "--yes");
         match args.first().map(String::as_str) {
-            Some("--version") => println!("rs-env {}", env!("CARGO_PKG_VERSION")),
+            Some("--version") => println!("rs-env {}", winrust_game::BUILD),
             Some("status") => {
                 let done = recorded()?;
                 if done.is_empty() {

@@ -232,7 +232,7 @@ mod win {
     fn run(args: &[String]) -> Result<i32, String> {
         migrate();
         match args.first().map(String::as_str) {
-            Some("--version") => println!("rs-tune {}", env!("CARGO_PKG_VERSION")),
+            Some("--version") => println!("rs-tune {}", winrust_game::BUILD),
             Some("list") => {
                 let t = tier(args, 1, Some(Tier::Recommended))?;
                 let todo = plan(t, current);

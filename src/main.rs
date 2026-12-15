@@ -27,7 +27,7 @@ mod ui;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("--version") => println!("rs-game {}", env!("CARGO_PKG_VERSION")),
+        Some("--version") => println!("rs-game {}", winrust_game::BUILD),
         Some("--list") => {
             for g in scan::all() {
                 println!("{}\t{}\t{}", g.source.label(), g.name, g.launch);

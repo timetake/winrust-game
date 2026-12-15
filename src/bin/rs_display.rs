@@ -411,7 +411,7 @@ mod win {
 
     fn run(args: &[String]) -> Result<i32, String> {
         match args.first().map(String::as_str) {
-            Some("--version") => println!("rs-display {}", env!("CARGO_PKG_VERSION")),
+            Some("--version") => println!("rs-display {}", winrust_game::BUILD),
             Some("status") => status(&query()?),
             Some("watch") => {
                 let secs = match args.iter().position(|a| a == "--secs") {

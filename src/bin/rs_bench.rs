@@ -68,7 +68,7 @@ fn frames_json(path: &str, app: Option<&str>) -> String {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("--version") => println!("rs-bench {}", env!("CARGO_PKG_VERSION")),
+        Some("--version") => println!("rs-bench {}", winrust_game::BUILD),
         #[cfg(windows)]
         Some("idle") => {
             let secs = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(30u64);

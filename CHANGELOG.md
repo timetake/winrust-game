@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.76（2026-12-15）
+
+- v2.0：rs-game、rs-bench、rs-display、rs-env、rs-tune、rs-vhd 的 `--version` 都写成同一种格式：版本、git 提交和 Rust 版本。
+  `baseline.cmd` 结果包里的 version.txt 因此能指出你测的是哪一次构建。replay.md 的 FPS 目标改成和 METRICS.md 一致
+  （平均 FPS ≤ 3%、1% Low ≤ 5%）。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.75（2026-12-15）
 
 - v2.0：`rs-vhd create --like <build.txt>` 原来漏了 `--tools`（只带程序、不带 `--setup` 的镜像重做时程序不会放进去），现在补上。

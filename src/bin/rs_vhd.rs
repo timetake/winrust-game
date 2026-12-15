@@ -821,7 +821,7 @@ mod win {
         let yes = args.iter().any(|a| a == "--yes");
         match args.first().map(String::as_str) {
             Some("--version") => {
-                println!("rs-vhd {} (commit {}, {})", env!("CARGO_PKG_VERSION"), env!("WINRUST_COMMIT"), env!("WINRUST_RUSTC"))
+                println!("rs-vhd {}", winrust_game::BUILD)
             }
             Some("check") => {
                 let size: u64 = opt(args, "--size").unwrap_or("128").parse().map_err(|_| "--size takes whole GB")?;
