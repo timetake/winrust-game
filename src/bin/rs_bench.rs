@@ -384,6 +384,78 @@ mod sys {
                 out.push(winrust_game::bench::Startup { place: place.into(), name, file, company, on });
             }
         }
+        for (path, at, prog, on) in boot_tasks() {
+            let file = winrust_game::bench::service_file(Some(&winrust_game::bench::expand(&prog, var)), None);
+            out.push(winrust_game::bench::Startup { place: at.into(), name: path, company: company(&file), file, on });
+        }
+        out
+    }
+
+    /// Scheduled tasks with a boot or sign-in trigger (alpha.96), walked through the Task Scheduler's COM interface from
+    /// the root folder, hidden tasks included: (path, at, program of the first "start a program" action, enabled).
+    fn boot_tasks() -> Vec<(String, &'static str, String, bool)> {
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+        use windows::Win32::System::TaskScheduler::*;
+        use windows::Win32::System::Variant::VARIANT;
+        use windows::core::{BSTR, Interface};
+        fn walk(f: &ITaskFolder, out: &mut Vec<(String, &'static str, String, bool)>) {
+            unsafe {
+                if let Ok(ts) = f.GetTasks(TASK_ENUM_HIDDEN.0) {
+                    for i in 1..=ts.Count().unwrap_or(0) {
+                        let Ok(t) = ts.get_Item(&VARIANT::from(i)) else { continue };
+                        let Ok(d) = t.Definition() else { continue };
+                        let mut at = None;
+                        if let Ok(tr) = d.Triggers() {
+                            let mut n = 0;
+                            let _ = tr.Count(&mut n);
+                            for j in 1..=n {
+                                let mut ty = TASK_TRIGGER_TYPE2::default();
+                                if tr.get_Item(j).and_then(|x| x.Type(&mut ty)).is_ok() {
+                                    at = at.or(match ty {
+                                        TASK_TRIGGER_BOOT => Some("scheduled task (at boot)"),
+                                        TASK_TRIGGER_LOGON => Some("scheduled task (at sign-in)"),
+                                        _ => None,
+                                    });
+                                }
+                            }
+                        }
+                        let Some(at) = at else { continue };
+                        let mut prog = String::new();
+                        if let Ok(ac) = d.Actions() {
+                            let mut n = 0;
+                            let _ = ac.Count(&mut n);
+                            for j in 1..=n {
+                                let mut p = BSTR::new();
+                                if ac.get_Item(j).and_then(|a| a.cast::<IExecAction>()).and_then(|e| e.Path(&mut p)).is_ok() {
+                                    prog = String::from_utf16_lossy(&p);
+                                    break;
+                                }
+                            }
+                        }
+                        let on = t.Enabled().is_ok_and(|v| v.as_bool());
+                        out.push((t.Path().map(|p| String::from_utf16_lossy(&p)).unwrap_or_default(), at, prog, on));
+                    }
+                }
+                if let Ok(fs) = f.GetFolders(0) {
+                    for i in 1..=fs.Count().unwrap_or(0) {
+                        if let Ok(sub) = fs.get_Item(&VARIANT::from(i)) {
+                            walk(&sub, out);
+                        }
+                    }
+                }
+            }
+        }
+        let mut out = vec![];
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let Ok(s) = CoCreateInstance::<_, ITaskService>(&TaskScheduler, None, CLSCTX_INPROC_SERVER) else { return out };
+            let v = VARIANT::default();
+            if s.Connect(&v, &v, &v, &v).is_ok()
+                && let Ok(root) = s.GetFolder(&BSTR::from("\\"))
+            {
+                walk(&root, &mut out);
+            }
+        }
         out
     }
 

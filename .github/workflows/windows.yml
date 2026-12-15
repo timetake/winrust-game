@@ -173,6 +173,13 @@ jobs:
           $ci = $st.startup | Where-Object { $_.name -eq 'WinRustCiTest' }
           if (-not $ci -or $ci.place -notmatch '^HKCU\\.*\\Run$' -or $ci.file -ne "$env:SystemRoot\System32\notepad.exe" -or $ci.company -notmatch 'Microsoft') { $st | ConvertTo-Json -Depth 3; throw 'rs-bench startup: the test Run value (alpha.93)' }
           if ($st.listed -ne @($st.startup).Count -or $st.on -gt $st.listed -or $st.on_not_microsoft -gt $st.on -or -not $ci.on) { throw 'rs-bench startup: counts or on/off (alpha.95)' }
+          # alpha.96: a scheduled task with a sign-in trigger (CI only, removed below) is listed with its program
+          Register-ScheduledTask -TaskName WinRustCiTask -Action (New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\notepad.exe") -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Force | Out-Null
+          $st2 = & $b startup | ConvertFrom-Json
+          $tk = $st2.startup | Where-Object { $_.name -eq '\WinRustCiTask' }
+          if (-not $tk -or $tk.place -ne 'scheduled task (at sign-in)' -or $tk.file -ne "$env:SystemRoot\System32\notepad.exe" -or -not $tk.on) { $tk | ConvertTo-Json; throw 'rs-bench startup: the test task (alpha.96)' }
+          Write-Host "startup: $($st2.listed) listed, $($st2.on) on, $(@($st2.startup | Where-Object { $_.place -like 'scheduled task*' }).Count) boot/sign-in tasks"
+          Unregister-ScheduledTask -TaskName WinRustCiTask -Confirm:$false
           Remove-ItemProperty $run -Name WinRustCiTest
           if ((& $b startup | ConvertFrom-Json).startup | Where-Object { $_.name -eq 'WinRustCiTest' }) { throw 'rs-bench startup: removed value still listed' }
           # one command for the physical tests: drivers, boot and idle into one folder
