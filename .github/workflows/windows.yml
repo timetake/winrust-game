@@ -565,7 +565,7 @@ jobs:
   # Everything the physical tests need in one download: the rs-* programs, WinRust's launcher at the pinned commit
   # and the test list. Only after build and shell passed.
   kit:
-    needs: [build, shell]
+    needs: [build, shell, repro]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -577,6 +577,10 @@ jobs:
         with:
           name: plugin-launcher
           path: kit
+      - uses: actions/download-artifact@v4
+        with:
+          name: repro
+          path: repro
       - name: Put the kit together
         run: |
           # the artifact keeps target/release/ (its files have different roots): flatten it
@@ -591,6 +595,12 @@ jobs:
             echo
             (cd kit && sha256sum *.exe)
           } > kit/KIT.txt
+          # the kit's own programs against the clean, cache-free rebuild of the repro job (alpha.67)
+          tr -d '\r' < repro/repro.txt | sort > r.txt
+          (cd kit && sha256sum rs-*.exe) | sort > k.txt
+          n=$(wc -l < k.txt); same=$(comm -12 k.txt r.txt | wc -l)
+          echo "Reproducible: $same of $n rs-* programs here are byte for byte the same as a clean rebuild from this commit." >> kit/KIT.txt
+          cat kit/KIT.txt
           ls -l kit
           for f in rs-bench rs-tune rs-display rs-session rs-replay rs-env rs-vhd plugin-launcher; do test -s kit/$f.exe || { echo "missing $f.exe"; exit 1; }; done
           test -s kit/baseline.cmd && test -s kit/frames.cmd
@@ -630,6 +640,13 @@ jobs:
           $n = (Get-ChildItem a\target\release\*.exe).Count
           "reproducible: $($n - $diff) of $n programs identical"
           if ($diff) { throw "$diff programs differ between the two builds" }
+          # for the kit job: the clean build's hashes, in sha256sum's format
+          Get-ChildItem a\target\release\*.exe | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" } |
+            Set-Content -Encoding ascii repro.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repro
+          path: repro.txt
 
   replay:
     runs-on: windows-latest
