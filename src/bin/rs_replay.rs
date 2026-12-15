@@ -497,9 +497,12 @@ mod win {
     fn new_writer(path: &Path, cap: &Capture, o: &Opts) -> Result<(IMFSinkWriter, Option<u32>)> {
         unsafe {
             let mut attrs = None;
-            MFCreateAttributes(&mut attrs, 2)?;
+            MFCreateAttributes(&mut attrs, 3)?;
             let attrs = attrs.ok_or_else(|| fail("no attributes"))?;
             attrs.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
+            // alpha.57 trial: no rate limiting in the writer (Media Foundation's MF_SINK_WRITER_DISABLE_THROTTLING); alpha.56 saw
+            // the video encoder about 2 s behind at each segment end with sound on (1 s without), and closing waits for that
+            attrs.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
             if let Some(m) = &cap.manager {
                 attrs.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, m)?;
             }
