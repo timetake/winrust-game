@@ -248,6 +248,43 @@ pub fn summary(hist: &str) -> Vec<String> {
             v.iter().map(|x| x.1).fold(0.0, f64::max)
         ));
     }
+    // alpha.87: the timer and system lines (alpha.81, alpha.85) the same way
+    let timers: Vec<(f64, f64)> = hist
+        .lines()
+        .filter_map(|l| {
+            let r = l.strip_prefix("system timer resolution while the game ran: ")?;
+            let (a, b) = r.split_once(" to ")?;
+            Some((a.parse().ok()?, b.split(' ').next()?.parse().ok()?))
+        })
+        .collect();
+    if !timers.is_empty() {
+        out.push(format!(
+            "system timer in {} game(s): {:.2} to {:.2} ms",
+            timers.len(),
+            timers.iter().map(|t| t.0).fold(f64::MAX, f64::min),
+            timers.iter().map(|t| t.1).fold(0.0, f64::max)
+        ));
+    }
+    let grew: Vec<(i64, i64)> = hist
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<i64> = l
+                .strip_prefix("system when the game started / ended: ")?
+                .split(|c: char| !c.is_ascii_digit())
+                .filter_map(|x| x.parse().ok())
+                .collect();
+            (f.len() == 6).then(|| (f[1] - f[0], f[3] - f[2]))
+        })
+        .collect();
+    if !grew.is_empty() {
+        let n = grew.len() as f64;
+        out.push(format!(
+            "during a game, on average across {} game(s): {:+.0} processes, {:+.0} threads",
+            grew.len(),
+            grew.iter().map(|g| g.0 as f64).sum::<f64>() / n,
+            grew.iter().map(|g| g.1 as f64).sum::<f64>() / n
+        ));
+    }
     out
 }
 
@@ -371,6 +408,17 @@ mod tests {
             ]
         );
         assert_eq!(super::summary(""), vec!["no games in session-history.txt yet"]);
+        // alpha.87: a whole report as rs-session writes it; the measurement lines are not taken for programs
+        let full = "== 12-15 11:00 g.exe\r\nbackground CPU over 60 s: 0.0 s in all (0.0% of one core); the game itself 1.0 s\r\nDPC + interrupts during the game: 0.46% of all CPU time (DPC 0.05%, interrupts 0.40%), busiest core 3 at 0.49%; compare\r\nsystem when the game started / ended: 148 / 150 processes, 1379 / 1312 threads, 2647 / 2584 MB committed\r\nsystem timer resolution while the game ran: 1.00 to 15.62 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\n== 12-15 10:00 g.exe\r\nsystem when the game started / ended: 140 / 140 processes, 1300 / 1400 threads, 2600 / 2600 MB committed\r\nsystem timer resolution while the game ran: 0.50 to 0.50 ms (finest possible 0.50 ms, Windows default 15.62 ms)\r\n";
+        assert_eq!(
+            super::summary(full),
+            vec![
+                "no background program was busy in half of the 2 game(s)",
+                "DPC + interrupts in 1 game(s): 0.46% of all CPU time on average, 0.46% at most; one core up to 0.49%",
+                "system timer in 2 game(s): 0.50 to 15.62 ms",
+                "during a game, on average across 2 game(s): +1 processes, +16 threads",
+            ]
+        );
         let d = "== 12-15 10:00 g.exe\r\nDPC + interrupts during the game: 0.50% of all CPU time (DPC 0.40%, interrupts 0.10%), busiest core 0 at 3.00%; compare\r\n== 12-15 09:00 g.exe\r\nDPC + interrupts during the game: 1.50% of all CPU time (DPC 1.00%, interrupts 0.50%), busiest core 2 at 9.25%; compare\r\n";
         assert_eq!(
             super::summary(d),
