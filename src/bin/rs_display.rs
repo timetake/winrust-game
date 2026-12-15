@@ -32,7 +32,7 @@ mod win {
     use std::time::Instant;
     use windows_sys::Win32::Devices::Display::*;
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
-    use winrust_game::display::{Disp, View, aspect, changes, parse_size, resize, second_screens, verdict};
+    use winrust_game::display::{Disp, View, alt_tabs, aspect, changes, parse_size, resize, second_screens, verdict};
 
     type Config = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
 
@@ -172,6 +172,36 @@ mod win {
     /// The timeline for the verdict: `None` = a program came to the front.
     static LOG: std::sync::Mutex<Vec<(u128, Option<String>)>> = std::sync::Mutex::new(Vec::new());
 
+    /// alpha.70: one keyboard report from raw input (read only, the same way a key overlay does; nothing is sent or
+    /// blocked). Only Alt and Tab are looked at and nothing about other keys is kept. Returns true when Alt was let go
+    /// after a Tab, the moment Windows switches. `state`: (Alt held, Tab pressed while it was).
+    fn alt_tab(l: isize, state: &mut (bool, bool)) -> bool {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_MENU, VK_TAB};
+        use windows_sys::Win32::UI::Input::{GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTHEADER, RID_INPUT, RIM_TYPEKEYBOARD};
+        let mut raw: RAWINPUT = unsafe { std::mem::zeroed() };
+        let mut size = size_of::<RAWINPUT>() as u32;
+        let got = unsafe {
+            GetRawInputData(l as HRAWINPUT, RID_INPUT, (&mut raw as *mut RAWINPUT).cast(), &mut size, size_of::<RAWINPUTHEADER>() as u32)
+        };
+        if got == u32::MAX || raw.header.dwType != RIM_TYPEKEYBOARD {
+            return false;
+        }
+        let k = unsafe { raw.data.keyboard };
+        let up = k.Flags & 1 != 0; // RI_KEY_BREAK
+        match k.VKey {
+            v if v == VK_MENU => {
+                let switched = up && state.0 && state.1;
+                *state = if up { (false, false) } else { (true, state.1 && state.0) };
+                switched
+            }
+            v if v == VK_TAB && !up && state.0 => {
+                state.1 = true;
+                false
+            }
+            _ => false,
+        }
+    }
+
     /// Which program came to the front, and whether its window covers a whole screen (a fullscreen game), so the display
     /// changes line up with each Alt+Tab.
     /// The watch log: every line also goes to %LOCALAPPDATA%\WinRust\display-watch.txt (written as it comes, so Ctrl+C
@@ -253,6 +283,8 @@ mod win {
         }
         let class: Vec<u16> = "rs-display-watch\0".encode_utf16().collect();
         let (mut looks, mut signals) = (0u32, 0u32);
+        let keys;
+        let mut presses = vec![];
         unsafe {
             let inst = GetModuleHandleW(std::ptr::null());
             let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst, lpszClassName: class.as_ptr(), ..std::mem::zeroed() };
@@ -287,10 +319,27 @@ mod win {
                 0,
                 WINEVENT_OUTOFCONTEXT,
             );
+            // alpha.70: keyboard reports even while another program is at the front (RIDEV_INPUTSINK), to time each Alt+Tab
+            let kb = windows_sys::Win32::UI::Input::RAWINPUTDEVICE {
+                usUsagePage: 1,
+                usUsage: 6,
+                dwFlags: windows_sys::Win32::UI::Input::RIDEV_INPUTSINK,
+                hwndTarget: h,
+            };
+            keys = windows_sys::Win32::UI::Input::RegisterRawInputDevices(&kb, 1, size_of_val(&kb) as u32) != 0;
+            let mut state = (false, false);
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 match msg.message {
                     WM_TIMER => break,
+                    WM_INPUT => {
+                        if alt_tab(msg.lParam, &mut state) {
+                            let t = t0.elapsed().as_millis();
+                            say(&format!("+{}.{:03} s  Alt+Tab", t / 1000, t % 1000));
+                            presses.push(t);
+                        }
+                        DispatchMessageW(&msg);
+                    }
                     WM_LOOK => {
                         let now = displays(&query()?);
                         let c = changes(&last, &now);
@@ -319,6 +368,10 @@ mod win {
         ));
         let names: Vec<String> = last.iter().map(|d| d.name.clone()).collect();
         verdict(&names, &LOG.lock().unwrap()).iter().for_each(|l| say(l));
+        if !keys {
+            say("Alt+Tab: keyboard reports unavailable, presses not timed");
+        }
+        alt_tabs(&presses, &LOG.lock().unwrap()).iter().for_each(|l| say(l));
         say(&second_screens(&last, &LOG.lock().unwrap()));
         Ok(0)
     }

@@ -295,7 +295,13 @@ jobs:
           if ("$s2" -ne "$s0") { "before: $s0"; "after:  $s2"; throw 'display configuration differs after restore' }
           # a program coming to the front is logged too (the runner may not let it take the front: reported, not required)
           $np = Start-Process notepad -PassThru
-          Start-Sleep 3
+          Start-Sleep 2
+          # alpha.70: one Alt+Tab (Alt down, Tab, Alt up) for watch to time; whether the VM delivers it is reported, not required
+          Add-Type -Namespace Ci -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'
+          [Ci.Keys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 50
+          [Ci.Keys]::keybd_event(0x09, 0, 0, [UIntPtr]::Zero); [Ci.Keys]::keybd_event(0x09, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 50
+          [Ci.Keys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+          Start-Sleep 2
           Stop-Process $np -Force
           if (-not $w.WaitForExit(30000)) { throw 'rs-display watch did not end after --secs 20' }
           $watch = Get-Content watch.txt
@@ -304,6 +310,11 @@ jobs:
           if (@($watch | Select-String "desktop \d+x\d+ -> $size").Count -lt 1 -or @($watch | Select-String "desktop $size -> ").Count -lt 1) { throw 'watch did not log the change and the way back' }
           if ($cpu -gt 1000) { throw "watch used $cpu ms CPU in 20 s" }
           if (-not ($watch | Select-String 'program switch\(es\)$')) { throw 'watch summary line changed' }
+          # alpha.70: a timed Alt+Tab comes with its own line and the summary
+          $alt = @($watch | Select-String '^Alt\+Tab \d+: ').Count
+          "Alt+Tab presses watch saw: $alt"
+          if ($alt -and -not ($watch | Select-String '^Alt\+Tab: \d+ seen; ')) { $watch; throw 'watch: Alt+Tab lines without the summary' }
+          if ($watch | Select-String 'keyboard reports unavailable') { $watch; throw 'watch could not register for keyboard reports' }
           # alpha.49: when a program came to the front, the verdict states METRICS section 3's target (no display change)
           if (($watch | Select-String ', [1-9]\d* program switch\(es\)$') -and -not ($watch | Select-String 'changed a display; .*target none')) { $watch; throw 'watch: switch verdict without its target' }
           if (-not ($watch | Select-String ': (never went black|went black \d+ time)')) { throw 'watch gave no per-display verdict' }

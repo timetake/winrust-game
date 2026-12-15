@@ -124,6 +124,44 @@ pub fn verdict(names: &[String], log: &[(u128, Option<String>)]) -> Vec<String> 
     out
 }
 
+/// alpha.70: each Alt+Tab (the moment Alt was let go after Tab, when Windows switches) against the timeline of
+/// [`verdict`]: how long until another program came to the front, and until the displays stopped changing. Only switches
+/// up to the next Alt+Tab and at most 3 s later count. METRICS section 3 has no target for these yet (needs his baseline).
+pub fn alt_tabs(presses: &[u128], log: &[(u128, Option<String>)]) -> Vec<String> {
+    if presses.is_empty() {
+        return vec![];
+    }
+    let (mut fronts, mut settles, mut out) = (vec![], vec![], vec![]);
+    for (i, &p) in presses.iter().enumerate() {
+        let end = presses.get(i + 1).copied().unwrap_or(u128::MAX).min(p + 3000);
+        let within = |t: u128| t >= p && t < end;
+        let front = log.iter().find(|(t, l)| l.is_none() && within(*t)).map(|(t, _)| t - p);
+        let settle = log.iter().filter(|(t, l)| l.is_some() && within(*t)).map(|(t, _)| t - p).max();
+        fronts.extend(front);
+        settles.extend(settle);
+        out.push(format!(
+            "Alt+Tab {}: {}; {}",
+            i + 1,
+            front.map_or("no program came to the front within 3 s".into(), |f| format!("program at the front after {f} ms")),
+            settle.map_or("no display change".into(), |s| format!("displays settled after {s} ms"))
+        ));
+    }
+    fronts.sort_unstable();
+    let typical = |v: &[u128]| v[v.len() / 2];
+    out.push(format!(
+        "Alt+Tab: {} seen; {}; {} changed a display{}",
+        presses.len(),
+        if fronts.is_empty() {
+            "none brought a program to the front".into()
+        } else {
+            format!("program at the front after {} ms typical, {} ms at most", typical(&fronts), fronts[fronts.len() - 1])
+        },
+        settles.len(),
+        settles.iter().max().map_or(String::new(), |m| format!(", the slowest settled after {m} ms"))
+    ));
+    out
+}
+
 /// His acceptance for v1.4 in one line: the displays other than the main one (the one at 0,0) never go black on Alt+Tab.
 /// The signal log can only show the black-out kind of flicker; a stutter without a signal change needs his recording.
 pub fn second_screens(d: &[Disp], log: &[(u128, Option<String>)]) -> String {
@@ -158,6 +196,20 @@ fn hz((w, h, mhz): (u32, u32, u64)) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alt_tab_times() {
+        let log = vec![(1040, None), (1100, Some("\\.\\DISPLAY1: desktop 1280x960 -> 1920x1080".to_owned())), (5020, None)];
+        let out = alt_tabs(&[1000, 5000, 9000], &log);
+        assert_eq!(out[0], "Alt+Tab 1: program at the front after 40 ms; displays settled after 100 ms");
+        assert_eq!(out[1], "Alt+Tab 2: program at the front after 20 ms; no display change");
+        assert_eq!(out[2], "Alt+Tab 3: no program came to the front within 3 s; no display change");
+        assert_eq!(
+            out[3],
+            "Alt+Tab: 3 seen; program at the front after 40 ms typical, 40 ms at most; 1 changed a display, the slowest settled after 100 ms"
+        );
+        assert!(alt_tabs(&[], &log).is_empty());
+    }
 
     #[test]
     fn watch_changes() {

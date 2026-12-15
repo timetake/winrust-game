@@ -1,6 +1,6 @@
 [package]
 name = "winrust-game"
-version = "2.0.0-alpha.69"
+version = "2.0.0-alpha.70"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Lightweight, game-tuned Windows environment on WinRust: measurement, reversible tuning, game library"
@@ -87,6 +87,7 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_TpmBaseServices",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Input_XboxController",
     "Win32_UI_Shell",

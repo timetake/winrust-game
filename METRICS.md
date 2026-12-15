@@ -43,7 +43,7 @@
 
 | 指标 | 怎么测 | 目标 |
 |---|---|---|
-| 独占全屏 Alt+Tab 到桌面的时间 | 脚本发送 Alt+Tab，记录到桌面窗口拿到前台的时间 | 待基线 |
+| 独占全屏 Alt+Tab 到桌面的时间 | 你手动 Alt+Tab，`rs-display watch` 记从松开 Alt 到别的程序到前台的毫秒（alpha.70；不往游戏里发按键） | 待基线 |
 | Alt+Tab 时是否切换显示模式 | 统计 WM_DISPLAYCHANGE 次数 | 桌面已是游戏分辨率时为 0 |
 | 4:3 拉伸切换时间 | ChangeDisplaySettingsEx 前后计时 | 待基线 |
 
