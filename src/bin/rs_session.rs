@@ -46,7 +46,7 @@ mod win {
     use winrust_common::{launch, mem, proc};
     use winrust_game::session::{
         Core, LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, interrupts, keep, memory_line,
-        summary, system_line, timer_line,
+        paging_line, summary, system_line, timer_line,
     };
 
     const TICK: Duration = Duration::from_secs(1);
@@ -113,6 +113,11 @@ mod win {
         out
     }
 
+    use windows::Win32::System::Performance::{
+        PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData,
+        PdhGetFormattedCounterValue, PdhOpenQueryW,
+    };
+
     #[link(name = "ntdll")]
     unsafe extern "system" {
         fn NtQuerySystemInformation(class: u32, info: *mut core::ffi::c_void, len: u32, ret: *mut u32) -> i32;
@@ -126,6 +131,32 @@ mod win {
         p.cb = size_of::<PERFORMANCE_INFORMATION>() as u32;
         unsafe { GetPerformanceInfo(&mut p, p.cb) };
         (p.ProcessCount, p.ThreadCount, (p.CommitTotal * p.PageSize / (1 << 20)) as u64)
+    }
+
+    /// The documented counter \Memory\Pages Input/sec (pages read from disk to resolve hard page faults), opened once and
+    /// read every few seconds; each read is the rate since the one before.
+    fn paging() -> Option<(PDH_HQUERY, PDH_HCOUNTER)> {
+        let (mut q, mut c) = (PDH_HQUERY::default(), PDH_HCOUNTER::default());
+        unsafe {
+            if PdhOpenQueryW(None, 0, &mut q) != 0 {
+                return None;
+            }
+            if PdhAddEnglishCounterW(q, windows::core::w!("\\Memory\\Pages Input/sec"), 0, &mut c) != 0 || PdhCollectQueryData(q) != 0 {
+                PdhCloseQuery(q);
+                return None;
+            }
+        }
+        Some((q, c))
+    }
+
+    fn paging_rate(p: (PDH_HQUERY, PDH_HCOUNTER)) -> Option<f64> {
+        let mut v = PDH_FMT_COUNTERVALUE::default();
+        unsafe {
+            if PdhCollectQueryData(p.0) != 0 || PdhGetFormattedCounterValue(p.1, PDH_FMT_DOUBLE, None, &mut v) != 0 {
+                return None;
+            }
+            Some(v.Anonymous.doubleValue)
+        }
     }
 
     /// (available, total) physical memory in MB.
@@ -410,6 +441,8 @@ mod win {
         let (_, finest, default) = timer();
         let mut timer_seen = (u32::MAX, 0u32);
         let mut low_ram = ram();
+        let pager = paging();
+        let mut paged: Vec<f64> = vec![];
         while running(game) && !STOP.load(Ordering::SeqCst) {
             if lean {
                 // ShellAppRuntime first: it starts the other two again
@@ -493,6 +526,9 @@ mod win {
                 let t = timer().0;
                 timer_seen = (timer_seen.0.min(t), timer_seen.1.max(t));
                 low_ram.0 = low_ram.0.min(ram().0);
+                if let Some(r) = pager.and_then(paging_rate) {
+                    paged.push(r);
+                }
             }
             tick += 1;
             std::thread::sleep(TICK);
@@ -501,6 +537,12 @@ mod win {
         lines.extend(interrupts(&cores0, &cores()));
         lines.push(system_line(sys0, system()));
         lines.push(memory_line(low_ram.0, low_ram.1));
+        if let Some(p) = pager {
+            unsafe { PdhCloseQuery(p.0) };
+            if let Some(l) = paging_line(&paged) {
+                lines.push(l);
+            }
+        }
         if timer_seen.1 > 0 {
             lines.push(timer_line(timer_seen, (finest, default)));
         }

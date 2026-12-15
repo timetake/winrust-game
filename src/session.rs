@@ -213,6 +213,17 @@ pub fn memory_line(lowest: u64, total: u64) -> String {
     format!("lowest available RAM while the game ran: {lowest} MB of {total} MB ({:.0}%)", lowest as f64 * 100.0 / total.max(1) as f64)
 }
 
+/// Hard page reads while the game ran (alpha.91), from \Memory\Pages Input/sec read every few seconds: average and
+/// highest. With the lowest-RAM line it tells stutter from paging apart from other causes. None without samples.
+pub fn paging_line(rates: &[f64]) -> Option<String> {
+    let max = rates.iter().copied().reduce(f64::max)?;
+    Some(format!(
+        "hard page reads while the game ran: {:.0} pages/s on average, {max:.0} at most ({} samples)",
+        rates.iter().sum::<f64>() / rates.len() as f64,
+        rates.len()
+    ))
+}
+
 /// session-history.txt: the newest report first, then the older ones, at most `keep` in all. Each report starts with a
 /// line "== <when> <game>".
 pub fn history(old: &str, new: &str, keep: usize) -> String {
@@ -456,6 +467,15 @@ mod tests {
         assert_eq!(
             system_line((143, 1643, 2579), (140, 1600, 3100)),
             "system when the game started / ended: 143 / 140 processes, 1643 / 1600 threads, 2579 / 3100 MB committed"
+        );
+    }
+
+    #[test]
+    fn paging() {
+        assert_eq!(super::paging_line(&[]), None);
+        assert_eq!(
+            super::paging_line(&[0.0, 30.0, 6.0]).unwrap(),
+            "hard page reads while the game ran: 12 pages/s on average, 30 at most (3 samples)"
         );
     }
 
