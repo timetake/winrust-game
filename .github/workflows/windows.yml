@@ -432,6 +432,7 @@ jobs:
           if (-not ($sum -match '^system timer in 1 game\(s\): \d+\.\d\d to \d+\.\d\d ms$') -or -not ($sum -match '^during a game, on average across 1 game\(s\): [+-]\d+ processes, [+-]\d+ threads$')) { $sum; throw 'rs-session history: no timer or process/thread line (alpha.87)' }
           if (-not ($sum -match '^lowest available RAM in 1 game\(s\): [1-9]\d* MB$')) { $sum; throw 'rs-session history: no lowest RAM line (alpha.88)' }
           if (-not ($sum -match '^hard page reads in 1 game\(s\): \d+ pages/s on average, \d+ in the worst game$')) { $sum; throw 'rs-session history: no hard page reads line (alpha.92)' }
+          if (-not ($sum -match '^power plan at the start of 1 game\(s\): .+ 1$')) { $sum; throw 'rs-session history: no power plan line (alpha.100)' }
           # alpha.47 --eco-list history: a short second game takes that list and quiets the hog for the whole game
           $s2 = Start-Process $rs -ArgumentList 'run', 'game.exe', '--eco-list', 'history' -PassThru -NoNewWindow -RedirectStandardOutput session2.txt -RedirectStandardError session2.err
           Start-Sleep 3

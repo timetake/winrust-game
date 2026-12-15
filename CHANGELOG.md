@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.100（2026-12-15）
+
+- v1.3：`rs-session history` 汇总多局开局时的电源计划，按次数排，例如 `power plan at the start of 5 game(s): Balanced 3, High performance 2`，
+  好和这几局的 1% Low 对照。只读。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.99（2026-12-15）
 
 - v1.3：rs-session 的报告加一行游戏开始和结束时的电源计划名称（PowerGetActiveScheme + PowerReadFriendlyName，微软文档的电源管理 API）。

@@ -306,6 +306,25 @@ pub fn summary(hist: &str) -> Vec<String> {
             paged.iter().sum::<f64>() / paged.len() as f64
         ));
     }
+    // alpha.100: which power plan the games started on (alpha.99 line), most used first
+    let mut plans: Vec<(String, usize)> = vec![];
+    for l in hist.lines() {
+        let p = match (l.strip_prefix("power plan while the game ran: "), l.strip_prefix("power plan when the game started / ended: ")) {
+            (Some(p), _) => p,
+            (_, Some(r)) => r.split(" / ").next().unwrap_or(r),
+            _ => continue,
+        };
+        match plans.iter_mut().find(|x| x.0 == p) {
+            Some(x) => x.1 += 1,
+            None => plans.push((p.to_string(), 1)),
+        }
+    }
+    if !plans.is_empty() {
+        plans.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let n: usize = plans.iter().map(|p| p.1).sum();
+        let list: Vec<String> = plans.iter().map(|(p, c)| format!("{p} {c}")).collect();
+        out.push(format!("power plan at the start of {n} game(s): {}", list.join(", ")));
+    }
     let grew: Vec<(i64, i64)> = hist
         .lines()
         .filter_map(|l| {
@@ -486,6 +505,13 @@ mod tests {
     fn power() {
         assert_eq!(power_line("Balanced", "Balanced"), "power plan while the game ran: Balanced");
         assert_eq!(power_line("Balanced", "Ultimate"), "power plan when the game started / ended: Balanced / Ultimate");
+        let h = "power plan while the game ran: Balanced\npower plan when the game started / ended: High performance / Balanced\n\
+                 power plan while the game ran: Balanced\n";
+        assert!(
+            summary(h).contains(&"power plan at the start of 3 game(s): Balanced 2, High performance 1".to_string()),
+            "{:?}",
+            summary(h)
+        );
     }
 
     #[test]

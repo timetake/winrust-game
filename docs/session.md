@@ -73,3 +73,4 @@ alpha.47 起可以写 `--eco-list history`：直接用 `rs-session history` 给�
 
 alpha.99 起报告还有一行游戏开始和结束时的电源计划名称，例如 `power plan while the game ran: Balanced`。只读：
 rs-session 不改电源计划。实体机上如果 1% Low 偏低，先看这一行是不是“平衡”或厂商的省电计划。
+alpha.100 起 `rs-session history` 也按次数汇总多局开局时的电源计划。
