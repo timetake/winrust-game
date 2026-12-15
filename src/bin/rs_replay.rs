@@ -913,12 +913,14 @@ mod win {
     /// returns the seconds of video.
     /// `ready` is asked before each file is read: false leaves that file out.
     fn remux(files: &[(Seg, PathBuf)], from: i64, out: &Path, ready: &mut dyn FnMut(&Seg) -> bool) -> Result<f64> {
-        let files: Vec<&(Seg, PathBuf)> = files.iter().filter(|f| ready(&f.0)).collect();
-        let Some((_, first)) = files.first().copied() else { return Err(fail("nothing recorded yet")) };
+        // asked one file at a time, just before it is read, so the older segments are joined while the newest is still closing
+        // (alpha.64 asked for all of them up front and so waited first)
+        let mut rest = files.iter();
+        let Some(first) = rest.by_ref().find(|f| ready(&f.0)) else { return Err(fail("nothing recorded yet")) };
         unsafe {
             // the output's streams: those of the newest-size segments, by kind (video, sound)
             let mut kinds = vec![];
-            read_types(first, &mut kinds)?;
+            read_types(&first.1, &mut kinds)?;
             let w = MFCreateSinkWriterFromURL(&HSTRING::from(out.as_os_str()), None, None)?;
             let mut outs = vec![];
             for t in &kinds {
@@ -930,7 +932,8 @@ mod win {
             let mut base: Option<i64> = None;
             let mut held: Vec<(u32, i64, IMFSample)> = vec![]; // from the last key frame up to `from`
             let mut end = 0i64;
-            for (seg, path) in files {
+            // a lazy filter: the newest segment's turn comes only after the older ones are written
+            for (seg, path) in std::iter::once(first).chain(rest.filter(|f| ready(&f.0))) {
                 let mut types = vec![];
                 read_types(path, &mut types)?;
                 let map: Vec<Option<(u32, bool)>> =
