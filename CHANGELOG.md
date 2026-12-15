@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.99（2026-12-15）
+
+- v1.3：rs-session 的报告加一行游戏开始和结束时的电源计划名称（PowerGetActiveScheme + PowerReadFriendlyName，微软文档的电源管理 API）。
+  “平衡”或厂商自带的计划可能让 CPU 停在较低频率，影响 1% Low；这里只记录，不改（改电源计划只在 rs-game 的游戏模式里做，结束还原）。
+  类型：**已实现，待 CI**；对帧时间的影响待实体机。
+
 ## v2.0.0-alpha.98（2026-12-15）
 
 - v1.2：`rs-bench diff` 比较两边 startup.json 时，除了只在一边出现的自启项，再写一行两边都有、但任务管理器里一边开一边关的项

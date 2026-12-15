@@ -46,7 +46,7 @@ mod win {
     use winrust_common::{launch, mem, proc};
     use winrust_game::session::{
         Core, LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, interrupts, keep, memory_line,
-        paging_line, summary, system_line, timer_line,
+        paging_line, power_line, summary, system_line, timer_line,
     };
 
     const TICK: Duration = Duration::from_secs(1);
@@ -122,6 +122,27 @@ mod win {
     unsafe extern "system" {
         fn NtQuerySystemInformation(class: u32, info: *mut core::ffi::c_void, len: u32, ret: *mut u32) -> i32;
         fn NtQueryTimerResolution(coarsest: *mut u32, finest: *mut u32, current: *mut u32) -> i32;
+    }
+
+    /// The active power plan's friendly name (alpha.99), or "unknown".
+    fn power_plan() -> String {
+        use windows_sys::Win32::System::Power::{PowerGetActiveScheme, PowerReadFriendlyName};
+        unsafe {
+            let mut g: *mut windows_sys::core::GUID = std::ptr::null_mut();
+            if PowerGetActiveScheme(std::ptr::null_mut(), &mut g) != 0 || g.is_null() {
+                return "unknown".into();
+            }
+            let mut buf = [0u16; 128];
+            let mut len = (buf.len() * 2) as u32;
+            let ok =
+                PowerReadFriendlyName(std::ptr::null_mut(), g, std::ptr::null(), std::ptr::null(), buf.as_mut_ptr().cast(), &mut len) == 0;
+            windows_sys::Win32::Foundation::LocalFree(g.cast());
+            if !ok {
+                return "unknown".into();
+            }
+            let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+            String::from_utf16_lossy(&buf[..n])
+        }
     }
 
     /// (processes, threads, committed MB) of the whole system.
@@ -431,7 +452,7 @@ mod win {
             ok
         };
         let start = Instant::now();
-        let (began, before, cores0, sys0) = (now_ft(), snapshot(), cores(), system());
+        let (began, before, cores0, sys0, plan0) = (now_ft(), snapshot(), cores(), system(), power_plan());
         println!("{game} started: session on (lean-shell {lean}, eco {eco}, standby {standby})");
 
         let me = std::process::id();
@@ -536,6 +557,7 @@ mod win {
         let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
         lines.extend(interrupts(&cores0, &cores()));
         lines.push(system_line(sys0, system()));
+        lines.push(power_line(&plan0, &power_plan()));
         lines.push(memory_line(low_ram.0, low_ram.1));
         if let Some(p) = pager {
             unsafe { PdhCloseQuery(p.0) };

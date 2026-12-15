@@ -419,6 +419,8 @@ jobs:
           if (-not ($rep -match '^system timer resolution while the game ran: \d+\.\d\d to \d+\.\d\d ms \(finest possible \d+\.\d\d ms, Windows default \d+\.\d\d ms\)$')) { $rep; throw 'session report: no timer resolution line (alpha.81)' }
           if (-not ($rep -match '^system when the game started / ended: \d+ / \d+ processes, \d+ / \d+ threads, \d+ / \d+ MB committed$')) { $rep; throw 'session report: no system line (alpha.85)' }
           if (-not ($rep -match '^lowest available RAM while the game ran: [1-9]\d* MB of [1-9]\d* MB \(\d+%\)$')) { $rep; throw 'session report: no lowest RAM line (alpha.88)' }
+          # alpha.99: the active power plan by name (any plan, not unknown)
+          if (-not ($rep -match '^power plan (while the game ran|when the game started / ended): (?!unknown).+')) { $rep; throw 'session report: no power plan line (alpha.99)' }
           if (-not ($rep -match '^hard page reads while the game ran: \d+ pages/s on average, \d+ at most \([1-9]\d* samples\)$')) { $rep; throw 'session report: no hard page reads line (alpha.91)' }
           $hist = Get-Content "$env:LOCALAPPDATA\WinRust\session-history.txt"
           if ($hist[0] -notmatch '^== \d{4}-\d\d-\d\d \d\d:\d\d game\.exe$' -or $hist[1] -notmatch '^background CPU over') { $hist; throw 'session-history.txt: newest report missing' }

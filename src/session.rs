@@ -207,6 +207,16 @@ pub fn system_line(start: (u32, u32, u64), end: (u32, u32, u64)) -> String {
     )
 }
 
+/// The active power plan when the game started and ended (alpha.99), by its friendly name: a plan like Balanced or a
+/// maker's own can hold the CPU at lower clocks, which shows as worse lows; this only reads it, nothing is changed.
+pub fn power_line(start: &str, end: &str) -> String {
+    if start == end {
+        format!("power plan while the game ran: {start}")
+    } else {
+        format!("power plan when the game started / ended: {start} / {end}")
+    }
+}
+
 /// The lowest available RAM seen while the game ran (alpha.88), (MB, total MB): when it gets near zero Windows pages
 /// out, which shows as stutter; the game's own memory is not read, so its process is not opened.
 pub fn memory_line(lowest: u64, total: u64) -> String {
@@ -470,6 +480,12 @@ mod tests {
         let (ok, refused) = super::eco_list(&a(&["run", "g.exe", "--eco-list", "steamwebhelper, chrome.exe,,vgc.exe,Discord"]));
         assert_eq!((ok, refused), (a(&["steamwebhelper.exe", "chrome.exe"]), a(&["vgc.exe", "Discord.exe"])));
         assert_eq!(super::eco_list(&a(&["auto"])), (vec![], vec![]));
+    }
+
+    #[test]
+    fn power() {
+        assert_eq!(power_line("Balanced", "Balanced"), "power plan while the game ran: Balanced");
+        assert_eq!(power_line("Balanced", "Ultimate"), "power plan when the game started / ended: Balanced / Ultimate");
     }
 
     #[test]
