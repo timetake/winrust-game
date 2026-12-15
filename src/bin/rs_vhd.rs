@@ -53,8 +53,8 @@ mod win {
     use winrust_game::vhd::{
         FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
         diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, like_args,
-        manifest_commit, manifest_source, needed_bytes, offline_mode, parse_manifest, parse_record, profiles, reg_query_dword,
-        setup_complete, start_value, utf16_file, verify_tools, vhd_device,
+        manifest_commit, manifest_compiler, manifest_source, needed_bytes, offline_mode, parse_manifest, parse_record, profiles,
+        reg_query_dword, setup_complete, start_value, utf16_file, verify_tools, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -507,7 +507,7 @@ mod win {
         // the official image itself, so a second build can show it started from the same file
         let source = tool(Path::new(wim), "source")?;
         let m = build_manifest(
-            (env!("CARGO_PKG_VERSION"), env!("WINRUST_COMMIT")),
+            (env!("CARGO_PKG_VERSION"), env!("WINRUST_COMMIT"), env!("WINRUST_RUSTC")),
             &wim_name,
             index,
             Some(&source),
@@ -570,7 +570,10 @@ mod win {
             println!("{}", m.trim_end());
             // alpha.72: where to rebuild from to check the programs byte for byte (docs/reproducible.md)
             if let Some(c) = manifest_commit(&m) {
-                println!("programs built from commit {c}: rebuilding it with CARGO_HOME=C:\\wr-cargo should give the same SHA-256");
+                let with = manifest_compiler(&m).map(|r| format!(" with {r}")).unwrap_or_default();
+                println!(
+                    "programs built from commit {c}{with}: rebuilding it with that Rust and CARGO_HOME=C:\\wr-cargo should give the same SHA-256"
+                );
             }
             Ok::<_, String>((promised.len(), bad))
         })();
@@ -817,7 +820,9 @@ mod win {
     fn run_cmd(args: &[String]) -> Result<i32, String> {
         let yes = args.iter().any(|a| a == "--yes");
         match args.first().map(String::as_str) {
-            Some("--version") => println!("rs-vhd {} (commit {})", env!("CARGO_PKG_VERSION"), env!("WINRUST_COMMIT")),
+            Some("--version") => {
+                println!("rs-vhd {} (commit {}, {})", env!("CARGO_PKG_VERSION"), env!("WINRUST_COMMIT"), env!("WINRUST_RUSTC"))
+            }
             Some("check") => {
                 let size: u64 = opt(args, "--size").unwrap_or("128").parse().map_err(|_| "--size takes whole GB")?;
                 let bad = check(&volume(args)?, size);

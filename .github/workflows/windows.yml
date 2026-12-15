@@ -619,6 +619,7 @@ jobs:
           (cd kit && sha256sum rs-*.exe) | sort > k.txt
           n=$(wc -l < k.txt); same=$(comm -12 k.txt r.txt | wc -l)
           echo "Reproducible: $same of $n rs-* programs here are byte for byte the same as a clean rebuild from this commit." >> kit/KIT.txt
+          echo "Built with $(tr -d '\r' < repro/rustc.txt); to check, rebuild with that Rust and CARGO_HOME=C:\wr-cargo (docs/reproducible.md)." >> kit/KIT.txt
           cat kit/KIT.txt
           ls -l kit
           for f in rs-bench rs-tune rs-display rs-session rs-replay rs-env rs-vhd plugin-launcher; do test -s kit/$f.exe || { echo "missing $f.exe"; exit 1; }; done
@@ -673,10 +674,15 @@ jobs:
           # for the kit job: the clean build's hashes, in sha256sum's format
           Get-ChildItem a\target\release\*.exe | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" } |
             Set-Content -Encoding ascii repro.txt
+          # alpha.73: the compiler these bytes need (the same commit with another Rust gives other bytes)
+          (rustc -V).Trim() | Set-Content -Encoding ascii rustc.txt
+          Get-Content rustc.txt
       - uses: actions/upload-artifact@v4
         with:
           name: repro
-          path: repro.txt
+          path: |
+            repro.txt
+            rustc.txt
 
   replay:
     runs-on: windows-latest

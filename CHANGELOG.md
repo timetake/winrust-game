@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.73（2026-12-15）
+
+- v2.0：程序再记下自己是用哪个 Rust 编译的（`rustc -V`）。镜像的 build.txt 多一行 `compiler rustc …`，`rs-vhd --version`
+  和 `rs-vhd verify` 显示它，KIT.txt 最后多一行“Built with rustc …”。同一个提交换 Rust 版本，程序就不逐字节相同，
+  所以核对时要知道这个版本。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.72（2026-12-15）
 
 - v2.0：程序记下自己是从哪个 git 提交构建的（构建时读取，`build.rs`）。`rs-vhd --version` 显示它，镜像里的 build.txt 多一行
