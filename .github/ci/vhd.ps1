@@ -198,7 +198,7 @@ if ($b1 -ne $b0) { Compare-Object ($b0 -split "`n") ($b1 -split "`n") | Out-Stri
 # alpha.77: deploying the captured WIM checks it against its .sha256 first; a damaged copy is refused before anything changes
 $code = V @('create', '--wim', $cap, '--on', $on, '--size', '2') vhd-deploy-dry.txt
 if ($code -ne 2 -or -not (Select-String -Quiet -SimpleMatch 'vhd-capture.wim: matches' vhd-deploy-dry.txt)) { throw "create from the captured WIM exited with $code or did not check its .sha256" }
-$bad = "$PWDhd-damaged.wim"
+$bad = "$PWD\vhd-damaged.wim"
 Copy-Item $cap $bad; Copy-Item "$cap.sha256" "$bad.sha256"
 $fs = [IO.File]::Open($bad, 'Open', 'ReadWrite'); $fs.Seek(-1, 'End') | Out-Null; $last = $fs.ReadByte(); $fs.Seek(-1, 'End') | Out-Null; $fs.WriteByte($last -bxor 0xff); $fs.Close()
 $code = V @('create', '--wim', $bad, '--on', $on, '--size', '2') vhd-deploy-bad.txt
