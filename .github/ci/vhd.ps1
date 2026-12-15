@@ -109,6 +109,8 @@ try {
   if (-not ($build -contains 'image vhd-tiny.wim index 1') -or -not ($build -match '^tool rs-vhd\.exe \d+ [0-9a-f]{64}$')) { throw "--tools: build.txt is wrong: $($build -join ' | ')" }
   # v2.0 --setup: the launcher, the task and the line in SetupComplete.cmd that registers it at the first start
   if (-not ($build -contains 'setup recommended')) { throw '--setup: build.txt has no setup line' }
+  # alpha.72: the commit the programs were built from (this run's)
+  if (-not ($build -contains "commit $env:GITHUB_SHA")) { throw "build.txt has no 'commit $env:GITHUB_SHA' line: $($build -join ' | ')" }
   if ((Get-Item "${letter}:\WinRustGame\plugin-launcher.exe").Length -ne (Get-Item $rsvhdCopy).Length) { throw '--setup: launcher not copied' }
   $sc = Get-Content "${letter}:\Windows\Setup\Scripts\SetupComplete.cmd" -Raw
   Write-Host "SetupComplete.cmd: $sc"
@@ -128,6 +130,10 @@ Write-Host 'first-logon task: accepted by Task Scheduler, logon trigger, adminis
 $code = V @('verify') vhd-verify.txt
 if ($code -or -not (Select-String -Quiet 'verified: 2 program\(s\) match build.txt' vhd-verify.txt)) { throw "verify of a fresh image exited with $code" }
 if (-not (Select-String -Quiet '^tool rs-vhd\.exe \d+ [0-9a-f]{64}$' vhd-verify.txt)) { throw 'build.txt has no SHA-256 per program' }
+if (-not (Select-String -Quiet "^programs built from commit $env:GITHUB_SHA" vhd-verify.txt)) { throw 'verify: no rebuild commit line' }
+$ver = & $vhd --version
+if ("$ver" -ne "rs-vhd $((Select-String '^version = "(.+)"' Cargo.toml).Matches[0].Groups[1].Value) (commit $env:GITHUB_SHA)") { throw "rs-vhd --version: $ver" }
+Write-Host "commit in build.txt, verify and --version: ok ($ver)"
 $sha = (Get-FileHash $vhd -Algorithm SHA256).Hash.ToLower()
 if (-not (Select-String -Quiet "rs-vhd\.exe \d+ $sha" vhd-verify.txt)) { throw "build.txt SHA-256 of rs-vhd.exe differs from Get-FileHash ($sha)" }
 Write-Host 'verify: fresh image matches build.txt, SHA-256 agrees with Get-FileHash: ok'

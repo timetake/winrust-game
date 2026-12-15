@@ -11,6 +11,9 @@
 - alpha.67 起，打包任务拿套件里的程序（带缓存的那次构建）和 `repro` 的干净构建比，结果写在 KIT.txt 最后一行。
   alpha.67 那次：8 个都相同。
 
+alpha.72 起程序记下自己的源码提交号：`rs-vhd --version` 显示，镜像的 build.txt 里有 `commit <提交号>` 一行，
+`rs-vhd verify` 也会打印该从哪个提交重建。
+
 ## 自己核对（可选）
 
 在一台装了 Rust（版本见 CI 日志里的 `rustc -V`）和 VS 生成工具的电脑上：

@@ -200,7 +200,7 @@ pub fn is_tool(file: &str) -> bool {
 /// `WinRustGame\build.txt` in the image: what it was built from, so the same command gives the same image again, and
 /// each program's size and SHA-256, so `rs-vhd verify` can show the image still holds exactly those programs.
 pub fn build_manifest(
-    version: &str,
+    (version, commit): (&str, &str),
     wim: &str,
     index: &str,
     source: Option<&Tool>,
@@ -208,7 +208,7 @@ pub fn build_manifest(
     setup: Option<&str>,
     tools: &[Tool],
 ) -> String {
-    let mut t = format!("rs-vhd {version}\nimage {wim} index {index}\n");
+    let mut t = format!("rs-vhd {version}\ncommit {commit}\nimage {wim} index {index}\n");
     if let Some(s) = source {
         t += &format!("source {} {}\n", s.size, s.sha256);
     }
@@ -244,6 +244,14 @@ pub fn parse_manifest(t: &str) -> (bool, Option<String>, Vec<Tool>) {
         }
     }
     (trim, setup, tools)
+}
+
+/// v2.0 (alpha.72): the git commit build.txt says its programs were built from, when it says one.
+pub fn manifest_commit(t: &str) -> Option<String> {
+    t.lines().find_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+        ["commit", c] if c != "unknown" => Some(c.to_owned()),
+        _ => None,
+    })
 }
 
 /// v2.0 repeatable: the size and SHA-256 of the official image the VHDX was made from, when build.txt has them.
@@ -374,11 +382,23 @@ mod tests {
         assert!(is_tool("rs-session.exe") && is_tool("RS-VHD.EXE"));
         assert!(!is_tool("rs-session.pdb") && !is_tool("WinRust.exe") && !is_tool("rs-.txt"));
         let t = Tool { name: "rs-vhd.exe".into(), size: 1000, sha256: "ab12".into() };
-        let m = build_manifest("2.0.0", "install.wim", "6", None, true, None, std::slice::from_ref(&t));
-        assert_eq!(m, "rs-vhd 2.0.0\nimage install.wim index 6\ntrim yes\ntool rs-vhd.exe 1000 ab12\n");
+        let m = build_manifest(
+            ("2.0.0", "0123456789abcdef0123456789abcdef01234567"),
+            "install.wim",
+            "6",
+            None,
+            true,
+            None,
+            std::slice::from_ref(&t),
+        );
+        assert_eq!(
+            m,
+            "rs-vhd 2.0.0\ncommit 0123456789abcdef0123456789abcdef01234567\nimage install.wim index 6\ntrim yes\ntool rs-vhd.exe 1000 ab12\n"
+        );
         let src = Tool { name: "source".into(), size: 5_000_000_000, sha256: "cd34".into() };
-        let m2 = build_manifest("2.0.0", "a.wim", "1", Some(&src), false, Some("safe"), &[]);
-        assert_eq!(m2, "rs-vhd 2.0.0\nimage a.wim index 1\nsource 5000000000 cd34\ntrim no\nsetup safe\n");
+        let m2 = build_manifest(("2.0.0", "unknown"), "a.wim", "1", Some(&src), false, Some("safe"), &[]);
+        assert_eq!(m2, "rs-vhd 2.0.0\ncommit unknown\nimage a.wim index 1\nsource 5000000000 cd34\ntrim no\nsetup safe\n");
+        assert_eq!((manifest_commit(&m).as_deref(), manifest_commit(&m2)), (Some("0123456789abcdef0123456789abcdef01234567"), None));
         assert_eq!((manifest_source(&m2), manifest_source(&m)), (Some(src), None));
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         let (add, notes) = like_args(&(m2.clone() + "drivers host\n"), &[]);

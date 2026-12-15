@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.72（2026-12-15）
+
+- v2.0：程序记下自己是从哪个 git 提交构建的（构建时读取，`build.rs`）。`rs-vhd --version` 显示它，镜像里的 build.txt 多一行
+  `commit <提交号>`，`rs-vhd verify` 会说“从这个提交、用 CARGO_HOME=C:\wr-cargo 重建，SHA-256 应该一样”。这样一份镜像能指回
+  确切的源码。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.71（2026-12-15）
 
 - v1.5：`rs-bench ab --replay` 在对比表后面加两行 METRICS 第 4 节的判定：开录制后平均 FPS 降了多少（目标 ≤ 3%）、
