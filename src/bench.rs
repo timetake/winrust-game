@@ -508,17 +508,36 @@ pub fn list_diff(a: &str, b: &str) -> Vec<String> {
     names_diff(&running_names(a), &running_names(b), "running")
 }
 
-/// For two startup.json (alpha.94): the sign-in programs found only in the first and only in the second, by name.
+/// For two startup.json (alpha.94): the sign-in programs found only in the first and only in the second, by name; and
+/// (alpha.98) those in both whose Task Manager switch differs, so a program turned off on one side shows up too.
 pub fn startup_diff(a: &str, b: &str) -> Vec<String> {
-    let names = |j: &str| -> Vec<String> {
+    let rows = |j: &str| -> Vec<(String, bool)> {
         j.lines()
             .filter_map(|l| {
                 let rest = l.split_once("{\"name\": \"")?.1;
-                Some(rest[..rest.find("\", \"place\"")?].replace("\\\"", "\"").replace("\\\\", "\\"))
+                let name = rest[..rest.find("\", \"place\"")?].replace("\\\"", "\"").replace("\\\\", "\\");
+                Some((name, l.contains("\"on\": true")))
             })
             .collect()
     };
-    names_diff(&names(a), &names(b), "starting at sign-in")
+    let (x, y) = (rows(a), rows(b));
+    let names = |v: &[(String, bool)]| v.iter().map(|r| r.0.clone()).collect::<Vec<_>>();
+    let mut out = names_diff(&names(&x), &names(&y), "starting at sign-in");
+    let mut changed: Vec<String> = x
+        .iter()
+        .filter_map(|(n, on)| {
+            let other = y.iter().find(|r| r.0.eq_ignore_ascii_case(n))?.1;
+            (other != *on).then(|| format!("{n} ({})", if *on { "on before, off after" } else { "off before, on after" }))
+        })
+        .collect();
+    changed.sort_by_key(|n| n.to_ascii_lowercase());
+    changed.dedup();
+    out.push(format!(
+        "switched on or off differently ({}): {}",
+        changed.len(),
+        if changed.is_empty() { "none".into() } else { changed.join(", ") }
+    ));
+    out
 }
 
 fn names_diff(x: &[String], y: &[String], what: &str) -> Vec<String> {
@@ -792,8 +811,16 @@ mod tests {
         let k = super::startup_report(&[s("HKLM Run", "RGB", "Maker Inc."), s("HKCU Run", "Steam", "Valve")], "1");
         assert_eq!(
             super::startup_diff(&j, &k),
-            ["starting at sign-in only before (1): OneDrive", "starting at sign-in only after (1): Steam"]
+            [
+                "starting at sign-in only before (1): OneDrive",
+                "starting at sign-in only after (1): Steam",
+                "switched on or off differently (0): none"
+            ]
         );
+        let mut off = s("HKLM Run", "RGB", "Maker Inc.");
+        off.on = false;
+        let m = super::startup_report(&[off, s("HKCU Run", "Steam", "Valve")], "1");
+        assert_eq!(super::startup_diff(&k, &m)[2], "switched on or off differently (1): RGB (on before, off after)");
     }
 
     #[test]

@@ -213,6 +213,7 @@ jobs:
           if ($LASTEXITCODE -or @($fd | Select-String '^(idle|drivers|services)\.json$').Count -ne 3 -or -not ($fd | Select-String '^processes\s')) { $fd; throw 'rs-bench diff on two folders' }
           if (@($fd | Select-String '^\s+running only (before|after) \(0\): none$').Count -ne 4) { $fd; throw 'rs-bench diff: the same folder should differ in no running driver or service' }
           if (@($fd | Select-String '^\s+starting at sign-in only (before|after) \(0\): none$').Count -ne 2) { $fd; throw 'rs-bench diff: startup.json not compared (alpha.94)' }
+          if (-not ($fd | Select-String '^\s+switched on or off differently \(0\): none$')) { $fd; throw 'rs-bench diff: on/off changes (alpha.98)' }
           "drivers on this VM: $($dj.running) running, $($dj.start_with_windows) start with Windows, $($dj.running_not_microsoft) running not from Microsoft" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '

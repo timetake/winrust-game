@@ -49,7 +49,7 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
    做完先跑一次 `rs-vhd verify`，应该打印 verified。
 3. 重启，启动菜单选 “WinRust Game”，完成初始设置；登录后等 1～2 分钟，看 `C:\WinRustGame\first-logon.log` 最后一行是 installed，注销再登录一次；装显卡驱动、Riot 客户端，进一局 Valorant（看 Vanguard 是否正常）。
 4. 两边各跑 `rs-bench idle 60 --env physical`，并记一次同一个游戏的加载时间。
-   进去以后管理员跑 `rs-bench all --out 镜像`，回到原系统也跑一次 `rs-bench all --out 原系统`，再 `rs-bench diff 原系统 镜像`：开机时间、空闲占用、驱动、服务一次对比完（只读，alpha.21；alpha.36 起还按名字列出只在一边运行的驱动和服务）。alpha.93 起文件夹里还有 startup.json：登录时自启的程序（微软文档里的 Run、RunOnce 注册表键和启动文件夹），每项写厂商和任务管理器里开没开（alpha.95），alpha.96 起还有开机/登录时触发的计划任务，开着的、非微软的排在前面。只列出，不改；哪些要关由你在任务管理器的“启动应用”里决定。alpha.94 起 `rs-bench diff 原系统 镜像` 也按名字列出只在一边自启的程序。
+   进去以后管理员跑 `rs-bench all --out 镜像`，回到原系统也跑一次 `rs-bench all --out 原系统`，再 `rs-bench diff 原系统 镜像`：开机时间、空闲占用、驱动、服务一次对比完（只读，alpha.21；alpha.36 起还按名字列出只在一边运行的驱动和服务）。alpha.93 起文件夹里还有 startup.json：登录时自启的程序（微软文档里的 Run、RunOnce 注册表键和启动文件夹），每项写厂商和任务管理器里开没开（alpha.95），alpha.96 起还有开机/登录时触发的计划任务，开着的、非微软的排在前面。只列出，不改；哪些要关由你在任务管理器的“启动应用”里决定。alpha.94 起 `rs-bench diff 原系统 镜像` 也按名字列出只在一边自启的程序，alpha.98 起再列两边开关不同的。alpha.97 起 not-microsoft.txt 末尾也有开着的非微软自启项。
 5. 回到原系统，`rs-vhd remove --yes`；启动菜单里那一项消失，原系统没有任何变化。
 
 还原：`rs-vhd remove --yes`（在原来的系统里运行）。
