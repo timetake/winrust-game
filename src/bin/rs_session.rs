@@ -45,7 +45,7 @@ mod win {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use winrust_common::{launch, mem, proc};
     use winrust_game::session::{
-        LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, keep, summary,
+        Core, LEAN, Snap, State, auto_game, background, display_for, eco_list, history, history_list, hog, interrupts, keep, summary,
     };
 
     const TICK: Duration = Duration::from_secs(1);
@@ -110,6 +110,30 @@ mod win {
             unsafe { CloseHandle(h) };
         }
         out
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtQuerySystemInformation(class: u32, info: *mut core::ffi::c_void, len: u32, ret: *mut u32) -> i32;
+    }
+
+    /// SystemProcessorPerformanceInformation (class 8), per core, as rs-bench idle reads it.
+    fn cores() -> Vec<Core> {
+        #[derive(Clone, Copy, Default)]
+        #[repr(C)]
+        struct T {
+            idle: i64,
+            kernel: i64,
+            user: i64,
+            dpc: i64,
+            interrupt: i64,
+            interrupts: u32,
+        }
+        let mut v = vec![T::default(); 256];
+        let mut got = 0u32;
+        unsafe { NtQuerySystemInformation(8, v.as_mut_ptr().cast(), (v.len() * size_of::<T>()) as u32, &mut got) };
+        v.truncate(got as usize / size_of::<T>());
+        v.iter().map(|t| [t.kernel + t.user, t.dpc, t.interrupt]).collect()
     }
 
     fn now_ft() -> u64 {
@@ -349,7 +373,7 @@ mod win {
             ok
         };
         let start = Instant::now();
-        let (began, before) = (now_ft(), snapshot());
+        let (began, before, cores0) = (now_ft(), snapshot(), cores());
         println!("{game} started: session on (lean-shell {lean}, eco {eco}, standby {standby})");
 
         let me = std::process::id();
@@ -438,7 +462,8 @@ mod win {
             tick += 1;
             std::thread::sleep(TICK);
         }
-        let lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
+        let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
+        lines.extend(interrupts(&cores0, &cores()));
         let n = s.eco.len();
         undo(&mut s);
         for l in &lines {

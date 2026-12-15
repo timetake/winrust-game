@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.79（2026-12-15）
+
+- v1.3：rs-session 的会话报告（session-report.txt，也进 session-history.txt）多一行“DPC + interrupts during the game”：整局游戏里
+  CPU 花在 DPC 和中断处理上的比例，以及最忙的那个核。计法和 `rs-bench idle` 的 `dpc_pct` + `isr_pct` 一样（每核的
+  SystemProcessorPerformanceInformation 计数），只在开局和结束各读一次，游戏中不多花开销。驱动在这里运行时会抢在所有线程前面，
+  比空闲时高很多就说明卡顿可能来自某个驱动（网卡、声卡、存储、显卡），不是后台程序。类型：**已实现，待 CI**；数值要在实体机上看。
+
 ## v2.0.0-alpha.78（2026-12-15）
 
 - v2.0：rs-session 和 rs-replay 也有 `--version`，8 个程序格式一样（版本、提交、Rust）；CI 逐个核对。ARCHITECTURE.md 加第 6 节

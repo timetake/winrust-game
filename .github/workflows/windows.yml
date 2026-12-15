@@ -384,6 +384,8 @@ jobs:
           $rep = Get-Content "$env:LOCALAPPDATA\WinRust\session-report.txt"
           if ($rep[0] -ne 'game.exe' -or $rep[1] -notmatch '^background CPU over \d+ s' -or $rep[2] -notmatch '^\s+pwsh\.exe\s+\d') { $rep; throw 'session report: the CPU hog is not the busiest background program' }
           if (-not ($rep -match '^\s+to quiet them next time: --eco-list \S*pwsh\.exe')) { $rep; throw 'session report did not offer --eco-list for the hog' }
+          # alpha.79: DPC + interrupt time over the game, from the per-core counters rs-bench idle reads
+          if (-not ($rep -match '^DPC \+ interrupts during the game: \d+\.\d\d% of all CPU time \(DPC \d+\.\d\d%, interrupts \d+\.\d\d%\), busiest core \d+ at \d+\.\d\d%')) { $rep; throw 'session report: no DPC + interrupts line' }
           $hist = Get-Content "$env:LOCALAPPDATA\WinRust\session-history.txt"
           if ($hist[0] -notmatch '^== \d{4}-\d\d-\d\d \d\d:\d\d game\.exe$' -or $hist[1] -notmatch '^background CPU over') { $hist; throw 'session-history.txt: newest report missing' }
           # rs-session history: one game so far, the hog busy in it

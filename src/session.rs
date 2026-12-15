@@ -156,6 +156,31 @@ pub fn background(before: &[Snap], after: &[Snap], started: u64, secs: f64, game
     out
 }
 
+/// One core's counters from `NtQuerySystemInformation(SystemProcessorPerformanceInformation)`, in 100 ns units:
+/// kernel + user time (kernel includes idle), DPC time, interrupt time.
+pub type Core = [i64; 3];
+
+/// v1.3: time the CPUs spent in DPCs and interrupt handlers while the game ran, the same measure as `dpc_pct` +
+/// `isr_pct` in `rs-bench idle`. Drivers run there ahead of every thread, the game's too, so a high figure points at a
+/// driver (network, audio, storage, GPU) rather than at a program. The busiest core matters as much as the average:
+/// one core taken by DPCs stalls whatever game thread is scheduled on it. Unindented, so `summary` skips the line.
+pub fn interrupts(before: &[Core], after: &[Core]) -> Option<String> {
+    let d: Vec<[i64; 3]> = before.iter().zip(after).map(|(b, a)| [a[0] - b[0], a[1] - b[1], a[2] - b[2]]).collect();
+    let total: i64 = d.iter().map(|c| c[0]).sum();
+    if d.is_empty() || total <= 0 {
+        return None;
+    }
+    let pct = |x: i64, of: i64| 100.0 * x as f64 / of.max(1) as f64;
+    let (dpc, isr): (i64, i64) = (d.iter().map(|c| c[1]).sum(), d.iter().map(|c| c[2]).sum());
+    let (core, worst) = d.iter().enumerate().map(|(i, c)| (i, pct(c[1] + c[2], c[0]))).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    Some(format!(
+        "DPC + interrupts during the game: {:.2}% of all CPU time (DPC {:.2}%, interrupts {:.2}%), busiest core {core} at {worst:.2}%; compare with dpc_pct + isr_pct from rs-bench idle",
+        pct(dpc + isr, total),
+        pct(dpc, total),
+        pct(isr, total)
+    ))
+}
+
 /// session-history.txt: the newest report first, then the older ones, at most `keep` in all. Each report starts with a
 /// line "== <when> <game>".
 pub fn history(old: &str, new: &str, keep: usize) -> String {
@@ -306,6 +331,18 @@ mod tests {
         let (ok, refused) = super::eco_list(&a(&["run", "g.exe", "--eco-list", "steamwebhelper, chrome.exe,,vgc.exe,Discord"]));
         assert_eq!((ok, refused), (a(&["steamwebhelper.exe", "chrome.exe"]), a(&["vgc.exe", "Discord.exe"])));
         assert_eq!(super::eco_list(&a(&["auto"])), (vec![], vec![]));
+    }
+
+    #[test]
+    fn interrupts_line() {
+        assert_eq!(interrupts(&[], &[]), None);
+        let before = [[0, 0, 0], [100, 0, 0]];
+        let after = [[1000, 10, 10], [1100, 100, 0]]; // core 0: 2%, core 1: 10%; all 120 of 2000
+        assert_eq!(
+            interrupts(&before, &after).unwrap(),
+            "DPC + interrupts during the game: 6.00% of all CPU time (DPC 5.50%, interrupts 0.50%), busiest core 1 at 10.00%; compare with dpc_pct + isr_pct from rs-bench idle"
+        );
+        assert!(summary(&format!("== x g.exe\r\n{}", interrupts(&before, &after).unwrap())).iter().all(|l| !l.contains("DPC")));
     }
 
     #[test]

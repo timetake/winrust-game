@@ -28,6 +28,12 @@ rs-session restore                                    上次会话没正常结�
 
 每一项改动在做之前先写进 `%LOCALAPPDATA%\WinRust\session.txt`，正常结束时删除。
 
+会话结束时的报告 `%LOCALAPPDATA%\WinRust\session-report.txt`：后台各程序整局用了多少 CPU，最后给出可用的 `--eco-list`。
+alpha.79 起还多一行 `DPC + interrupts during the game`：整局里 CPU 花在 DPC 和中断处理上的比例，以及最忙的核。这和
+`rs-bench idle` 的 `dpc_pct` + `isr_pct` 是同一个计数（每个核的 SystemProcessorPerformanceInformation），开局和结束各读一次。
+驱动的 DPC 和中断会抢在所有线程前面运行，所以如果它明显高于空闲时，或者某一个核特别高，卡顿更可能来自驱动（网卡、声卡、
+存储、显卡），去掉后台程序帮不了，要用 Windows Performance Recorder 查是哪一个驱动。这一行只给数，不判断好坏；判断要实体机上和空闲时对比。
+
 ## CI 结果（虚拟机，只证明功能）
 
 - `--eco`：一个占满一个核的后台 PowerShell 在会话开始 5 秒后进入效率模式，游戏退出后回到原优先级；
