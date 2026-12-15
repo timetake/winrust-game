@@ -102,9 +102,8 @@ CI 虚拟机用软件编码器，rs-replay 一开始录私有内存就在 150–
 它已经是一边读一边写，不进内存。实体机 NVMe 顺序读写一般在每秒几百 MB 以上，5 分钟（20 Mbit/s 约 480 MB）的拼接应在 1–2 秒，
 看保存那一行的 `joining` 是否在这个范围；如果明显更慢，先看回放文件夹是不是在机械硬盘或网络盘上。
 
-## 编码器跟不上时自动降帧（alpha.60）
+## 编码器跟不跟得上（alpha.55–61）
 
-每段（10 秒）结束时看视频编码器落后多少：超过 0.5 秒，下一段帧率降四分之一（60→45→33→30，最低 30）；
-不到 0.1 秒就往回升，最高到 `--fps` 设的值。变化时打印
-`rs-replay: video encoder N ms behind at the last segment end: recording at X fps (asked Y)`。
-显卡编码器跟得上实时，帧率不会变；看到降到 30 说明这台机器在用软件编码或显卡编码器太忙，先看开头 `encoder:` 一行是不是 hardware。
+停录时两行：`closing a segment … video encoder behind when a segment ended: N ms` 和 `video frames per second: X taken, Y encoded`。
+CI 虚拟机上每段结束时视频编码落后约 2 秒（开声音）/ 1 秒（关声音），所以收尾要 4 秒 / 1.6 秒。alpha.60 试过落后多就降帧，
+降到 30 帧落后也不变，已在 alpha.61 撤回：落后多少和帧率无关，不能拿来判断跟不跟得上。实体机先看 Y 是否接近 X，再看落后是否接近 0。
