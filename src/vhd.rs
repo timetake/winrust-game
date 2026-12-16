@@ -88,7 +88,7 @@ pub fn diskpart_detach(file: &str) -> String {
 /// the snipping tool, Camera and Media Player stay. Each can be put back from the Microsoft Store. The last four are
 /// apps Microsoft lists as deprecated (learn.microsoft.com/windows/whats-new/deprecated-features); newer images may not
 /// have them, which is fine.
-pub const TRIM_APPS: [(&str, &str); 19] = [
+pub const TRIM_APPS: [(&str, &str); 20] = [
     ("Microsoft.BingNews", "News"),
     ("Microsoft.BingWeather", "Weather"),
     ("Microsoft.MicrosoftSolitaireCollection", "Solitaire"),
@@ -108,17 +108,22 @@ pub const TRIM_APPS: [(&str, &str); 19] = [
     ("Microsoft.Microsoft3DViewer", "3D Viewer (taken off the Store July 2026)"),
     ("MicrosoftCorporationII.MicrosoftFamily", "Family Safety (planned for removal, November 2026)"),
     ("Microsoft.MixedReality.Portal", "Mixed Reality Portal (removed in Windows 11 24H2; only older images have it)"),
+    ("Microsoft.MSPaint", "Paint 3D (deprecated August 2024, gone from the Store; the new Paint, Microsoft.Paint, stays)"),
 ];
 
 /// v1.1 second step: optional features turned off in the image (DISM /Disable-Feature; payload kept, so each can be
 /// turned back on in "Turn Windows features on or off"). Only what Microsoft lists as deprecated or removed, with
 /// where it says so (learn.microsoft.com/windows/whats-new/deprecated-features and removed-features).
-pub const TRIM_FEATURES: [(&str, &str); 2] = [
+pub const TRIM_FEATURES: [(&str, &str); 3] = [
     (
         "MicrosoftWindowsPowerShellV2Root",
         "Windows PowerShell 2.0 engine: deprecated since Windows 10 1709, removed from Windows 11 24H2 in August 2025",
     ),
     ("TelnetClient", "Telnet Client: deprecated November 2026, to be removed (off by default; turned off if an image has it on)"),
+    (
+        "Windows-Defender-ApplicationGuard",
+        "Microsoft Defender Application Guard: no longer available from Windows 11 24H2 (turned off if an older image has it on)",
+    ),
 ];
 
 /// v1.1 second step: Features on Demand removed from the image (DISM /Remove-Capability; each can be added back in
@@ -435,6 +440,8 @@ mod tests {
         let t = "Feature Name : TelnetClient\r\nState : Disabled\r\n";
         assert!(features_to_disable(t).is_empty());
         assert_eq!(features_to_disable(&t.replace("Disabled", "Enabled")), ["TelnetClient"]);
+        let g = "Feature Name : Windows-Defender-ApplicationGuard\r\nState : Enabled\r\n";
+        assert_eq!(features_to_disable(g), ["Windows-Defender-ApplicationGuard"]);
     }
 
     #[test]

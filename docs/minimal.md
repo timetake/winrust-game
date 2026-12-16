@@ -63,7 +63,8 @@ rs-vhd group V: on printing --yes        整组放回
 ## M4：深度离线精简（alpha.115 第一步）
 
 `rs-vhd create --trim` 在第一次开机前离线删掉的东西，只收微软在
-[已弃用的功能](https://learn.microsoft.com/windows/whats-new/deprecated-features) 页面写明弃用或已移除的项。
+[已弃用的功能](https://learn.microsoft.com/windows/whats-new/deprecated-features) 页面写明弃用或已移除的项。看过但不收：DirectAccess、Remote Mailslots、NTLM（都是系统内置协议，不是能单独删的组件；改它们属于网络和安全设置，不在精简范围）；
+旧版控制台（以后才会变成按需功能，现在删不了）。
 每项都可以放回（应用从 Microsoft Store，功能从“启用或关闭 Windows 功能”，按需功能从“设置 > 可选功能”）。
 
 | 类型 | 项目 | 微软的说法 |
@@ -72,6 +73,8 @@ rs-vhd group V: on printing --yes        整组放回
 | 预装应用 | Mixed Reality Portal | 2023 年 12 月弃用，Windows 11 24H2 已移除（只有旧镜像带着） |
 | 可选功能 | Telnet Client | 2026 年 11 月：以后的版本里移除（默认关闭，只在镜像里开着时关掉） |
 | 按需功能 | WMIC | 已弃用，24H2 起不再作为按需功能提供（只有旧镜像带着） |
+| 预装应用（alpha.122） | Paint 3D（Microsoft.MSPaint） | 2024 年 8 月弃用，2024 年 11 月 4 日从商店下架；新版画图 Microsoft.Paint 不动 |
+| 可选功能（alpha.122） | Microsoft Defender Application Guard | 2024 年 10 月更新：Windows 11 24H2 起不再提供（只在旧镜像开着时关掉） |
 | 不收 | VBScript | 已弃用，但旧游戏安装包的 MSI 自定义动作还在用；删了可能装不上游戏 |
 
 之前已有的（v1.1）：PowerShell 2.0、步骤记录器、写字板，以及 17 个预装应用（地图、提示、Cortana 等）。

@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.122（2026-12-16）
+
+- M4 第二步：`--trim` 再收两项，都在微软“已弃用的功能”页面上：Paint 3D（2024 年 8 月弃用、11 月从商店下架；新版画图保留）、
+  Microsoft Defender Application Guard（24H2 起不再提供，只在旧镜像开着时关掉）。同页上看过但不收的 DirectAccess、Remote Mailslots、
+  NTLM、旧版控制台，原因写在 docs/minimal.md。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.121（2026-12-16）
 
 - M3 接进镜像构建：`rs-vhd create --groups printing,fax-phone`，在镜像第一次开机前关掉这些服务组（和 `rs-vhd group off` 同一套，
