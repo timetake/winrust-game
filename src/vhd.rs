@@ -88,7 +88,7 @@ pub fn diskpart_detach(file: &str) -> String {
 /// the snipping tool, Camera and Media Player stay. Each can be put back from the Microsoft Store. The last four are
 /// apps Microsoft lists as deprecated (learn.microsoft.com/windows/whats-new/deprecated-features); newer images may not
 /// have them, which is fine.
-pub const TRIM_APPS: [(&str, &str); 17] = [
+pub const TRIM_APPS: [(&str, &str); 19] = [
     ("Microsoft.BingNews", "News"),
     ("Microsoft.BingWeather", "Weather"),
     ("Microsoft.MicrosoftSolitaireCollection", "Solitaire"),
@@ -106,20 +106,29 @@ pub const TRIM_APPS: [(&str, &str); 17] = [
     ("Microsoft.Getstarted", "Tips (deprecated November 2023)"),
     ("Microsoft.549981C3F5F10", "Cortana (deprecated June 2023)"),
     ("Microsoft.Microsoft3DViewer", "3D Viewer (taken off the Store July 2026)"),
+    ("MicrosoftCorporationII.MicrosoftFamily", "Family Safety (planned for removal, November 2026)"),
+    ("Microsoft.MixedReality.Portal", "Mixed Reality Portal (removed in Windows 11 24H2; only older images have it)"),
 ];
 
 /// v1.1 second step: optional features turned off in the image (DISM /Disable-Feature; payload kept, so each can be
 /// turned back on in "Turn Windows features on or off"). Only what Microsoft lists as deprecated or removed, with
 /// where it says so (learn.microsoft.com/windows/whats-new/deprecated-features and removed-features).
-pub const TRIM_FEATURES: [(&str, &str); 1] = [(
-    "MicrosoftWindowsPowerShellV2Root",
-    "Windows PowerShell 2.0 engine: deprecated since Windows 10 1709, removed from Windows 11 24H2 in August 2025",
-)];
+pub const TRIM_FEATURES: [(&str, &str); 2] = [
+    (
+        "MicrosoftWindowsPowerShellV2Root",
+        "Windows PowerShell 2.0 engine: deprecated since Windows 10 1709, removed from Windows 11 24H2 in August 2025",
+    ),
+    ("TelnetClient", "Telnet Client: deprecated November 2026, to be removed (off by default; turned off if an image has it on)"),
+];
 
 /// v1.1 second step: Features on Demand removed from the image (DISM /Remove-Capability; each can be added back in
 /// Settings > Optional features). Same rule and sources as TRIM_FEATURES.
-pub const TRIM_CAPS: [(&str, &str); 2] = [
+///
+/// Not taken, though deprecated: VBScript (VBSCRIPT FoD). Older game installers still run VBScript custom actions in
+/// their MSI packages, so removing it can break installing a game; Microsoft itself keeps it on by default for now.
+pub const TRIM_CAPS: [(&str, &str); 3] = [
     ("App.StepsRecorder", "Steps Recorder: deprecated November 2023, to be removed"),
+    ("WMIC", "WMIC: deprecated, no longer a Feature on Demand from Windows 11 24H2 (only older images still have it)"),
     ("Microsoft.Windows.WordPad", "WordPad: deprecated 2023, removed from Windows 11 24H2 (only older images still have it)"),
 ];
 
@@ -399,8 +408,13 @@ mod tests {
         let c = "Capability Identity : App.StepsRecorder~~~~0.0.1.0\r\nState : Installed\r\n\r\n\
                  Capability Identity : Microsoft.Windows.WordPad.Extra~~~~0.0.1.0\r\nState : Installed\r\n\r\n\
                  Capability Identity : Media.WindowsMediaPlayer~~~~0.0.12.0\r\nState : Installed\r\n\r\n\
-                 Capability Identity : Microsoft.Windows.WordPad~~~~0.0.1.0\r\nState : Installed\r\n";
-        assert_eq!(caps_to_remove(c), ["App.StepsRecorder~~~~0.0.1.0", "Microsoft.Windows.WordPad~~~~0.0.1.0"]);
+                 Capability Identity : Microsoft.Windows.WordPad~~~~0.0.1.0\r\nState : Installed\r\n\r\n\
+                 Capability Identity : VBSCRIPT~~~~\r\nState : Installed\r\n\r\n\
+                 Capability Identity : WMIC~~~~\r\nState : Installed\r\n";
+        assert_eq!(caps_to_remove(c), ["App.StepsRecorder~~~~0.0.1.0", "Microsoft.Windows.WordPad~~~~0.0.1.0", "WMIC~~~~"]);
+        let t = "Feature Name : TelnetClient\r\nState : Disabled\r\n";
+        assert!(features_to_disable(t).is_empty());
+        assert_eq!(features_to_disable(&t.replace("Disabled", "Enabled")), ["TelnetClient"]);
     }
 
     #[test]
