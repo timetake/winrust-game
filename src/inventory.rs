@@ -109,7 +109,7 @@ pub fn closure(svcs: &[Svc], keep: &[&str]) -> Vec<String> {
     while let Some(n) = todo.pop() {
         let found: Vec<&Svc> = match n.strip_prefix("group:") {
             Some(g) => svcs.iter().filter(|s| s.group.eq_ignore_ascii_case(g)).collect(),
-            None => svcs.iter().filter(|s| s.name.eq_ignore_ascii_case(&n)).collect(),
+            None => svcs.iter().filter(|s| is(&s.name, &n)).collect(),
         };
         for s in found {
             if !seen.iter().any(|x| x.eq_ignore_ascii_case(&s.name)) {
@@ -126,6 +126,34 @@ pub fn closure(svcs: &[Svc], keep: &[&str]) -> Vec<String> {
 /// the kernel, Microsoft's Services registry documentation) and `keep` (rs-tune's KEEP list: anti-cheat, audio, input,
 /// network, security, update, core system). Then everything they need. Each kept name comes with why; every other
 /// service or driver is a candidate to test one group at a time, not something to remove.
+/// alpha.124: services Microsoft's "Guidance on disabling system services on Windows IoT Enterprise"
+/// (learn.microsoft.com/windows/iot/iot-enterprise/optimize/services) marks "Don't disable", that are not already on
+/// rs-tune's KEEP list. Found by alpha.123's untested list, which showed them as candidates.
+pub const DONT_DISABLE: &[&str] = &[
+    "BrokerInfrastructure",
+    "CoreMessagingRegistrar",
+    "CryptSvc",
+    "DispBrokerDesktopSvc",
+    "DPS",
+    "EventLog",
+    "EventSystem",
+    "FontCache",
+    "gpsvc",
+    "LSM",
+    "RemoteRegistry",
+    "SamSs",
+    "sppsvc",
+    "StateRepository",
+    "UserManager",
+    "WpnUserService",
+];
+
+/// A service name or a per-user instance of it (`WpnUserService_3f2a1`).
+fn is(svc: &str, name: &str) -> bool {
+    let (a, b) = (svc.as_bytes(), name.as_bytes());
+    a.eq_ignore_ascii_case(b) || a.len() > b.len() + 1 && a[..b.len()].eq_ignore_ascii_case(b) && a[b.len()] == b'_'
+}
+
 pub fn min_set(svcs: &[Svc], keep: &[(&str, &str)]) -> (Vec<(String, String)>, Vec<String>) {
     let mut kept: Vec<(String, String)> = vec![];
     // seeds first, then what they need, so each name carries the first reason found
@@ -134,11 +162,12 @@ pub fn min_set(svcs: &[Svc], keep: &[(&str, &str)]) -> (Vec<(String, String)>, V
         .filter(|s| s.driver() && s.start <= 1)
         .map(|s| (s.name.clone(), "boot or system-start driver".to_string()))
         .chain(keep.iter().map(|(n, why)| (n.to_string(), why.to_string())))
+        .chain(DONT_DISABLE.iter().map(|n| (n.to_string(), "Microsoft IoT Enterprise services guidance: Don't disable".to_string())))
         .collect();
     while let Some((n, why)) = todo.pop_front() {
         let found: Vec<&Svc> = match n.strip_prefix("group:") {
             Some(g) => svcs.iter().filter(|s| s.group.eq_ignore_ascii_case(g)).collect(),
-            None => svcs.iter().filter(|s| s.name.eq_ignore_ascii_case(&n)).collect(),
+            None => svcs.iter().filter(|s| is(&s.name, &n)).collect(),
         };
         for s in found {
             if !kept.iter().any(|k| k.0.eq_ignore_ascii_case(&s.name)) {
@@ -268,7 +297,7 @@ pub fn untested_automatic(svcs: &[Svc], keep: &[(&str, &str)]) -> Vec<String> {
     let mut v: Vec<String> = svcs
         .iter()
         .filter(|s| !s.driver() && s.start == 2 && rest.contains(&s.name))
-        .filter(|s| !GROUPS.iter().any(|g| g.services.iter().any(|n| n.eq_ignore_ascii_case(&s.name))))
+        .filter(|s| !GROUPS.iter().any(|g| g.services.iter().any(|n| is(&s.name, n))))
         .map(|s| s.name.clone())
         .collect();
     v.sort_by_key(|n| n.to_ascii_lowercase());
@@ -431,9 +460,21 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
             depends: vec![],
             group: String::new(),
         };
-        let s = [svc("Spooler", 0x10, 2), svc("WSearch", 0x10, 2), svc("Fax", 0x10, 3), svc("Dnscache", 0x20, 2), svc("Beep", 1, 2)];
+        let s = [
+            svc("Spooler", 0x10, 2),
+            svc("WSearch", 0x10, 2),
+            svc("Fax", 0x10, 3),
+            svc("Dnscache", 0x20, 2),
+            svc("Beep", 1, 2),
+            svc("EventLog", 0x20, 2),
+            svc("WpnUserService_3f2a1", 0xe0, 2),
+        ];
         // Spooler is in the printing group, Fax is not automatic, Dnscache is kept, Beep is a driver
+        // EventLog and the per-user WpnUserService instance are Microsoft's "Don't disable"
         assert_eq!(untested_automatic(&s, &[("Dnscache", "network")]), ["WSearch"]);
+        let (k, _) = min_set(&s, &[]);
+        assert!(k.contains(&("WpnUserService_3f2a1".into(), "Microsoft IoT Enterprise services guidance: Don't disable".into())));
+        assert!(is("cbdhsvc_d998a", "cbdhsvc") && !is("cbdhsvcx", "cbdhsvc") && !is("cbdhsvc_", "cbdhsvc"));
         let j = inventory_json("t", &[], &[], &[], &[], &s, &[("Dnscache", "network")], "t");
         assert!(
             j.contains("\"candidates_automatic_untested\": 1,") && j.contains("\"untested_automatic_list\": [\n    \"WSearch\"\n  ],"),
