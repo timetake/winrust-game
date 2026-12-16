@@ -40,6 +40,14 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
 - alpha.125：按这份名单加第 11 组 `file-sharing`（Server 服务 LanmanServer、分布式链接跟踪 TrkWks，指南里都是 OK to disable）。
   代价：别的电脑打不开本机共享的文件夹；本机去访问别人的共享照常。名单上的 IP Helper 也是 OK to disable，但它提供 Teredo，
   Xbox 联机组队的 NAT 穿透要用，所以不收；剪贴板历史（cbdhsvc）、设备互联（CDPSvc）关了会少掉 Win+V 和手机连接，先不收。
+- alpha.131：第 12 组 `autoplay`（Shell Hardware Detection，指南里 OK to disable）。代价：插入 U 盘、光盘不再弹“自动播放”框，设备照常能用。
+  alpha.127 时 CI 名单还剩 31 个，其余的这样处理：
+  - 同一份指南也是 OK to disable、但不收：AppXSvc（商店应用的安装和更新，Xbox 应用、Game Bar 都靠它）、camsvc（应用用摄像头和麦克风前的权限检查，
+    语音聊天要用）、Wcmsvc（决定连哪个网络、Wi‑Fi 自动连接）；
+  - Windows Defender 的 MDCoreSvc 属于安全，保留；
+  - docker、MSMQ、W3SVC、SQLWriter、sshd、vmms、RdAgent、WindowsAzureGuestAgent、UALSVC、AppHostSvc、Net*Activator 等是 CI 虚拟机
+    （Windows Server 加上 GitHub 装的软件）才有的服务，Windows 11 家用镜像里没有；
+  - 剩下 LanmanWorkstation、SENS、StorSvc、W32Time、WpnService、edgeupdate、WSAIFabricSvc、WSLService 还没有找到微软说可以关的依据，不动。
 - `untested_automatic_list`（alpha.123）：candidate 里每次开机都自动启动、又还不在任何 M3 组里的服务。这些是下一步最值得看的：
   开机就占内存和线程，但还没有人试过关掉它。只是一份待查名单，要先找到微软的依据才会加进组里。
 

@@ -77,7 +77,7 @@ Alt+Tab 5 次，最后自动还原，写 `switch-report.zip`。详细说明见 [
 
 在原来的 Windows 里，管理员终端（镜像要已经用第 8 项做好）：
 
-1. `rs-vhd group vhd`：列出 11 组和哪些已经关了。
+1. `rs-vhd group vhd`：列出 12 组和哪些已经关了。
 2. `rs-vhd group vhd off <组名> --yes`：在镜像里关掉一组（只改启动方式，不删文件）。一次只关一组。
 3. `rs-vhd next --yes --restart` 进镜像：登录、进一局 Valorant（Vanguard 正常）、睡眠再唤醒、检查一次更新、`rs-bench idle 60 --env physical`。
 4. 回原系统。都正常就关下一组；有问题就 `rs-vhd group vhd on <组名> --yes` 整组放回，再一个服务一个服务地关，找出是哪一个，告诉我。

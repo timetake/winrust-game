@@ -1,5 +1,8 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.131
+- M3: group 12 `autoplay` (ShellHWDetection, "OK to disable" in Microsoft's IoT Enterprise services guidance). docs/minimal.md now says what happens to the rest of alpha.127's 31 untested automatic services: three more the guidance allows are kept on purpose (Store installs, microphone and camera permissions, network choice), Defender stays, a dozen are only on the Windows Server CI VM, and eight have no Microsoft source yet. Implemented; CI only.
+
 ## 2.0.0-alpha.130
 - M5: classes for programs common on a game PC but not on CI: SmartScreen, Windows Security's tray icon, Windows Update's worker and NVIDIA's driver container stay; dllhost, conhost, backgroundTaskHost and WebView2 are hosts (what runs inside decides); Phone Link goes with its background app permission (Microsoft support: Windows background apps and your privacy); Game Bar runs only when opened. Implemented; CI only, the real list still needs the physical machine.
 

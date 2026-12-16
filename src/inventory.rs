@@ -254,6 +254,13 @@ pub const GROUPS: &[Group] = &[
         "别的电脑打不开这台电脑共享的文件夹；本机访问别人的共享不受影响（那是 Workstation 服务）",
         &["LanmanServer", "TrkWks"],
     ),
+    // alpha.131: "OK to disable" in the same guidance; left over in alpha.127's untested list
+    g(
+        "autoplay",
+        "插入 U 盘、光盘、手机时弹出“自动播放”的选择框",
+        "插入设备不再弹出自动播放框，要自己打开文件资源管理器去找；设备本身照常能用",
+        &["ShellHWDetection"],
+    ),
 ];
 
 /// One line of an image's record of what M3 turned off (`Windows\WinRust\groups.txt`): group, service, Start before.
