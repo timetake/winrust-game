@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.120（2026-12-16）
+
+- M5 排名更好用：已经有办法去掉的程序直接写怎么去（Edge 用 rs-tune 推荐档的策略、打印后台用 `rs-vhd group off printing`、
+  OneDrive 和 Teams 用启动应用开关），不再算作要写替代品的 candidate；sihost、ctfmon、RuntimeBroker、taskhostw、WmiPrvSE、
+  Windows 安全中心标为不换并写原因。剩下的 candidate 才是真正要考虑用 Rust 替换的。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.119（2026-12-16）
 
 - 13900K 大小核研究：`rs-bench idle`（`all`、abtest、baseline 都用它）记下当前电源计划里“异构线程调度策略”的两项：长时间运行的线程

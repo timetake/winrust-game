@@ -918,6 +918,22 @@ pub const STAYS: &[(&str, &str)] = &[
     ("audiodg.exe", "audio"),
     ("fontdrvhost.exe", "fonts"),
     ("vgc.exe", "Vanguard"),
+    ("sihost.exe", "shell infrastructure, runs with any shell"),
+    ("ctfmon.exe", "text input and IME"),
+    ("RuntimeBroker.exe", "permissions for Store apps"),
+    ("taskhostw.exe", "hosts scheduled tasks; trimmed by task (rs-tune)"),
+    ("WmiPrvSE.exe", "WMI, which drivers, games and anti-cheat query"),
+    ("SecurityHealthService.exe", "Windows Security"),
+];
+
+/// alpha.120: programs that are not part of NT but already have a way to go that WinRust offers, so they need no
+/// replacement: the documented policy rs-tune sets, the service group, or the startup switch.
+pub const M5_HANDLED: &[(&str, &str)] = &[
+    ("msedge.exe", "policy: rs-tune recommended stops Edge preloading and running after it is closed"),
+    ("spoolsv.exe", "service group: printing (rs-vhd group off printing)"),
+    ("OneDrive.exe", "sign-in program: its switch in Task Manager's startup apps (rs-bench startup lists it)"),
+    ("Teams.exe", "sign-in program: its switch in Task Manager's startup apps; --trim removes the preinstalled Teams"),
+    ("ms-teams.exe", "sign-in program: its switch in Task Manager's startup apps; --trim removes the preinstalled Teams"),
 ];
 
 /// The objects of a one-object-per-line array in our own JSON (`"key": [` ... `  ]`): each object's name and numbers.
@@ -948,7 +964,10 @@ pub fn m5_class(name: &str) -> String {
         Some((_, why)) => format!("stays: {why}"),
         None if is_shell(name) => "shell: WinRust's shell takes its place".into(),
         None if name.eq_ignore_ascii_case("svchost.exe") => "service host: trimmed by service (rs-vhd group)".into(),
-        None => "candidate".into(),
+        None => match M5_HANDLED.iter().find(|h| h.0.eq_ignore_ascii_case(name)) {
+            Some((_, how)) => (*how).into(),
+            None => "candidate".into(),
+        },
     }
 }
 
@@ -1304,6 +1323,9 @@ mod tests {
         let r = rank(j);
         assert!(r[1].starts_with("  explorer.exe") && r[1].ends_with("shell: WinRust's shell takes its place"), "{}", r[1]);
         assert!(r[2].contains("PhoneExperienceHost.exe") && r[2].ends_with("candidate"));
+        assert_eq!(m5_class("MSEDGE.exe"), "policy: rs-tune recommended stops Edge preloading and running after it is closed");
+        assert!(m5_class("spoolsv.exe").starts_with("service group: printing"));
+        assert!(m5_class("ctfmon.exe").starts_with("stays: text input"));
         assert!(r[3].contains("50.0 MB (2)") && r[3].contains("service host"), "{}", r[3]);
         assert_eq!(r[4], "by CPU while idle (60 s):");
         assert!(r[5].contains("310 ms (1 running)") && r[5].ends_with("stays: security"), "{}", r[5]);

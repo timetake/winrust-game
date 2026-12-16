@@ -87,4 +87,7 @@ rs-bench rank result\idle.json
 - `stays: <原因>`：NT 内核、启动链、登录、安全、DWM（DirectX 画面要经过它）、音频、Vanguard 等，不替换；
 - `shell`：WinRust 的 shell 已经替代（Explorer、开始菜单、搜索等）；
 - `service host`：svchost 里是一个个服务，按服务精简（M3 `rs-vhd group`），不整体替换；
+- 已经有办法去掉的（alpha.120）：Edge（rs-tune 推荐档的微软策略让它不预先启动、关掉后不留后台）、打印后台（`rs-vhd group off printing`）、
+  OneDrive 和 Teams（任务管理器“启动应用”里的开关；`--trim` 删预装的 Teams）。这些不用写替代品；
+- alpha.120 起 sihost、ctfmon（输入法）、RuntimeBroker、taskhostw、WmiPrvSE（驱动、游戏和反作弊都会查询 WMI）、Windows 安全中心也算 `stays`；
 - `candidate`：值得考虑。只挑排在前面、确实占内存或 CPU 的；替换以后用同一条命令量，数字没下降就不换。
