@@ -710,6 +710,30 @@ mod sys {
         s.encode_utf16().chain([0]).collect()
     }
 
+    /// alpha.119: the active plan's heterogeneous thread scheduling policies (plugged in): SCHEDPOLICY for long-running
+    /// threads and SHORTSCHEDPOLICY for short ones, in the processor subgroup (GUIDs as `powercfg /aliases` lists them;
+    /// values in Microsoft's "Configuration for hetero power scheduling" pages). -1 where the plan has no value.
+    pub fn sched_policies() -> (i64, i64) {
+        use windows_sys::Win32::System::Power::{PowerGetActiveScheme, PowerReadACValueIndex};
+        use windows_sys::core::GUID;
+        const SUB_PROCESSOR: GUID = GUID::from_u128(0x54533251_82be_4824_96c1_47b60b740d00);
+        const SCHEDPOLICY: GUID = GUID::from_u128(0x93b8b6dc_0698_4d1c_9ee4_0644e900c85d);
+        const SHORTSCHEDPOLICY: GUID = GUID::from_u128(0xbae08b81_2d5e_4688_ad6a_13243356654b);
+        unsafe {
+            let mut g: *mut GUID = null_mut();
+            if PowerGetActiveScheme(null_mut(), &mut g) != 0 || g.is_null() {
+                return (-1, -1);
+            }
+            let read = |s: &GUID| {
+                let mut v = 0u32;
+                if PowerReadACValueIndex(null_mut(), g, &SUB_PROCESSOR, s, &mut v) == 0 { v as i64 } else { -1 }
+            };
+            let r = (read(&SCHEDPOLICY), read(&SHORTSCHEDPOLICY));
+            windows_sys::Win32::Foundation::LocalFree(g.cast());
+            r
+        }
+    }
+
     /// The active power plan's friendly name (alpha.101, as rs-session's), or "unknown".
     pub fn power_plan() -> String {
         use windows_sys::Win32::System::Power::{PowerGetActiveScheme, PowerReadFriendlyName};
@@ -1040,7 +1064,7 @@ mod sys {
         let names: Vec<String> = svcs.iter().map(|s| js(s)).collect();
 
         format!(
-            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"power_plan\": {},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"top_cpu\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
+            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"power_plan\": {},\n  \"sched_policy\": {},\n  \"short_sched_policy\": {},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"top_cpu\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
             env!("CARGO_PKG_VERSION"),
             js(env),
             js(label),
@@ -1055,6 +1079,8 @@ mod sys {
             mb(p.PhysicalTotal - p.PhysicalAvailable),
             mb(p.KernelNonpaged),
             js(&power_plan()),
+            sched_policies().0,
+            sched_policies().1,
             unsafe { GetTickCount64() } / 1000,
             top.join(",\n"),
             top_cpu.join(",\n"),

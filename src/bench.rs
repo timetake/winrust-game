@@ -166,6 +166,9 @@ pub fn targets(base: &str, new: &str, boot: Option<(&str, &str)>) -> Vec<String>
     out.push(format!(
         "{met} of {all} idle targets met (METRICS.md section 1); one pair of snapshots is a hint, repeat 3 times before calling it a result"
     ));
+    if let Some(d) = sched_diff(base, new) {
+        out.insert(0, d);
+    }
     // alpha.102: a different power plan alone moves CPU and idle numbers, so say so before anyone reads the rows
     if let Some(p) = power_diff(base, new).filter(|p| p.contains(" -> ")) {
         out.insert(
@@ -546,6 +549,34 @@ pub fn power_diff(a: &str, b: &str) -> Option<String> {
     };
     let (x, y) = (plan(a)?, plan(b)?);
     Some(if x == y { format!("power plan: {x} on both") } else { format!("power plan: {x} -> {y}") })
+}
+
+/// alpha.119: Microsoft's names for the heterogeneous thread scheduling policy values (SCHEDPOLICY, SHORTSCHEDPOLICY).
+pub fn sched_name(v: f64) -> &'static str {
+    match v as i64 {
+        0 => "all processors",
+        1 => "performant processors",
+        2 => "prefer performant processors",
+        3 => "efficient processors",
+        4 => "prefer efficient processors",
+        5 => "automatic",
+        _ => "not set",
+    }
+}
+
+/// For two idle.json: the power plan's thread scheduling policies on P- and E-cores, when they differ between the
+/// sides (they decide where Windows puts a game's threads on a 13900K, so frame numbers are not comparable then).
+pub fn sched_diff(a: &str, b: &str) -> Option<String> {
+    let get = |j: &str, k: &str| json_numbers(j).into_iter().find(|(n, _)| n == k).map(|x| x.1);
+    let mut d = vec![];
+    for (k, what) in [("sched_policy", "long-running threads"), ("short_sched_policy", "short threads")] {
+        let (x, y) = (get(a, k)?, get(b, k)?);
+        if x != y {
+            d.push(format!("{what} {} -> {}", sched_name(x), sched_name(y)));
+        }
+    }
+    (!d.is_empty())
+        .then(|| format!("thread scheduling on P- and E-cores differs: {}; the two sides are not comparable for frame times", d.join(", ")))
 }
 
 /// For two startup.json (alpha.94): the sign-in programs found only in the first and only in the second, by name; and
@@ -1212,6 +1243,22 @@ mod tests {
         assert!(is_shell("topbar.exe"));
         assert!(!is_shell("sihost.exe"));
     }
+    #[test]
+    fn sched_policies() {
+        let j = |l: i32, s: i32| {
+            format!("{{\n  \"power_plan\": \"Balanced\",\n  \"sched_policy\": {l},\n  \"short_sched_policy\": {s},\n  \"uptime_s\": 9\n}}")
+        };
+        assert_eq!(sched_diff(&j(5, 5), &j(5, 5)), None);
+        assert_eq!(
+            sched_diff(&j(5, 5), &j(2, 5)).unwrap(),
+            "thread scheduling on P- and E-cores differs: long-running threads automatic -> prefer performant processors; the two sides are not comparable for frame times"
+        );
+        assert_eq!(sched_name(-1.0), "not set");
+        assert!(targets(&j(5, 5), &j(5, 4), None)[0].contains("short threads automatic -> prefer efficient processors"));
+        // files from before alpha.119 have no such numbers: nothing said
+        assert_eq!(sched_diff("{\n  \"cpus\": 4\n}", &j(1, 1)), None);
+    }
+
     #[test]
     fn in_game_targets() {
         let m =

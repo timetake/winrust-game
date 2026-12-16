@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.119（2026-12-16）
+
+- 13900K 大小核研究：`rs-bench idle`（`all`、abtest、baseline 都用它）记下当前电源计划里“异构线程调度策略”的两项：长时间运行的线程
+  （SCHEDPOLICY）和短线程（SHORTSCHEDPOLICY），取值按微软 “Configuration for hetero power scheduling” 页面
+  （全部核心、性能核、优先性能核、能效核、优先能效核、自动）。两边不同时，`targets` 和 A/B 报告第 1 段开头直接说两边的帧时间不可比。
+  只读，不改这两项。类型：**已实现，待 CI**（CI 同时核对 GUID 和 `powercfg /aliases` 一致）。
+
 ## v2.0.0-alpha.118（2026-12-16）
 
 - A/B 报告第 8 段“游戏中目标”：新命令 `rs-bench game-targets <A 边> <B 边>`，读两边游戏中的 memory 和 dwm 记录，
