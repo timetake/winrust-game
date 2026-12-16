@@ -105,6 +105,9 @@ for %%s in ("%a%" "%b%") do if exist "ab\%%~s\dwm-game.json" (
   rs-bench.exe dwm "ab\%%~s\dwm-game.json" >> "%r%"
 )
 if exist "ab\%a%\dwm-game.json" if exist "ab\%b%\dwm-game.json" rs-bench.exe diff "ab\%a%\dwm-game.json" "ab\%b%\dwm-game.json" >> "%r%"
+>> "%r%" echo.
+>> "%r%" echo == 8. in-game targets (METRICS.md section 2): %b% may not page or compose more than %a%
+rs-bench.exe game-targets "ab\%a%" "ab\%b%" >> "%r%"
 type "%r%"
 if exist ab-report.zip del ab-report.zip
 set "f="

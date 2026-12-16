@@ -829,6 +829,45 @@ pub fn dwm_summary(json: &str) -> Vec<String> {
     ]
 }
 
+/// The in-game targets of METRICS.md section 2 that two sides of an A/B can be held to, from the memory and dwm JSONs
+/// of the DPC run: WinRust's side may not read the disk for hard faults more often or more, and DWM may not use more.
+pub fn game_targets(mem: Option<(&str, &str)>, dwm: Option<(&str, &str)>) -> Vec<String> {
+    let mut out = vec![];
+    let (mut met, mut all) = (0, 0);
+    let mut row = |name: &str, x: f64, y: f64| {
+        let ok = y <= x;
+        all += 1;
+        met += ok as usize;
+        out.push(format!("{name:<26}{x:>10.1} -> {y:<10.1} target not higher: {}", if ok { "met" } else { "not met" }));
+    };
+    let pick = |pair: Option<(&str, &str)>, k: &str| {
+        let get = |t: &str| json_numbers(t).into_iter().find(|(n, _)| n == k).map(|x| x.1);
+        pair.and_then(|(a, b)| Some((get(a)?, get(b)?)))
+    };
+    for k in ["seconds_with_hard_faults", "pages_input_mb"] {
+        if let Some((x, y)) = pick(mem, k) {
+            row(k, x, y);
+        }
+    }
+    if let Some((x, y)) = pick(dwm, "cpu_pct_of_one_core") {
+        row("dwm_cpu_pct_of_one_core", x, y);
+    }
+    // only where both graphics adapters report GPU engine counters
+    if pick(dwm, "gpu_seconds").is_some_and(|(x, y)| x > 0.0 && y > 0.0)
+        && let Some((x, y)) = pick(dwm, "gpu_3d_pct")
+    {
+        row("dwm_gpu_3d_pct", x, y);
+    }
+    out.push(if all == 0 {
+        "no in-game memory or dwm files on both sides: nothing to hold to the targets".to_string()
+    } else {
+        format!(
+            "{met} of {all} in-game targets met (METRICS.md section 2); one run per side is a hint, repeat it before calling it a result"
+        )
+    });
+    out
+}
+
 /// M5: programs that are part of Windows itself and stay, with why. Replacing them would mean leaving NT, its
 /// security or the anti-cheat prerequisites behind.
 pub const STAYS: &[(&str, &str)] = &[
@@ -1173,6 +1212,27 @@ mod tests {
         assert!(is_shell("topbar.exe"));
         assert!(!is_shell("sihost.exe"));
     }
+    #[test]
+    fn in_game_targets() {
+        let m =
+            |s: usize, mb: f64| memory_report(&vec![MemSample { page_reads: 1.0, pages_input: mb * 256.0, ..Default::default() }; s], "t");
+        let d = |c: f64, g: Option<f64>| dwm_report(&[DwmSample { cpu_pct: c, gpu_3d_pct: g }], "t");
+        let (ma, mb, da, db) = (m(4, 1.0), m(2, 1.0), d(2.0, Some(3.0)), d(2.5, Some(1.0)));
+        let l = game_targets(Some((&ma, &mb)), Some((&da, &db)));
+        assert!(l[0].starts_with("seconds_with_hard_faults") && l[0].ends_with(": met"), "{l:?}");
+        assert!(l[1].starts_with("pages_input_mb") && l[1].ends_with(": met"));
+        assert!(l[2].starts_with("dwm_cpu_pct_of_one_core") && l[2].ends_with("not met"));
+        assert!(l[3].starts_with("dwm_gpu_3d_pct") && l[3].ends_with(": met"));
+        assert_eq!(
+            l[4],
+            "3 of 4 in-game targets met (METRICS.md section 2); one run per side is a hint, repeat it before calling it a result"
+        );
+        // a side whose adapter reports no GPU counters: that row is left out
+        let l = game_targets(None, Some((&da, &d(1.0, None))));
+        assert_eq!(l.len(), 2);
+        assert!(game_targets(None, None)[0].starts_with("no in-game"));
+    }
+
     #[test]
     fn dwm_numbers() {
         let s = [

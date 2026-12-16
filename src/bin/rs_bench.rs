@@ -21,8 +21,8 @@
 //!     plus not-microsoft.txt: the running drivers and services, and the switched-on sign-in programs, from other makers
 
 use winrust_game::bench::{
-    ab, boot_report, diff, dpc_summary, dwm_summary, frame_stats, js, list_diff, memory_summary, power_diff, presentmon_frames,
-    presentmon_modes, rank, replay_targets, startup_diff, targets,
+    ab, boot_report, diff, dpc_summary, dwm_summary, frame_stats, game_targets, js, list_diff, memory_summary, power_diff,
+    presentmon_frames, presentmon_modes, rank, replay_targets, startup_diff, targets,
 };
 #[cfg(windows)]
 use winrust_game::bench::{dpc_report, driver_report, dwm_report, memory_report, not_microsoft, service_report, startup_report};
@@ -211,6 +211,20 @@ fn main() {
             }
         }
         // two `all` folders, stock Windows first: METRICS.md section 1, each idle target met or not
+        // alpha.118: two A/B side folders (abtest's ab\<side>): the in-game memory and DWM targets of METRICS.md section 2
+        Some("game-targets") if args.len() >= 3 => {
+            let f = |d: &str, n: &str| std::fs::read_to_string(format!("{d}/{n}")).ok();
+            let (ma, mb) = (f(&args[1], "memory-game.json"), f(&args[2], "memory-game.json"));
+            let (da, db) = (f(&args[1], "dwm-game.json"), f(&args[2], "dwm-game.json"));
+            let pair = |a: &Option<String>, b: &Option<String>| match (a, b) {
+                (Some(x), Some(y)) => Some((x.clone(), y.clone())),
+                _ => None,
+            };
+            let (m, d) = (pair(&ma, &mb), pair(&da, &db));
+            for l in game_targets(m.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), d.as_ref().map(|(a, b)| (a.as_str(), b.as_str()))) {
+                println!("{l}");
+            }
+        }
         Some("targets") if args.len() >= 3 => {
             let f = |d: &str, n: &str| std::fs::read_to_string(format!("{d}/{n}")).ok();
             let (a, b) = (f(&args[1], "idle.json"), f(&args[2], "idle.json"));
@@ -275,7 +289,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | dpc [seconds] [--out f] | memory [seconds] [--out f] | dwm [seconds] [--out f] | rank <idle.json> | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | dpc [seconds] [--out f] | memory [seconds] [--out f] | dwm [seconds] [--out f] | rank <idle.json> | game-targets <side a> <side b> | all [seconds] [--out dir] [--label x]"
             )
         }
     }

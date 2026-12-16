@@ -52,6 +52,10 @@ DPC/ISR 延迟（alpha.106，`rs-bench dpc`，abtest 每边一次游戏中运行
 3D 引擎上的占用（PDH 的 GPU Engine 计数器，就是任务管理器里那一列的来源）。独占全屏或独立翻转时游戏的画面不经过 DWM（frames 里的
 `composed_pct` 说明是哪种），这时剩下的就是副屏、悬浮窗之类的合成开销。目标：WinRust 一边不高于原版；只看实体机。
 
+这两项的目标（alpha.118 起 abtest 报告第 8 段直接写 met / not met，`rs-bench game-targets <原版那边> <WinRust 那边>`）：
+有硬缺页读盘的秒数、读入的 MB、DWM 的 CPU、DWM 的显卡 3D 占用（两边显卡都报这项时）都不高于原版。每边只有一次运行，所以只是提示，
+结论要重复几次。
+
 排查用、不算成败的两项（alpha.79/81，rs-session 每局报告写出）：整局的 DPC + 中断占比和最忙的核（和第 1 节空闲时的同一项对比，
 明显更高说明可能是驱动），以及游戏运行时的系统计时器精度（只记录当时是多少，WinRust 不改它）。
 
