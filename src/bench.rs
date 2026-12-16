@@ -936,6 +936,18 @@ pub const M5_HANDLED: &[(&str, &str)] = &[
     ("ms-teams.exe", "sign-in program: its switch in Task Manager's startup apps; --trim removes the preinstalled Teams"),
 ];
 
+/// alpha.129: programs that are not Windows and not on a game PC unless something else put them there; on the CI VM
+/// they are the job itself. They are left out of "candidates left" so that list is only about Windows.
+pub const NOT_WINDOWS: &[(&str, &str)] = &[
+    ("Runner.Worker.exe", "GitHub Actions runner (CI only)"),
+    ("Runner.Listener.exe", "GitHub Actions runner (CI only)"),
+    ("WaAppAgent.exe", "Azure VM agent (cloud VMs only)"),
+    ("WindowsAzureGuestAgent.exe", "Azure VM agent (cloud VMs only)"),
+    ("vctip.exe", "Visual Studio telemetry, installed with Visual Studio"),
+    ("pwsh.exe", "PowerShell 7, started by the user (on CI: the job)"),
+    ("WindowsTerminal.exe", "a terminal the user opened (on CI: the job)"),
+];
+
 /// The objects of a one-object-per-line array in our own JSON (`"key": [` ... `  ]`): each object's name and numbers.
 fn entries(json: &str, key: &str) -> Vec<(String, Vec<(String, f64)>)> {
     let Some(rest) = json.split_once(&format!("\"{key}\": [")).map(|r| r.1) else { return vec![] };
@@ -966,7 +978,10 @@ pub fn m5_class(name: &str) -> String {
         None if name.eq_ignore_ascii_case("svchost.exe") => "service host: trimmed by service (rs-vhd group)".into(),
         None => match M5_HANDLED.iter().find(|h| h.0.eq_ignore_ascii_case(name)) {
             Some((_, how)) => (*how).into(),
-            None => "candidate".into(),
+            None => match NOT_WINDOWS.iter().find(|h| h.0.eq_ignore_ascii_case(name)) {
+                Some((_, what)) => format!("not Windows: {what}"),
+                None => "candidate".into(),
+            },
         },
     }
 }
@@ -1342,6 +1357,7 @@ mod tests {
         assert!(r[5].contains("310 ms (1 running)") && r[5].ends_with("stays: security"), "{}", r[5]);
         assert!(rank("{\n  \"seconds\": 5\n}")[2].contains("made before alpha.114"));
         assert_eq!(r[6], "candidates left (1): PhoneExperienceHost.exe");
+        assert_eq!(m5_class("runner.worker.exe"), "not Windows: GitHub Actions runner (CI only)");
         assert_eq!(rank("{\n  \"seconds\": 5\n}").last().unwrap(), "candidates left: none");
     }
 

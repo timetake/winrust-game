@@ -1,5 +1,8 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.129
+- M5: programs that are not Windows (GitHub runner, Azure VM agent, Visual Studio telemetry, a PowerShell or terminal the user opened) get the class `not Windows` and leave "candidates left". On the CI VM all 7 left after alpha.128 were these, so every Windows program CI can see is classed; the real replacement list needs the physical machine's idle.json. Implemented; CI only.
+
 ## 2.0.0-alpha.128
 - M5: `rs-bench rank` ends with "candidates left": the programs in its lists that are not part of NT, the shell, a service host or already handled. CI prints the whole ranking so the list on the CI VM can be read. Implemented; CI only.
 

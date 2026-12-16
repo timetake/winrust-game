@@ -106,3 +106,9 @@ rs-bench rank result\idle.json
   OneDrive 和 Teams（任务管理器“启动应用”里的开关；`--trim` 删预装的 Teams）。这些不用写替代品；
 - alpha.120 起 sihost、ctfmon（输入法）、RuntimeBroker、taskhostw、WmiPrvSE（驱动、游戏和反作弊都会查询 WMI）、Windows 安全中心也算 `stays`；
 - `candidate`：值得考虑。只挑排在前面、确实占内存或 CPU 的；替换以后用同一条命令量，数字没下降就不换。
+- `not Windows`（alpha.129）：不是 Windows 自带的，在 CI 上就是跑测试的程序本身：GitHub 运行器、Azure 虚拟机代理、Visual Studio 遥测、
+  任务自己开的 PowerShell 和终端。游戏机上一般没有，不算候选。
+
+最后一行 `candidates left`（alpha.128）列出剩下的候选。CI 虚拟机上（alpha.128 那次）剩下的 7 个全是上面这类，
+也就是说 **CI 上能看到的 Windows 程序都已经分好类，没有一个值得写 Rust 替代品**。真正的替换名单只能从实体机的
+`idle.json` 来：那里有显卡驱动的控制面板、厂商工具、手机连接、小组件等 CI 上没有的进程。
