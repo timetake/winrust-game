@@ -235,11 +235,15 @@ jobs:
           if ($LASTEXITCODE -or $ms -notmatch '(?m)^hard faults: disk read [\d.]+ times a second on average \([\d.]+ at most\), in \d+ of 2 s' -or $ms -notmatch '(?m)^memory: at least \d+ MB available') { $ms; throw 'rs-bench memory: summary lines' }
           $ms = & $b memory ci-mem.json | Out-String
           if ($ms -notmatch '(?m)^hard faults: ') { $ms; throw 'rs-bench memory <file>' }
-          # alpha.119: the GUIDs rs-bench reads the thread scheduling policies by are the ones powercfg itself lists
-          $al = powercfg /aliases | Out-String
-          foreach ($p in '54533251-82be-4824-96c1-47b60b740d00\s+SUB_PROCESSOR', '93b8b6dc-0698-4d1c-9ee4-0644e900c85d\s+SCHEDPOLICY', 'bae08b81-2d5e-4688-ad6a-13243356654b\s+SHORTSCHEDPOLICY') { if ($al -notmatch $p) { $al; throw "powercfg /aliases has no line like $p" } }
+          # alpha.119: the GUIDs rs-bench reads the thread scheduling policies by are the ones powercfg itself gives for the
+          # (hidden) aliases, and the values match what powercfg reads (/aliases leaves hidden settings out, /qh shows them)
           $ij = Get-Content allres\idle.json -Raw | ConvertFrom-Json
-          if ($ij.sched_policy -lt -1 -or $ij.sched_policy -gt 5 -or $ij.short_sched_policy -lt -1 -or $ij.short_sched_policy -gt 5) { throw "idle.json scheduling policies out of range: $($ij.sched_policy) $($ij.short_sched_policy)" }
+          foreach ($x in @(@('SCHEDPOLICY', '93b8b6dc-0698-4d1c-9ee4-0644e900c85d', $ij.sched_policy), @('SHORTSCHEDPOLICY', 'bae08b81-2d5e-4688-ad6a-13243356654b', $ij.short_sched_policy))) {
+            $q = powercfg /qh SCHEME_CURRENT SUB_PROCESSOR $x[0] | Out-String
+            if ($q -notmatch "Power Setting GUID: $($x[1])") { $q; throw "powercfg /qh $($x[0]) does not show GUID $($x[1])" }
+            $m = [regex]::Match($q, 'Current AC Power Setting Index: 0x([0-9a-f]+)')
+            if ($m.Success -and [Convert]::ToInt64($m.Groups[1].Value, 16) -ne $x[2]) { $q; throw "idle.json has $($x[2]) for $($x[0]), powercfg reads 0x$($m.Groups[1].Value)" }
+          }
           "thread scheduling policies of this VM's power plan (plugged in): long-running $($ij.sched_policy), short $($ij.short_sched_policy) (-1 = the plan has no value)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           # alpha.116: the desktop compositor's CPU and GPU 3D engine (the VM's adapter may report no GPU engine counters)
           $dj = Get-Content allres\dwm.json -Raw | ConvertFrom-Json
