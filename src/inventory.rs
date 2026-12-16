@@ -261,9 +261,6 @@ pub fn plan_on(what: &str, off: &[(String, String, u32)]) -> Vec<(String, String
     off.iter().filter(|o| o.0.eq_ignore_ascii_case(what) || o.1.eq_ignore_ascii_case(what)).cloned().collect()
 }
 
-/// What the image holds, as JSON: counts first (flat, for `rs-bench diff`), then every package, feature, capability,
-/// app and service or driver with its dependencies and what needs it.
-#[allow(clippy::too_many_arguments)]
 /// The next places to look (alpha.123): candidates (not in the minimum set) that are services, start automatically at
 /// every boot, and are in no M3 group yet, so no one has tested turning them off. Sorted by name.
 pub fn untested_automatic(svcs: &[Svc], keep: &[(&str, &str)]) -> Vec<String> {
@@ -278,6 +275,9 @@ pub fn untested_automatic(svcs: &[Svc], keep: &[(&str, &str)]) -> Vec<String> {
     v
 }
 
+/// What the image holds, as JSON: counts first (flat, for `rs-bench diff`), then every package, feature, capability,
+/// app and service or driver with its dependencies and what needs it.
+#[allow(clippy::too_many_arguments)]
 pub fn inventory_json(
     source: &str,
     packages: &[(String, String)],
