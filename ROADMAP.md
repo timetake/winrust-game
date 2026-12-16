@@ -58,7 +58,7 @@
 | # | 内容 | 现状 |
 |---|---|---|
 | 1 | 原版 Win11 与 WinRust 自动化 A/B | alpha.105：`abtest stock` / `abtest winrust` / `abtest compare`（待 CI；真实数字待实体机） |
-| 2 | 帧时间、1% Low、0.1% Low、DPC 延迟 | 帧时间三项已有（frames.cmd + `rs-bench frames`）；DPC 目前只有占比，微秒级延迟待做 |
+| 2 | 帧时间、1% Low、0.1% Low、DPC 延迟 | 帧时间三项已有（frames.cmd + `rs-bench frames`）；alpha.106 `rs-bench dpc`：DPC/ISR 每次多少微秒、最慢的驱动，进了 `all` 和 abtest（待 CI；真实数字待实体机） |
 | 3 | 双显示器 4:3 拉伸切屏 | `rs-display set/watch/restore` 已有，计 Alt+Tab 毫秒、副屏黑没黑；串成一个脚本待做；验收以你的录屏为准 |
 | 4 | 回放开启前后损耗 | alpha.105 起包含在 abtest 里（开/不开各 3 次，METRICS 第 4 节目标） |
 | 5 | 可直接下载、安装、测试、卸载的 Release | 现在是 Actions 里的 winrust-game-kit；整理成 Release 待做，发布前先问你 |

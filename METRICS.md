@@ -40,6 +40,10 @@
 两边各至少 3 次，平均值的差大于任一边组内的波动（最大减最小），写 `bigger than the spread`；否则 `within the spread`，不算结果。
 后台有负载（下载、浏览器）时也测一遍，这是精简最可能体现差别的场景。
 
+DPC/ISR 延迟（alpha.106，`rs-bench dpc`，abtest 每边一次游戏中运行）：目标是最长的单次 DPC ≤ 100 µs、ISR ≤ 25 µs，
+这是微软给驱动作者的上限（《Guidelines for Writing DPC Routines》《Example 15: Measuring DPC/ISR Time》），超过的次数和对应驱动
+写在 dpc.json 里。它说明哪个驱动可能造成卡顿，但改善它靠换驱动或改驱动设置，不靠精简系统，所以不算 WinRust 的成败指标。
+
 排查用、不算成败的两项（alpha.79/81，rs-session 每局报告写出）：整局的 DPC + 中断占比和最忙的核（和第 1 节空闲时的同一项对比，
 明显更高说明可能是驱动），以及游戏运行时的系统计时器精度（只记录当时是多少，WinRust 不改它）。
 

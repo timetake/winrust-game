@@ -631,6 +631,95 @@ pub fn boot_report(xml: &str, log: &str, version: &str) -> String {
     )
 }
 
+/// One DPC or ISR seen by `rs-bench dpc`: how long it ran and the driver its routine belongs to.
+pub struct Latency {
+    pub isr: bool,
+    pub us: f64,
+    pub driver: String,
+}
+
+/// Microsoft's limits: a DPC should run no more than 100 µs, an ISR no more than 25 µs
+/// ("Guidelines for Writing DPC Routines"; "Example 15: Measuring DPC/ISR Time").
+pub const DPC_LIMIT_US: f64 = 100.0;
+pub const ISR_LIMIT_US: f64 = 25.0;
+
+/// `rs-bench dpc` JSON: count, rate, max, 99th and 99.9th percentile and how many ran past Microsoft's limit,
+/// for DPCs and ISRs, then the drivers with the longest single run. Flat numbers at the top so `diff` compares them.
+pub fn dpc_report(secs: f64, all: &[Latency], lost: u32, version: &str) -> String {
+    let part = |isr: bool, limit: f64| {
+        let mut us: Vec<f64> = all.iter().filter(|l| l.isr == isr).map(|l| l.us).collect();
+        us.sort_by(f64::total_cmp);
+        let at = |q: f64| if us.is_empty() { 0.0 } else { us[((us.len() - 1) as f64 * q).round() as usize] };
+        let k = if isr { "isr" } else { "dpc" };
+        format!(
+            "  \"{k}_count\": {},\n  \"{k}_per_s\": {:.0},\n  \"{k}_max_us\": {:.1},\n  \"{k}_p99_us\": {:.1},\n  \"{k}_p999_us\": {:.1},\n  \"{k}_over_{limit}us\": {},\n",
+            us.len(),
+            us.len() as f64 / secs.max(0.001),
+            us.last().copied().unwrap_or(0.0),
+            at(0.99),
+            at(0.999),
+            us.iter().filter(|&&u| u > limit).count()
+        )
+    };
+    // per driver and kind: runs, longest run, runs past the limit; worst first
+    let mut by: Vec<(String, bool, usize, f64, usize)> = Vec::new();
+    for l in all {
+        let over = (l.us > if l.isr { ISR_LIMIT_US } else { DPC_LIMIT_US }) as usize;
+        match by.iter_mut().find(|b| b.0 == l.driver && b.1 == l.isr) {
+            Some(b) => (b.2, b.3, b.4) = (b.2 + 1, b.3.max(l.us), b.4 + over),
+            None => by.push((l.driver.clone(), l.isr, 1, l.us, over)),
+        }
+    }
+    by.sort_by(|a, b| b.3.total_cmp(&a.3));
+    let worst: Vec<String> = by
+        .iter()
+        .take(10)
+        .map(|b| {
+            format!(
+                "\n    {{\"driver\": {}, \"kind\": \"{}\", \"count\": {}, \"max_us\": {:.1}, \"over_limit\": {}}}",
+                js(&b.0),
+                if b.1 { "isr" } else { "dpc" },
+                b.2,
+                b.3,
+                b.4
+            )
+        })
+        .collect();
+    format!(
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"dpc\",\n  \"seconds\": {secs:.0},\n{}{}  \"events_lost\": {lost},\n  \"worst\": [{}]\n}}",
+        part(false, DPC_LIMIT_US),
+        part(true, ISR_LIMIT_US),
+        worst.concat() + if worst.is_empty() { "" } else { "\n  " }
+    )
+}
+
+/// The lines to read first in a dpc.json: the longest DPC and ISR against Microsoft's limits and the worst driver.
+pub fn dpc_summary(json: &str) -> Vec<String> {
+    let n: std::collections::HashMap<String, f64> = json_numbers(json).into_iter().collect();
+    let g = |k: &str| n.get(k).copied().unwrap_or(0.0);
+    let mut out = vec![];
+    for (k, limit) in [("dpc", DPC_LIMIT_US), ("isr", ISR_LIMIT_US)] {
+        let over = g(&format!("{k}_over_{limit}us"));
+        out.push(format!(
+            "{}: {} in {} s, longest {:.1} us, 99.9% under {:.1} us, {} over Microsoft's {limit} us limit{}",
+            k.to_uppercase(),
+            g(&format!("{k}_count")),
+            g("seconds"),
+            g(&format!("{k}_max_us")),
+            g(&format!("{k}_p999_us")),
+            over,
+            if over > 0.0 { "" } else { " (within the limit)" }
+        ));
+    }
+    if let Some(first) = json.split("\"worst\": [").nth(1).and_then(|w| w.lines().nth(1)) {
+        out.push(format!("longest single run: {}", first.trim().trim_end_matches(',')));
+    }
+    if g("events_lost") > 0.0 {
+        out.push(format!("{} events were lost: the counts are low, measure again", g("events_lost")));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -891,5 +980,30 @@ mod tests {
         assert!(is_shell("Explorer.EXE"));
         assert!(is_shell("topbar.exe"));
         assert!(!is_shell("sihost.exe"));
+    }
+    #[test]
+    fn dpc_report_numbers() {
+        let l = |isr, us, d: &str| Latency { isr, us, driver: d.into() };
+        let mut v: Vec<Latency> = (0..1000).map(|i| l(false, 5.0 + (i % 10) as f64, "ndis.sys")).collect();
+        v.push(l(false, 240.0, "nvlddmkm.sys"));
+        v.push(l(true, 3.0, "storport.sys"));
+        v.push(l(true, 30.0, "storport.sys"));
+        let j = dpc_report(10.0, &v, 0, "t");
+        let n: std::collections::HashMap<String, f64> = json_numbers(&j).into_iter().collect();
+        assert_eq!(n["dpc_count"], 1001.0);
+        assert_eq!(n["dpc_per_s"], 100.0);
+        assert_eq!(n["dpc_max_us"], 240.0);
+        assert_eq!(n["dpc_over_100us"], 1.0);
+        assert_eq!(n["isr_count"], 2.0);
+        assert_eq!(n["isr_over_25us"], 1.0);
+        assert!(n["dpc_p99_us"] <= 14.0);
+        assert!(j.contains("{\"driver\": \"nvlddmkm.sys\", \"kind\": \"dpc\", \"count\": 1, \"max_us\": 240.0, \"over_limit\": 1}"));
+        let s = dpc_summary(&j);
+        assert!(s[0].starts_with("DPC: 1001 in 10 s, longest 240.0 us"), "{s:?}");
+        assert!(s[0].ends_with("1 over Microsoft's 100 us limit"), "{s:?}");
+        assert!(s[2].contains("nvlddmkm.sys"), "{s:?}");
+        let e = dpc_report(5.0, &[], 3, "t");
+        assert!(e.contains("\"worst\": []"));
+        assert!(dpc_summary(&e).iter().any(|x| x.starts_with("3 events were lost")));
     }
 }

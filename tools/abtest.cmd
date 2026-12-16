@@ -5,7 +5,7 @@ rem   abtest winrust                the same on WinRust (the rs-vhd image, or af
 rem   abtest compare stock winrust  -> ab-report.txt and ab-report.zip (send the zip)
 rem One side: 1) the idle machine (rs-bench all: boot, idle use, DPC/interrupts, drivers, services, startup, power plan),
 rem the anti-cheat prerequisites and the displays; 2) N PresentMon runs of the game without recording; 3) N runs while
-rem rs-replay records. Every run: same route, same settings, about the same moment in the game.
+rem rs-replay records, plus one run that traces DPC/ISR run times only. Every run: same route, same settings, about the same moment in the game.
 rem   abtest <side> [runs] [game.exe] [seconds]   defaults: 3 runs, VALORANT-Win64-Shipping.exe, 60 s; 0 runs = idle only
 rem Needs frames.cmd and PresentMon next to it (as in the kit). WINRUST_IDLE sets the idle seconds (default 60).
 setlocal
@@ -31,6 +31,10 @@ rs-bench.exe --version > "%out%\version.txt"
 if "%runs%"=="0" (echo %side%: idle only, no game runs& goto done)
 echo 2/3 %side%: %runs% runs of %app% without recording
 for /l %%i in (1,1,%runs%) do call :play %%i off || exit /b 1
+rem a run of its own, so the kernel trace does not touch the frame runs
+echo   DPC/ISR run: get into the game on the same route, then press any key here
+pause > nul
+rs-bench.exe dpc %secs% --out "%out%\dpc-game.json" || exit /b 1
 echo 3/3 %side%: %runs% runs while rs-replay records (5 min buffer)
 start "rs-replay" /min rs-replay.exe run --len 5m
 rem give the recorder a few seconds to start capturing
@@ -74,6 +78,13 @@ for %%s in ("%a%" "%b%") do (
   call :ab "frames\ab-%%~s\off*.json" "frames\ab-%%~s\on*.json" --replay >> "%r%"
   if exist "ab\%%~s\replay-stop.txt" type "ab\%%~s\replay-stop.txt" >> "%r%"
 )
+>> "%r%" echo.
+>> "%r%" echo == 5. DPC/ISR run times while playing, against Microsoft's 100 us / 25 us limits
+for %%s in ("%a%" "%b%") do if exist "ab\%%~s\dpc-game.json" (
+  >> "%r%" echo %%~s:
+  rs-bench.exe dpc "ab\%%~s\dpc-game.json" >> "%r%"
+)
+if exist "ab\%a%\dpc-game.json" if exist "ab\%b%\dpc-game.json" rs-bench.exe diff "ab\%a%\dpc-game.json" "ab\%b%\dpc-game.json" >> "%r%"
 type "%r%"
 if exist ab-report.zip del ab-report.zip
 set "f="

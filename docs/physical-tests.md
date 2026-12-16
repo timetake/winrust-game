@@ -16,7 +16,9 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 2. 进 WinRust（`rs-vhd next` 重启进镜像，或 `rs-env install` 之后）：`abtest winrust`，同样做一遍。
 3. 两边都在同一个套件文件夹里时：`abtest compare stock winrust`，把 `ab-report.zip` 发我。
 
-报告里有空闲目标、两边的平均 FPS、1% Low、0.1% Low、P99、卡顿次数，以及开回放的损耗。两边电源计划不同时第一行会直接说不可比。
+每边还会多一次“只测 DPC/ISR”的游戏运行（alpha.106）：同样进游戏按任意键，测 60 秒，不录帧时间。
+
+报告里有空闲目标、两边的平均 FPS、1% Low、0.1% Low、P99、卡顿次数、开回放的损耗，以及 DPC/ISR 最长多少微秒、哪个驱动最慢。两边电源计划不同时第一行会直接说不可比。
 只要空闲对比：`abtest stock 0`。
 
 ## 只有半小时：最先做这 5 步（alpha.40）

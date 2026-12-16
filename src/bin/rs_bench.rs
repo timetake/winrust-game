@@ -9,15 +9,17 @@
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
 //! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
-//! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot and idle (60 s) into one folder,
+//! `rs-bench dpc [seconds] [--out file]` | `rs-bench dpc <dpc.json>`                                      DPC and ISR run times in microseconds (kernel trace, admin),
+//!     against Microsoft's 100 us / 25 us limits, with the drivers that ran longest
+//! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot, idle (60 s) and DPC/ISR into one folder,
 //!     plus not-microsoft.txt: the running drivers and services, and the switched-on sign-in programs, from other makers
 
 use winrust_game::bench::{
-    ab, boot_report, diff, frame_stats, js, list_diff, power_diff, presentmon_frames, presentmon_modes, replay_targets, startup_diff,
-    targets,
+    ab, boot_report, diff, dpc_summary, frame_stats, js, list_diff, power_diff, presentmon_frames, presentmon_modes, replay_targets,
+    startup_diff, targets,
 };
 #[cfg(windows)]
-use winrust_game::bench::{driver_report, not_microsoft, service_report, startup_report};
+use winrust_game::bench::{dpc_report, driver_report, not_microsoft, service_report, startup_report};
 
 fn opt(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
@@ -91,6 +93,21 @@ fn main() {
             }
             emit(&j, &args);
         }
+        // the summary lines of a saved dpc.json
+        Some("dpc") if args.get(1).is_some_and(|p| std::path::Path::new(p).is_file()) => {
+            dpc_summary(&read(&args[1])).iter().for_each(|l| println!("{l}"))
+        }
+        // DPC and ISR run times for a while (administrator prompt); the summary lines go to the screen
+        #[cfg(windows)]
+        Some("dpc") => {
+            let secs = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(30u64);
+            let (all, lost) = sys::dpc(secs).unwrap_or_else(|e| fail(&e));
+            let j = dpc_report(secs as f64, &all, lost, env!("CARGO_PKG_VERSION"));
+            emit(&j, &args);
+            for l in dpc_summary(&j) {
+                eprintln!("{l}");
+            }
+        }
         Some("boot") => {
             let (xml, log) = match opt(&args, "--file") {
                 Some(p) => (read(&p), "file"),
@@ -135,6 +152,17 @@ fn main() {
                 "idle.json",
                 &sys::idle(secs, &opt(&args, "--env").unwrap_or_else(|| "physical".into()), &opt(&args, "--label").unwrap_or_default()),
             );
+            // after the idle snapshot, not during it, so the trace does not count in the idle CPU
+            let ds = secs.min(30);
+            println!("measuring DPC and ISR run times on the idle machine for {ds} s");
+            match sys::dpc(ds) {
+                Ok((all, lost)) => {
+                    let j = dpc_report(ds as f64, &all, lost, env!("CARGO_PKG_VERSION"));
+                    put("dpc.json", &j);
+                    dpc_summary(&j).iter().for_each(|l| println!("  {l}"));
+                }
+                Err(e) => println!("dpc.json skipped: {e}"),
+            }
         }
         // two `all` folders, stock Windows first: METRICS.md section 1, each idle target met or not
         Some("targets") if args.len() >= 3 => {
@@ -153,7 +181,7 @@ fn main() {
         // two `all` folders (before and after a change, or stock Windows and the WinRust image): every file both have
         Some("diff") if args.len() >= 3 && std::path::Path::new(&args[1]).is_dir() => {
             let mut any = false;
-            for f in ["idle.json", "boot.json", "drivers.json", "services.json", "startup.json"] {
+            for f in ["idle.json", "boot.json", "drivers.json", "services.json", "startup.json", "dpc.json"] {
                 let (a, b) = (format!("{}/{f}", args[1]), format!("{}/{f}", args[2]));
                 if std::path::Path::new(&a).is_file() && std::path::Path::new(&b).is_file() {
                     println!("{f}");
@@ -639,6 +667,124 @@ mod sys {
             }
             let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
             String::from_utf16_lossy(&buf[..n])
+        }
+    }
+
+    // DPC and ISR events land here from the trace thread: (is ISR, run time in QPC ticks, routine address)
+    static SEEN: std::sync::Mutex<Vec<(bool, u64, u64)>> = std::sync::Mutex::new(Vec::new());
+
+    unsafe extern "system" fn on_event(r: *mut windows_sys::Win32::System::Diagnostics::Etw::EVENT_RECORD) {
+        // PerfInfo events (DPC class: 66 thread DPC, 68 DPC, 69 timer DPC; ISR class: 67); payload starts with
+        // InitialTime (entry time, same clock as the event time stamp) and Routine
+        const PERFINFO: u128 = 0xce1dbfb4_137e_4da6_87b0_3f59aa102cbc;
+        let r = unsafe { &*r };
+        let h = &r.EventHeader;
+        let isr = match h.EventDescriptor.Opcode {
+            66 | 68 | 69 => false,
+            67 => true,
+            _ => return,
+        };
+        let g = h.ProviderId;
+        if (g.data1, g.data2, g.data3, g.data4) != (0xce1dbfb4, 0x137e, 0x4da6, (PERFINFO as u64).to_be_bytes()) || r.UserDataLength < 16 {
+            return;
+        }
+        let d = r.UserData as *const u64;
+        let (start, routine) = unsafe { (d.read_unaligned(), d.add(1).read_unaligned()) };
+        let ticks = (h.TimeStamp as u64).saturating_sub(start);
+        SEEN.lock().unwrap().push((isr, ticks, routine));
+    }
+
+    /// The driver file a kernel address belongs to: the loaded driver with the highest base at or below it.
+    fn driver_names() -> Vec<(u64, String)> {
+        use windows_sys::Win32::System::ProcessStatus::{EnumDeviceDrivers, GetDeviceDriverBaseNameW};
+        let mut bases = vec![null_mut::<core::ffi::c_void>(); 4096];
+        let mut need = 0u32;
+        let mut out = vec![];
+        unsafe {
+            if EnumDeviceDrivers(bases.as_mut_ptr(), (bases.len() * 8) as u32, &mut need) == 0 {
+                return out;
+            }
+            for &b in &bases[..(need as usize / 8).min(bases.len())] {
+                let mut name = [0u16; 260];
+                let n = GetDeviceDriverBaseNameW(b, name.as_mut_ptr(), name.len() as u32) as usize;
+                if !b.is_null() && n > 0 {
+                    out.push((b as u64, String::from_utf16_lossy(&name[..n]).to_lowercase()));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// Every DPC and ISR for `secs` seconds, from a kernel trace session of our own (needs an administrator prompt).
+    /// Returns the run times and how many events the trace lost.
+    pub fn dpc(secs: u64) -> Result<(Vec<winrust_game::bench::Latency>, u32), String> {
+        use windows_sys::Win32::System::Diagnostics::Etw::*;
+        use windows_sys::Win32::System::Performance::QueryPerformanceFrequency;
+        let mut name: Vec<u16> = "WinRustDpc".encode_utf16().chain([0]).collect();
+        let size = size_of::<EVENT_TRACE_PROPERTIES>() + name.len() * 2;
+        let mut buf = vec![0u64; size.div_ceil(8)];
+        let p = buf.as_mut_ptr() as *mut EVENT_TRACE_PROPERTIES;
+        let fresh = |p: *mut EVENT_TRACE_PROPERTIES| unsafe {
+            std::ptr::write_bytes(p as *mut u8, 0, size);
+            (*p).Wnode.BufferSize = size as u32;
+            (*p).LoggerNameOffset = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
+        };
+        unsafe {
+            // a session left over from a run that was cut short
+            fresh(p);
+            ControlTraceW(CONTROLTRACE_HANDLE { Value: 0 }, name.as_ptr(), p, EVENT_TRACE_CONTROL_STOP);
+            fresh(p);
+            (*p).Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+            (*p).Wnode.ClientContext = 1; // QueryPerformanceCounter clock, as Microsoft's DPC/ISR example asks
+            (*p).Wnode.Guid = windows_sys::core::GUID::from_u128(0x5f0e8b1a_6c2d_4e57_9a3b_d1c4e2f70a61); // our own, not SystemTraceControlGuid
+            (*p).LogFileMode = EVENT_TRACE_REAL_TIME_MODE | EVENT_TRACE_SYSTEM_LOGGER_MODE;
+            (*p).EnableFlags = EVENT_TRACE_FLAG_DPC | EVENT_TRACE_FLAG_INTERRUPT;
+            (*p).BufferSize = 1024;
+            (*p).MinimumBuffers = 64;
+            (*p).MaximumBuffers = 512;
+            (*p).FlushTimer = 1;
+            let mut h = CONTROLTRACE_HANDLE { Value: 0 };
+            match StartTraceW(&mut h, name.as_ptr(), p) {
+                0 => {}
+                5 => return Err("starting the kernel trace was refused: run rs-bench from an administrator prompt".into()),
+                e => return Err(format!("starting the kernel trace failed (error {e})")),
+            }
+            SEEN.lock().unwrap().clear();
+            let mut log: EVENT_TRACE_LOGFILEW = std::mem::zeroed();
+            log.LoggerName = name.as_mut_ptr();
+            log.Anonymous1.ProcessTraceMode =
+                PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
+            log.Anonymous2.EventRecordCallback = Some(on_event);
+            let t = OpenTraceW(&mut log);
+            let reader = std::thread::spawn(move || ProcessTrace(&t, 1, null(), null()));
+            std::thread::sleep(std::time::Duration::from_secs(secs));
+            fresh(p);
+            ControlTraceW(h, null(), p, EVENT_TRACE_CONTROL_STOP);
+            let lost = (*p).EventsLost + (*p).RealTimeBuffersLost;
+            let _ = reader.join();
+            CloseTrace(t);
+            let mut f = 0i64;
+            QueryPerformanceFrequency(&mut f);
+            let drivers = driver_names();
+            let seen = std::mem::take(&mut *SEEN.lock().unwrap());
+            if seen.is_empty() {
+                return Err("the kernel trace ran but delivered no DPC or ISR events".into());
+            }
+            // addresses read as 0 or below every driver when Windows hides them: say unknown
+            let owner = |a: u64| match drivers.partition_point(|d| d.0 <= a) {
+                i if i == 0 || a == 0 => "unknown".to_string(),
+                i => drivers[i - 1].1.clone(),
+            };
+            let out = seen
+                .into_iter()
+                .map(|(isr, ticks, routine)| winrust_game::bench::Latency {
+                    isr,
+                    us: ticks as f64 * 1e6 / f.max(1) as f64,
+                    driver: owner(routine),
+                })
+                .collect();
+            Ok((out, lost))
         }
     }
 

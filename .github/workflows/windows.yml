@@ -213,6 +213,15 @@ jobs:
           # alpha.101: and the active power plan by name
           if (-not $ij.power_plan -or $ij.power_plan -eq 'unknown') { throw "idle.json power_plan: $($ij.power_plan)" }
           "power plan on this VM: $($ij.power_plan)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.106: DPC/ISR run times from our own kernel trace session; plausible microseconds and named drivers
+          $dj = Get-Content allres\dpc.json -Raw | ConvertFrom-Json
+          if (-not ($dj.dpc_count -gt 0 -and $dj.dpc_max_us -gt 0 -and $dj.dpc_max_us -lt 1000000 -and $dj.dpc_p99_us -le $dj.dpc_max_us)) { $dj | ConvertTo-Json; throw 'rs-bench dpc: implausible DPC numbers' }
+          if (-not (@($dj.worst) | Where-Object { $_.driver -match '\.(sys|dll|exe)$' })) { $dj.worst | ConvertTo-Json; throw 'rs-bench dpc: no DPC was traced to a driver file' }
+          "DPC on this VM (5 s idle): $($dj.dpc_count) DPCs, longest $($dj.dpc_max_us) us, 99.9% under $($dj.dpc_p999_us) us; $($dj.isr_count) ISRs, longest $($dj.isr_max_us) us; worst $($dj.worst[0].driver); lost $($dj.events_lost)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          $ds = & $b dpc 2 --out ci-dpc.json 2>&1 | Out-String
+          if ($LASTEXITCODE -or $ds -notmatch '(?m)^DPC: \d+ in 2 s, longest' -or $ds -notmatch '(?m)^ISR: ') { $ds; throw 'rs-bench dpc: summary lines' }
+          $dd = & $b diff allres\dpc.json ci-dpc.json | Out-String
+          if ($dd -notmatch 'dpc_max_us') { $dd; throw 'rs-bench diff: dpc.json numbers' }
           # alpha.97: and the switched-on sign-in programs, counted the same as startup.json
           $nt = [int]((@($nm) -match '^startup on, not from Microsoft: (\d+)$')[0] -replace '\D', '')
           if ($nt -ne (Get-Content allres\startup.json -Raw | ConvertFrom-Json).on_not_microsoft) { throw "not-microsoft.txt startup: $nt" }
@@ -566,12 +575,14 @@ jobs:
             if ($LASTEXITCODE -or -not (Test-Path "target\release\ab\$side\system\idle.json") -or -not (Test-Path "target\release\ab\$side\system\anti-cheat.txt")) { $o; throw "abtest.cmd $side" }
           }
           Remove-Item Env:WINRUST_IDLE
+          # alpha.106: the idle DPC traces stand in for the in-game DPC/ISR run
+          foreach ($side in 'ci-a', 'ci-b') { Copy-Item "target\release\ab\$side\system\dpc.json" "target\release\ab\$side\dpc-game.json" }
           foreach ($p in 'ci-a\off1', 'ci-a\off2', 'ci-a\on1', 'ci-a\on2', 'ci-b\on1', 'ci-b\on2') { New-Item -ItemType Directory -Force (Split-Path "target\release\frames\ab-$p") | Out-Null; Copy-Item frames.json "target\release\frames\ab-$p.json" }
           foreach ($p in 'ci-b\off1', 'ci-b\off2') { & target\release\rs-bench.exe frames pm8.csv --app game.exe --out "target\release\frames\ab-$p.json" }
           $o = cmd /c "target\release\abtest.cmd compare ci-a ci-b" 2>&1
           if ($LASTEXITCODE) { $o; throw 'abtest.cmd compare' }
           $r = Get-Content target\release\ab-report.txt
-          $need = '^\d+ of \d+ idle targets met', '^== 2\. game frames without recording', '^avg_fps .*bigger than the spread$', '\(2 vs 2 runs\)', '^== 4\. what recording costs on ci-b', '^recording costs -?[\d.]+% of the average FPS'
+          $need = '^\d+ of \d+ idle targets met', '^== 2\. game frames without recording', '^avg_fps .*bigger than the spread$', '\(2 vs 2 runs\)', '^== 4\. what recording costs on ci-b', '^recording costs -?[\d.]+% of the average FPS', '^== 5\. DPC/ISR run times while playing', '^DPC: \d+ in 3 s, longest [\d.]+ us', '^ISR: \d+ in 3 s', '^dpc_max_us'
           foreach ($n in $need) { if (-not ($r | Select-String $n)) { $r; throw "ab-report.txt has no line like: $n" } }
           if (-not (Test-Path target\release\ab-report.zip)) { throw 'abtest.cmd compare: no zip' }
           $o = cmd /c "target\release\abtest.cmd compare ci-a nope" 2>&1

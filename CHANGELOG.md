@@ -1,5 +1,14 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.106（2026-12-16）
+
+- DPC/ISR 延迟（你 12-16 列的第 2 项）：新命令 `rs-bench dpc [秒]`（管理员），开一个自己的内核跟踪会话（ETW，不用系统唯一的
+  NT Kernel Logger，不影响别的工具），记下每个 DPC 和 ISR 跑了多少微秒（事件时间减 DPC 进入时间，QPC 时钟），写出个数、每秒次数、
+  最长、99%、99.9%、超过微软上限的次数，以及单次最长的 10 个驱动。上限来自微软文档：DPC 不超过 100 µs、ISR 不超过 25 µs
+  （《Guidelines for Writing DPC Routines》《Example 15: Measuring DPC/ISR Time》）。`rs-bench all` 在空闲测量之后加测
+  最多 30 秒写 dpc.json（不和空闲 CPU 同时测）；`abtest` 每边多一次只测 DPC 的游戏运行（不和帧时间同时测），报告第 5 节两边对比。
+  只读。类型：**已实现，待 CI**（CI 虚拟机上要测到 DPC、并能对上驱动文件）；你电脑上的数字和哪个驱动慢待实体机。
+
 ## v2.0.0-alpha.105（2026-12-16）
 
 - 实体机 A/B（你 12-16 列的第 1、4 项）：套件里新增 `abtest.cmd`，原版 Win11 对 WinRust 三条命令：`abtest stock`、`abtest winrust`、
