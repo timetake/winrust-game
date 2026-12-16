@@ -308,7 +308,7 @@ if (-not (($inv.service_list | Where-Object name -eq 'RpcEptMapper').needed_by -
 # alpha.110 (M2): the starting minimum set; rs-tune's keep list is in it, and what a kept service needs is kept with the reason
 if (-not ($inv.must_keep -gt 50 -and $inv.candidates -gt 0)) { throw "rs-vhd inventory: must_keep $($inv.must_keep), candidates $($inv.candidates)" }
 $kept = @{}; foreach ($k in $inv.must_keep_list) { $kept[$k[0]] = $k[1] }
-if ($kept['RpcSs'] -ne 'system' -or $kept['RpcEptMapper'] -notmatch '^needed by ' -or $kept['Audiosrv'] -ne 'audio') { $inv.must_keep_list | ConvertTo-Json -Compress | Write-Host; throw 'rs-vhd inventory: keep reasons' }
+if ($kept['RpcSs'] -ne 'system' -or $kept['RpcEptMapper'] -notmatch "^needed by |Don't disable" -or $kept['Audiosrv'] -ne 'audio') { $inv.must_keep_list | ConvertTo-Json -Compress | Write-Host; throw 'rs-vhd inventory: keep reasons' }
 if ($inv.candidate_list -contains 'RpcSs' -or ($inv.must_keep + $inv.candidates) -ne ($inv.services + $inv.drivers)) { throw 'rs-vhd inventory: kept and candidates do not add up' }
 # alpha.124: Microsoft's "Don't disable" services are in the minimum set with that reason
 if ($kept['EventLog'] -notmatch "Don't disable|^needed by " -or $inv.untested_automatic_list -contains 'EventLog' -or $inv.untested_automatic_list -contains 'CryptSvc') { throw "rs-vhd inventory: EventLog kept as '$($kept['EventLog'])'" }
