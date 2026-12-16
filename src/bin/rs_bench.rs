@@ -11,15 +11,17 @@
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
 //! `rs-bench dpc [seconds] [--out file]` | `rs-bench dpc <dpc.json>`                                      DPC and ISR run times in microseconds (kernel trace, admin),
 //!     against Microsoft's 100 us / 25 us limits, with the drivers that ran longest
+//! `rs-bench memory [seconds] [--out file]` | `rs-bench memory <memory.json>`   hard page faults (disk reads), pages written out,
+//!     available, standby and committed memory, one sample a second (PDH Memory counters; no administrator needed)
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot, idle (60 s) and DPC/ISR into one folder,
 //!     plus not-microsoft.txt: the running drivers and services, and the switched-on sign-in programs, from other makers
 
 use winrust_game::bench::{
-    ab, boot_report, diff, dpc_summary, frame_stats, js, list_diff, power_diff, presentmon_frames, presentmon_modes, replay_targets,
-    startup_diff, targets,
+    ab, boot_report, diff, dpc_summary, frame_stats, js, list_diff, memory_summary, power_diff, presentmon_frames, presentmon_modes,
+    replay_targets, startup_diff, targets,
 };
 #[cfg(windows)]
-use winrust_game::bench::{dpc_report, driver_report, not_microsoft, service_report, startup_report};
+use winrust_game::bench::{dpc_report, driver_report, memory_report, not_microsoft, service_report, startup_report};
 
 fn opt(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
@@ -108,6 +110,16 @@ fn main() {
                 eprintln!("{l}");
             }
         }
+        Some("memory") if args.get(1).is_some_and(|p| std::path::Path::new(p).is_file()) => {
+            memory_summary(&read(&args[1])).iter().for_each(|l| println!("{l}"))
+        }
+        #[cfg(windows)]
+        Some("memory") => {
+            let secs = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(30u64);
+            let j = memory_report(&sys::memory(secs).unwrap_or_else(|e| fail(&e)), env!("CARGO_PKG_VERSION"));
+            emit(&j, &args);
+            memory_summary(&j).iter().for_each(|l| eprintln!("{l}"));
+        }
         Some("boot") => {
             let (xml, log) = match opt(&args, "--file") {
                 Some(p) => (read(&p), "file"),
@@ -163,6 +175,15 @@ fn main() {
                 }
                 Err(e) => println!("dpc.json skipped: {e}"),
             }
+            println!("measuring memory and hard page faults on the idle machine for {ds} s");
+            match sys::memory(ds) {
+                Ok(m) => {
+                    let j = memory_report(&m, env!("CARGO_PKG_VERSION"));
+                    put("memory.json", &j);
+                    memory_summary(&j).iter().for_each(|l| println!("  {l}"));
+                }
+                Err(e) => println!("memory.json skipped: {e}"),
+            }
         }
         // two `all` folders, stock Windows first: METRICS.md section 1, each idle target met or not
         Some("targets") if args.len() >= 3 => {
@@ -181,7 +202,7 @@ fn main() {
         // two `all` folders (before and after a change, or stock Windows and the WinRust image): every file both have
         Some("diff") if args.len() >= 3 && std::path::Path::new(&args[1]).is_dir() => {
             let mut any = false;
-            for f in ["idle.json", "boot.json", "drivers.json", "services.json", "startup.json", "dpc.json"] {
+            for f in ["idle.json", "boot.json", "drivers.json", "services.json", "startup.json", "dpc.json", "memory.json"] {
                 let (a, b) = (format!("{}/{f}", args[1]), format!("{}/{f}", args[2]));
                 if std::path::Path::new(&a).is_file() && std::path::Path::new(&b).is_file() {
                     println!("{f}");
@@ -229,7 +250,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | dpc [seconds] [--out f] | memory [seconds] [--out f] | all [seconds] [--out dir] [--label x]"
             )
         }
     }
@@ -718,6 +739,63 @@ mod sys {
 
     /// Every DPC and ISR for `secs` seconds, from a kernel trace session of our own (needs an administrator prompt).
     /// Returns the run times and how many events the trace lost.
+    /// One sample a second for `secs` seconds of the Memory object's counters, by their English names (any display language).
+    pub fn memory(secs: u64) -> Result<Vec<winrust_game::bench::MemSample>, String> {
+        use windows_sys::Win32::System::Performance::*;
+        const PATHS: [&str; 9] = [
+            r"\Memory\Page Reads/sec",
+            r"\Memory\Pages Input/sec",
+            r"\Memory\Pages Output/sec",
+            r"\Memory\Available Bytes",
+            r"\Memory\Standby Cache Core Bytes",
+            r"\Memory\Standby Cache Normal Priority Bytes",
+            r"\Memory\Standby Cache Reserve Bytes",
+            r"\Memory\Modified Page List Bytes",
+            r"\Memory\Committed Bytes",
+        ];
+        let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let mut q: PDH_HQUERY = std::ptr::null_mut();
+        if unsafe { PdhOpenQueryW(std::ptr::null(), 0, &mut q) } != 0 {
+            return Err("PdhOpenQuery failed".into());
+        }
+        let mut c = [std::ptr::null_mut(); 9];
+        for (i, p) in PATHS.iter().enumerate() {
+            let r = unsafe { PdhAddEnglishCounterW(q, w(p).as_ptr(), 0, &mut c[i]) };
+            if r != 0 {
+                unsafe { PdhCloseQuery(q) };
+                return Err(format!("{p}: PDH error {r:#x}"));
+            }
+        }
+        // rates need two collections; the first only sets the start
+        unsafe { PdhCollectQueryData(q) };
+        let mut all = vec![];
+        for _ in 0..secs {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            unsafe { PdhCollectQueryData(q) };
+            let v: Vec<f64> = c
+                .iter()
+                .map(|&h| {
+                    let mut out = PDH_FMT_COUNTERVALUE::default();
+                    unsafe {
+                        PdhGetFormattedCounterValue(h, PDH_FMT_DOUBLE, std::ptr::null_mut(), &mut out);
+                        out.Anonymous.doubleValue
+                    }
+                })
+                .collect();
+            all.push(winrust_game::bench::MemSample {
+                page_reads: v[0],
+                pages_input: v[1],
+                pages_output: v[2],
+                available: v[3],
+                standby: v[4] + v[5] + v[6],
+                modified: v[7],
+                committed: v[8],
+            });
+        }
+        unsafe { PdhCloseQuery(q) };
+        Ok(all)
+    }
+
     pub fn dpc(secs: u64) -> Result<(Vec<winrust_game::bench::Latency>, u32), String> {
         use windows_sys::Win32::System::Diagnostics::Etw::*;
         use windows_sys::Win32::System::Performance::QueryPerformanceFrequency;

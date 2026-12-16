@@ -44,6 +44,10 @@ DPC/ISR 延迟（alpha.106，`rs-bench dpc`，abtest 每边一次游戏中运行
 这是微软给驱动作者的上限（《Guidelines for Writing DPC Routines》《Example 15: Measuring DPC/ISR Time》），超过的次数和对应驱动
 写在 dpc.json 里。它说明哪个驱动可能造成卡顿，但改善它靠换驱动或改驱动设置，不靠精简系统，所以不算 WinRust 的成败指标。
 
+内存和换页（alpha.112，`rs-bench memory`，abtest 和 DPC 那一次同时测）：每秒一次读微软 Memory 计数器。主要看
+`Page Reads/sec`（为解决硬缺页而读盘的次数，微软说明里称它是“造成全系统延迟的那类缺页的主要指标”）在游戏中有几秒不为 0、
+总共读进多少 MB，以及最低可用内存和待机缓存。目标：WinRust 一边游戏中的硬缺页读盘秒数和读入量不高于原版；数字只在实体机上有意义。
+
 排查用、不算成败的两项（alpha.79/81，rs-session 每局报告写出）：整局的 DPC + 中断占比和最忙的核（和第 1 节空闲时的同一项对比，
 明显更高说明可能是驱动），以及游戏运行时的系统计时器精度（只记录当时是多少，WinRust 不改它）。
 

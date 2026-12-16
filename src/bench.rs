@@ -720,6 +720,71 @@ pub fn dpc_summary(json: &str) -> Vec<String> {
     out
 }
 
+/// One second of the system's memory counters (PDH, Memory object; Microsoft's descriptions in docs/physical-tests.md).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MemSample {
+    /// Page Reads/sec: disk reads to resolve hard page faults, "a primary indicator of the kinds of faults that cause
+    /// system-wide delays"
+    pub page_reads: f64,
+    /// Pages Input/sec: pages those reads brought in
+    pub pages_input: f64,
+    /// Pages Output/sec: pages written to disk to free memory
+    pub pages_output: f64,
+    pub available: f64,
+    pub standby: f64,
+    pub modified: f64,
+    pub committed: f64,
+}
+
+/// Memory and paging over a run, as flat JSON: how often and how much the disk was read for hard faults, and how much
+/// memory was free and on standby. Hard faults during a game are what can stall a frame; standby is the cache Windows
+/// gives back first.
+pub fn memory_report(all: &[MemSample], version: &str) -> String {
+    let n = all.len().max(1) as f64;
+    let mb = 1024.0 * 1024.0;
+    let sum = |f: fn(&MemSample) -> f64| all.iter().map(f).sum::<f64>();
+    let max = |f: fn(&MemSample) -> f64| all.iter().map(f).fold(0.0, f64::max);
+    let min = |f: fn(&MemSample) -> f64| all.iter().map(f).fold(f64::INFINITY, f64::min);
+    let min = |f| if all.is_empty() { 0.0 } else { min(f) };
+    format!(
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"memory\",\n  \"seconds\": {},\n  \"page_reads_per_s\": {:.1},\n  \"page_reads_max_per_s\": {:.0},\n  \"seconds_with_hard_faults\": {},\n  \"pages_input_per_s\": {:.1},\n  \"pages_input_mb\": {:.1},\n  \"pages_output_mb\": {:.1},\n  \"available_min_mb\": {:.0},\n  \"standby_min_mb\": {:.0},\n  \"modified_max_mb\": {:.0},\n  \"committed_max_mb\": {:.0}\n}}",
+        all.len(),
+        sum(|m| m.page_reads) / n,
+        max(|m| m.page_reads),
+        all.iter().filter(|m| m.page_reads >= 1.0).count(),
+        sum(|m| m.pages_input) / n,
+        sum(|m| m.pages_input) * 4096.0 / mb,
+        sum(|m| m.pages_output) * 4096.0 / mb,
+        min(|m| m.available) / mb,
+        min(|m| m.standby) / mb,
+        max(|m| m.modified) / mb,
+        max(|m| m.committed) / mb
+    )
+}
+
+/// Plain lines for a memory JSON.
+pub fn memory_summary(json: &str) -> Vec<String> {
+    let n: std::collections::HashMap<String, f64> = json_numbers(json).into_iter().collect();
+    let g = |k: &str| n.get(k).copied().unwrap_or(0.0);
+    vec![
+        format!(
+            "hard faults: disk read {:.1} times a second on average ({} at most), in {} of {} s; {:.1} MB read in, {:.1} MB written out",
+            g("page_reads_per_s"),
+            g("page_reads_max_per_s"),
+            g("seconds_with_hard_faults"),
+            g("seconds"),
+            g("pages_input_mb"),
+            g("pages_output_mb")
+        ),
+        format!(
+            "memory: at least {} MB available ({} MB of it standby cache), committed at most {} MB",
+            g("available_min_mb"),
+            g("standby_min_mb"),
+            g("committed_max_mb")
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -981,6 +1046,33 @@ mod tests {
         assert!(is_shell("topbar.exe"));
         assert!(!is_shell("sihost.exe"));
     }
+    #[test]
+    fn memory_report_numbers() {
+        use super::*;
+        let mb = 1024.0 * 1024.0;
+        let m = |r: f64, avail: f64| MemSample {
+            page_reads: r,
+            pages_input: r * 4.0,
+            pages_output: 0.0,
+            available: avail * mb,
+            standby: avail * mb / 2.0,
+            modified: 10.0 * mb,
+            committed: 8000.0 * mb,
+        };
+        let j = memory_report(&[m(0.0, 9000.0), m(2.0, 8000.0), m(10.0, 8500.0), m(0.5, 9000.0)], "t");
+        let n: std::collections::HashMap<String, f64> = json_numbers(&j).into_iter().collect();
+        assert_eq!(n["seconds"], 4.0);
+        assert_eq!(n["seconds_with_hard_faults"], 2.0);
+        assert_eq!(n["page_reads_max_per_s"], 10.0);
+        assert_eq!(n["available_min_mb"], 8000.0);
+        assert_eq!(n["standby_min_mb"], 4000.0);
+        assert!((n["pages_input_mb"] - 50.0 * 4096.0 / mb).abs() < 0.06);
+        let s = memory_summary(&j);
+        assert!(s[0].starts_with("hard faults: disk read 3.1 times a second on average (10 at most), in 2 of 4 s"), "{}", s[0]);
+        assert_eq!(s[1], "memory: at least 8000 MB available (4000 MB of it standby cache), committed at most 8000 MB");
+        assert!(memory_report(&[], "t").contains("\"seconds\": 0"));
+    }
+
     #[test]
     fn dpc_report_numbers() {
         let l = |isr, us, d: &str| Latency { isr, us, driver: d.into() };
