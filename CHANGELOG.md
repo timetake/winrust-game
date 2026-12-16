@@ -12,14 +12,14 @@
   预装应用加 Family Safety（2026 年 11 月宣布计划移除）和 Mixed Reality Portal（24H2 已移除，只有旧镜像带着）；
   可选功能加 Telnet Client（2026 年 11 月弃用；默认就是关的，只在镜像里开着时关掉）；按需功能加 WMIC（24H2 起不再提供）。
   **不收** VBScript：虽然已弃用，但旧游戏安装包的 MSI 里还在用 VBScript 自定义动作，删了可能装不上游戏，微软自己目前也默认保留。
-  类型：**已实现，待 CI**；镜像里不存在的项自动跳过。
+  类型：**已实现，CI 验证**；镜像里不存在的项自动跳过。
 
 ## v2.0.0-alpha.114（2026-12-16）
 
 - M5 第一步（先量再换）：`rs-bench idle`（和 `all`、abtest）的 idle.json 多 `top_cpu`：空闲期间每个程序用了多少 CPU 毫秒，
   同名进程合计。新命令 `rs-bench rank <idle.json>` 按内存和空闲 CPU 排出程序，每个标明：**stays**（NT 内核、启动、安全、DWM、
   音频、Vanguard 等，不换，写原因）、**shell**（WinRust 的 shell 已经替代）、**service host**（按服务精简，用 M3 的 `rs-vhd group`）、
-  **candidate**（值得量和考虑用 Rust 替换）。只在排在前面的 candidate 里挑替换对象。类型：**已实现，待 CI**；排名要用你电脑上的 idle.json。
+  **candidate**（值得量和考虑用 Rust 替换）。只在排在前面的 candidate 里挑替换对象。类型：**已实现，CI 验证**；排名要用你电脑上的 idle.json。
 - `rs-bench memory` 修正：每秒只要有一次硬缺页读盘就算一秒（之前不足 1 次/秒的不算）。
 
 ## v2.0.0-alpha.113（2026-12-16）
@@ -27,13 +27,13 @@
 - 13900K 大小核（路线图性能研究一项）：`rs-session --ecores`，和 `--eco` / `--eco-list` 一起用。在大小核 CPU 上，被降为效率模式的
   后台程序同时用微软的 CPU Sets 接口（SetProcessDefaultCpuSets）限定只在能效核上跑，切回前台、游戏结束或 `rs-session restore`
   时解除。游戏进程、反作弊、声音和语音照旧不碰。不在 `--all` 里，等实测有用再加。非大小核 CPU 上只打印一行说明。
-  类型：**已实现，待 CI**（CI 虚拟机不是大小核，只验证开关和提示）；对 1% Low 有没有帮助要在你的 13900K 上 A/B。
+  类型：**已实现，CI 验证**（CI 虚拟机不是大小核，只验证开关和提示）；对 1% Low 有没有帮助要在你的 13900K 上 A/B。
 
 ## v2.0.0-alpha.112（2026-12-16）
 
 - 内存和换页（路线图性能研究一项）：`rs-bench memory [秒] [--out 文件]` 每秒读一次微软 Memory 计数器（硬缺页读盘次数和页数、
   写出页数、可用内存、待机缓存、已修改页、已提交内存），不需要管理员；`rs-bench memory <文件>` 打印两行摘要。`rs-bench all`
-  多一个 memory.json；`abtest` 在测 DPC 的那一次游戏里同时测，报告多第 6 段并对比两边。类型：**已实现，待 CI**；结论要实体机。
+  多一个 memory.json；`abtest` 在测 DPC 的那一次游戏里同时测，报告多第 6 段并对比两边。类型：**已实现，CI 验证**；结论要实体机。
 
 ## v2.0.0-alpha.111（2026-12-16）
 
