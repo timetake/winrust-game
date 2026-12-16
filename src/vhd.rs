@@ -352,6 +352,21 @@ pub fn groups_opt(v: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// alpha.127 `verify`: the groups build.txt says were turned off at build time, each with how many of its services the
+/// image's `Windows\WinRust\groups.txt` still records as off. None when build.txt names no groups.
+pub fn groups_report(manifest: &str, off: &str) -> Option<String> {
+    let list = manifest.lines().find_map(|l| l.strip_prefix("groups "))?;
+    let off = crate::inventory::parse_off(off);
+    let parts: Vec<String> = list
+        .split(',')
+        .map(|g| match off.iter().filter(|o| o.0 == g).count() {
+            0 => format!("{g} (none recorded off now: turned back on, or nothing in it to turn off)"),
+            n => format!("{g} ({n} service(s) off)"),
+        })
+        .collect();
+    Some(format!("service groups turned off at build time: {}", parts.join(", ")))
+}
+
 /// Each promised program against what is in the image now (None: missing). Empty when all match.
 pub fn verify_tools(promised: &[Tool], found: &[(String, Option<Tool>)]) -> Vec<String> {
     let mut bad = vec![];
@@ -493,6 +508,11 @@ mod tests {
         assert_eq!(groups_opt("Printing, fax-phone,printing").unwrap(), s(&["printing", "fax-phone"]));
         assert_eq!(groups_opt("printing,nosuch").unwrap_err(), "no group nosuch (rs-vhd group <dir> lists them)");
         assert!(groups_opt(" , ").is_err());
+        assert_eq!(groups_report("trim no\n", ""), None);
+        assert_eq!(
+            groups_report("groups printing,fax-phone\n", "printing Spooler 2\nprinting PrintNotify 3\n").unwrap(),
+            "service groups turned off at build time: printing (2 service(s) off), fax-phone (none recorded off now: turned back on, or nothing in it to turn off)"
+        );
         let (add, notes) = like_args(&(m2.clone() + "drivers host\n"), &[], me);
         assert_eq!((add, notes), (s(&["--index", "1", "--setup", "safe", "--host-drivers"]), vec![]));
         let (add, notes) = like_args(&(m.clone() + "drivers folder\n"), &s(&["--index", "2"]), me);
