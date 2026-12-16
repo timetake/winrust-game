@@ -42,7 +42,7 @@ bcdedit /displayorder {id} /addlast
 
 ## v1.1：第一次开机前离线删预装应用（`--trim`）
 
-在 `create` 后面加 `--trim`。DISM 离线删下面 17 个，**全部来自微软自己的清单**：
+在 `create` 后面加 `--trim`。DISM 离线删下面 19 个，**全部来自微软自己的清单**：
 [Policy-Based Removal of Pre-installed Microsoft Store Apps](https://support.microsoft.com/en-us/servicing/os/windows/docs/2025/08/policy-based-removal-of-pre-installed-microsoft-store-apps)
 （Windows 11 25H2 的组策略可以删的 25 个应用）。
 
@@ -52,6 +52,7 @@ bcdedit /displayorder {id} /addlast
 | 反馈中心、Microsoft 365 入口、新版 Outlook、Teams、Copilot、Clipchamp | 会自启或常驻后台的应用 |
 | 快速助手 | 远程协助工具，不用就少一个远程入口 |
 | 地图、提示、Cortana、3D 查看器（2.0.0-alpha.17） | 微软弃用清单上的应用（Deprecated features：地图 2025 年 4 月、提示 2023 年 11 月、Cortana 2023 年 6 月弃用；3D 查看器 2026 年 7 月从商店下架）；新镜像里可能本来就没有 |
+| 家庭安全、混合现实门户（2.0.0-alpha.115） | 微软弃用清单：家庭安全 2026 年 11 月宣布计划移除；混合现实 24H2 已移除，只有旧镜像带着 |
 
 **保留**（同一清单上也能删，但游戏或日常要用）：Xbox 应用、Xbox 身份提供程序、游戏栏相关、照片、画图、记事本、计算器、终端、
 截图、相机、媒体播放器；商店本身不在清单上，也保留。删掉的写在 VHDX 根目录 `WinRustGame-removed-apps.txt`，都能从商店装回。
@@ -63,6 +64,9 @@ bcdedit /displayorder {id} /addlast
 | 关掉（可再打开） | Windows PowerShell 2.0 引擎 | 1709 起弃用；2025 年 8 月起 Windows 11 24H2 不再带 |
 | 删（可从可选功能装回） | 步骤记录器 | 2023 年 11 月弃用，将来移除 |
 | 删（可从可选功能装回） | 写字板 | 24H2 起移除（只有旧镜像里有） |
+| 关掉（可再打开，2.0.0-alpha.115） | Telnet 客户端 | 2026 年 11 月弃用；默认本来就关，只在镜像里开着时关掉 |
+| 删（2.0.0-alpha.115） | WMIC | 已弃用，24H2 起不再提供（只有旧镜像里有） |
+| **不删** | VBScript | 已弃用，但旧游戏安装包还在用，删了可能装不上游戏 |
 
 数学输入面板、工作文件夹、XPS 打印机找不到弃用说明，保留。来源：Deprecated features / Removed features in the Windows client（learn.microsoft.com）。
 
