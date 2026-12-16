@@ -306,12 +306,25 @@ pub fn plan_on(what: &str, off: &[(String, String, u32)]) -> Vec<(String, String
 
 /// The next places to look (alpha.123): candidates (not in the minimum set) that are services, start automatically at
 /// every boot, and are in no M3 group yet, so no one has tested turning them off. Sorted by name.
+/// alpha.132: services the same guidance allows turning off that WinRust keeps on purpose, with why (docs/minimal.md).
+/// They leave the untested list, which then holds only services nobody has decided about.
+pub const KEPT_ON_PURPOSE: &[(&str, &str)] = &[
+    ("AppXSvc", "installs and updates Store apps, the Xbox app and Game Bar among them"),
+    ("camsvc", "checks apps' camera and microphone permission; voice chat needs it"),
+    ("Wcmsvc", "chooses the network to connect to, Wi-Fi auto-connect"),
+    ("iphlpsvc", "Teredo, which Xbox party NAT traversal uses"),
+    ("cbdhsvc", "clipboard history (Win+V)"),
+    ("CDPSvc", "connected devices, Phone Link"),
+    ("MDCoreSvc", "Microsoft Defender"),
+];
+
 pub fn untested_automatic(svcs: &[Svc], keep: &[(&str, &str)]) -> Vec<String> {
     let (_, rest) = min_set(svcs, keep);
     let mut v: Vec<String> = svcs
         .iter()
         .filter(|s| !s.driver() && s.start == 2 && rest.contains(&s.name))
         .filter(|s| !GROUPS.iter().any(|g| g.services.iter().any(|n| is(&s.name, n))))
+        .filter(|s| !KEPT_ON_PURPOSE.iter().any(|k| is(&s.name, k.0)))
         .map(|s| s.name.clone())
         .collect();
     v.sort_by_key(|n| n.to_ascii_lowercase());
@@ -482,9 +495,12 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
             svc("Beep", 1, 2),
             svc("EventLog", 0x20, 2),
             svc("WpnUserService_3f2a1", 0xe0, 2),
+            svc("cbdhsvc_d7bad", 0xe0, 2),
+            svc("AppXSvc", 0x20, 2),
         ];
         // Spooler is in the printing group, Fax is not automatic, Dnscache is kept, Beep is a driver
         // EventLog and the per-user WpnUserService instance are Microsoft's "Don't disable"
+        // AppXSvc and the per-user clipboard instance are kept on purpose
         assert_eq!(untested_automatic(&s, &[("Dnscache", "network")]), ["WSearch"]);
         let (k, _) = min_set(&s, &[]);
         assert!(k.contains(&("WpnUserService_3f2a1".into(), "Microsoft IoT Enterprise services guidance: Don't disable".into())));

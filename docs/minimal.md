@@ -48,6 +48,8 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
   - docker、MSMQ、W3SVC、SQLWriter、sshd、vmms、RdAgent、WindowsAzureGuestAgent、UALSVC、AppHostSvc、Net*Activator 等是 CI 虚拟机
     （Windows Server 加上 GitHub 装的软件）才有的服务，Windows 11 家用镜像里没有；
   - 剩下 LanmanWorkstation、SENS、StorSvc、W32Time、WpnService、edgeupdate、WSAIFabricSvc、WSLService 还没有找到微软说可以关的依据，不动。
+  - alpha.132 起这些“故意保留”的（上面三个，加上 IP Helper、剪贴板历史、设备互联、Defender）写进 src/inventory.rs 的 `KEPT_ON_PURPOSE`，
+    不再出现在未测名单里，名单只剩还没人决定过的服务。
 - `untested_automatic_list`（alpha.123）：candidate 里每次开机都自动启动、又还不在任何 M3 组里的服务。这些是下一步最值得看的：
   开机就占内存和线程，但还没有人试过关掉它。只是一份待查名单，要先找到微软的依据才会加进组里。
 

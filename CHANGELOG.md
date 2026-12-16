@@ -1,5 +1,8 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.132
+- M1/M3: `KEPT_ON_PURPOSE` in src/inventory.rs lists the services Microsoft's guidance allows turning off that WinRust keeps on purpose (AppXSvc, camsvc, Wcmsvc, IP Helper, clipboard history, connected devices, Defender), each with why. They leave `untested_automatic_list`, which now holds only services nobody has decided about. Implemented; CI only.
+
 ## 2.0.0-alpha.131
 - M3: group 12 `autoplay` (ShellHWDetection, "OK to disable" in Microsoft's IoT Enterprise services guidance). docs/minimal.md now says what happens to the rest of alpha.127's 31 untested automatic services: three more the guidance allows are kept on purpose (Store installs, microphone and camera permissions, network choice), Defender stays, a dozen are only on the Windows Server CI VM, and eight have no Microsoft source yet. Implemented; CI only.
 

@@ -307,7 +307,7 @@ if ($inv.candidate_list -contains 'RpcSs' -or ($inv.must_keep + $inv.candidates)
 # alpha.124: Microsoft's "Don't disable" services are in the minimum set with that reason
 if ($kept['EventLog'] -notmatch "Don't disable|^needed by " -or $inv.untested_automatic_list -contains 'EventLog' -or $inv.untested_automatic_list -contains 'CryptSvc') { throw "rs-vhd inventory: EventLog kept as '$($kept['EventLog'])'" }
 # alpha.123: automatic candidates no group covers yet; Spooler is in the printing group, so it is never listed
-if ($inv.candidates_automatic_untested -ne @($inv.untested_automatic_list).Count -or $inv.untested_automatic_list -contains 'Spooler' -or $inv.untested_automatic_list -contains 'RpcSs') { throw "rs-vhd inventory: untested list ($($inv.candidates_automatic_untested))" }
+if ($inv.candidates_automatic_untested -ne @($inv.untested_automatic_list).Count -or $inv.untested_automatic_list -contains 'Spooler' -or $inv.untested_automatic_list -contains 'RpcSs' -or $inv.untested_automatic_list -contains 'AppXSvc' -or $inv.untested_automatic_list -contains 'MDCoreSvc') { throw "rs-vhd inventory: untested list ($($inv.candidates_automatic_untested))" }
 Write-Host "automatic services no group has tested yet: $($inv.untested_automatic_list -join ', ')"
 $invLine = "inventory of this VM: $($inv.packages) packages, $($inv.features) features ($($inv.features_enabled) on), $($inv.capabilities) capabilities, $($inv.services) services, $($inv.drivers) drivers ($($inv.drivers_boot_or_system) at boot/system); $($inv.missing_dependencies) dependencies point at nothing; minimum set to start from: $($inv.must_keep) kept, $($inv.candidates) candidates ($($inv.candidates_automatic_untested) automatic services in no group yet)"
 Write-Host $invLine
