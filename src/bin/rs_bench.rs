@@ -711,7 +711,7 @@ mod sys {
     }
 
     /// alpha.119: the active plan's heterogeneous thread scheduling policies (plugged in): SCHEDPOLICY for long-running
-    /// threads and SHORTSCHEDPOLICY for short ones, in the processor subgroup (GUIDs as `powercfg /aliases` lists them;
+    /// threads and SHORTSCHEDPOLICY for short ones, in the processor subgroup (GUIDs as `powercfg /qh` shows them;
     /// values in Microsoft's "Configuration for hetero power scheduling" pages). -1 where the plan has no value.
     pub fn sched_policies() -> (i64, i64) {
         use windows_sys::Win32::System::Power::{PowerGetActiveScheme, PowerReadACValueIndex};
