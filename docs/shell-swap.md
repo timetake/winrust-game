@@ -25,9 +25,10 @@ WinRust.exe rollback --yes                                     全部还原，Ex
 
 还原内容（CI 上逐项核对过）：全部 259 个服务的启动方式、Winlogon 的 Shell 和 AutoRestartShell、rs-overlay 登录任务、
 SearchHost 的拦截、文件夹默认打开方式。WinRust 安装时还会改 PcaSvc、InventorySvc、lfsvc、cbdhsvc、DoSvc 的启动方式和
-svchost 拆分阈值，这些也记在它的日志里一并还原。
+svchost 拆分阈值，这些也记在它的日志里一并还原。其中 DoSvc（传递优化）在微软 IoT Enterprise 服务指南里标的是 Don't disable，
+这是 WinRust 上游安装程序的改动，不是 rs-tune 的。
 
-和 `rs-tune` 一起用时：两边都可能改 PcaSvc、InventorySvc、lfsvc、WSearch。**按相反顺序还原**（后装的先还原），
+和 `rs-tune` 一起用时：两边都可能改 PcaSvc、lfsvc、WSearch（alpha.134 起 rs-tune 不再动 InventorySvc）。**按相反顺序还原**（后装的先还原），
 每边日志里记的才是对方改之前的值。
 
 ## CI 结果（Windows Server 虚拟机，无显卡，只证明能用和方向，不是性能结论）

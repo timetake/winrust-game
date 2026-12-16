@@ -228,7 +228,7 @@ Write-Host 'deploy check: captured WIM matches its .sha256, a damaged copy refus
 New-Item -ItemType Directory img\Windows\System32\config -Force | Out-Null
 reg save HKLM\SYSTEM img\Windows\System32\config\SYSTEM /y | Out-Null
 reg save HKLM\SOFTWARE img\Windows\System32\config\SOFTWARE /y | Out-Null
-$svcs = 'dmwappushservice', 'edgeupdate', 'edgeupdatem', 'RemoteRegistry', 'TrkWks', 'wisvc'
+$svcs = 'dmwappushservice', 'edgeupdate', 'edgeupdatem', 'RemoteRegistry', 'MapsBroker', 'TrkWks', 'wisvc'
 $live0 = $svcs | ForEach-Object { "$_=$((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$_" -Name Start -ErrorAction SilentlyContinue).Start)" }
 $code = V @('tune-image', "$PWD\img") vhd-tune-dry.txt
 if ($code -ne 2) { throw "tune-image without --yes exited with $code (expected 2)" }
@@ -237,12 +237,12 @@ if ($code) { throw "tune-image exited with $code" }
 reg load HKLM\CHK_SYS "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
 reg load HKLM\CHK_SOFT "$PWD\img\Windows\System32\config\SOFTWARE" | Out-Null
 try {
-  $want = @{ dmwappushservice = 4; TrkWks = 3; wisvc = 4 }
+  $want = @{ MapsBroker = 4; TrkWks = 3; wisvc = 4 }
   # alpha.133: Microsoft marks these "Don't disable"; tune-image must leave them as the image had them
-  foreach ($n in 'edgeupdate', 'edgeupdatem', 'RemoteRegistry') {
+  foreach ($n in 'edgeupdate', 'edgeupdatem', 'RemoteRegistry', 'dmwappushservice') {
     $v = (Get-ItemProperty "HKLM:\CHK_SYS\ControlSet001\Services\$n" -Name Start -ErrorAction SilentlyContinue).Start
     $l = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$n" -Name Start -ErrorAction SilentlyContinue).Start
-    if ($v -ne $l) { throw "offline $n Start is $v, the image had $l (Microsoft: Don't disable)" }
+    if ($v -ne $l) { throw "offline $n Start is $v, the image had $l (rs-tune has no source to change it)" }
   }
   foreach ($n in $want.Keys) {
     $v = (Get-ItemProperty "HKLM:\CHK_SYS\ControlSet001\Services\$n" -Name Start -ErrorAction SilentlyContinue).Start

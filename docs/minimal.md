@@ -41,6 +41,9 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
   核对时发现 rs-tune 一直在关其中 4 个：远程注册表（RemoteRegistry）、Edge 更新（edgeupdate、edgeupdatem）、SysMain。
   这 4 项没有依据，已从 rs-tune 删掉，离线镜像测试也改成检查它们保持原样。**如果你之前在自己电脑上跑过 rs-tune，
   `rs-tune restore` 会把它们放回去**；之后再跑 rs-tune 不会再动它们。错误报告（WerSvc）只是设回“手动”（它本来的默认），不算关掉，保留。
+- alpha.134：rs-tune 剩下的服务逐个对那份指南：WAP 推送（dmwappushservice）和推荐的疑难解答（TroubleshootingSvc）写的是 No guidance，
+  兼容性清点（InventorySvc）指南里没有，三个都删掉。现在 rs-tune 关的 14 个服务在指南里全是 OK to disable（`OK_TO_DISABLE`，测试会检查），
+  另外只有 WerSvc 设回它默认的“手动”。
 - alpha.125：按这份名单加第 11 组 `file-sharing`（Server 服务 LanmanServer、分布式链接跟踪 TrkWks，指南里都是 OK to disable）。
   代价：别的电脑打不开本机共享的文件夹；本机去访问别人的共享照常。名单上的 IP Helper 也是 OK to disable，但它提供 Teredo，
   Xbox 联机组队的 NAT 穿透要用，所以不收；剪贴板历史（cbdhsvc）、设备互联（CDPSvc）关了会少掉 Win+V 和手机连接，先不收。

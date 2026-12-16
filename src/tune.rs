@@ -44,20 +44,37 @@ use Tier::*;
 
 // alpha.133: RemoteRegistry, edgeupdate, edgeupdatem and SysMain left this list. Microsoft's IoT Enterprise services
 // guidance marks all four "Don't disable" (src/inventory.rs DONT_DISABLE), so turning them off had no source.
+// alpha.134: dmwappushservice and TroubleshootingSvc ("No guidance" there) and InventorySvc (not on the page) left too.
+// Every service left is "OK to disable" on that page (OK_TO_DISABLE below), except WerSvc, which only goes back to
+// Manual, its default.
+pub const OK_TO_DISABLE: &[&str] = &[
+    "DiagTrack",
+    "MapsBroker",
+    "RetailDemo",
+    "wisvc",
+    "AJRouter",
+    "Fax",
+    "PcaSvc",
+    "TrkWks",
+    "lfsvc",
+    "WSearch",
+    "Spooler",
+    "stisvc",
+    "CDPSvc",
+    "WbioSrvc",
+];
+
 pub const SERVICES: &[Svc] = &[
     s("DiagTrack", Safe, "disabled", "遥测上传，后台常驻", "无"),
-    s("dmwappushservice", Safe, "disabled", "遥测用的 WAP 推送路由", "无"),
     s("MapsBroker", Safe, "disabled", "离线地图后台下载", "离线地图不自动更新"),
     s("RetailDemo", Safe, "disabled", "商店展示机模式", "无"),
     s("wisvc", Safe, "disabled", "Windows 预览体验计划", "不能加入预览体验计划"),
     s("AJRouter", Safe, "disabled", "AllJoyn 物联网路由", "无"),
     s("Fax", Safe, "disabled", "传真", "不能收发传真"),
     s("WerSvc", Safe, "demand", "错误报告；改成用到时才启动", "无"),
-    s("TroubleshootingSvc", Safe, "disabled", "推荐的疑难解答，后台扫描", "不再自动推荐疑难解答"),
     s("PcaSvc", Recommended, "demand", "程序兼容性助手，监视每个启动的程序", "老程序出问题时不再弹兼容性提示"),
     s("TrkWks", Recommended, "demand", "跟踪 NTFS 文件移动的链接", "移动文件后旧快捷方式可能找不到目标"),
     s("lfsvc", Recommended, "demand", "定位服务常驻", "需要定位的应用第一次会慢一点"),
-    s("InventorySvc", Recommended, "demand", "兼容性评估清点，定期扫描", "无"),
     s("WSearch", Aggressive, "disabled", "搜索索引，后台读盘和占内存", "开始菜单和资源管理器搜索变慢，Outlook 搜索不能用"),
     s("Spooler", Aggressive, "disabled", "打印后台处理", "不能打印"),
     s("stisvc", Aggressive, "demand", "扫描仪和相机导入", "扫描仪第一次用会慢一点"),
@@ -357,6 +374,9 @@ mod tests {
         names.sort();
         names.dedup();
         assert_eq!(names.len(), SERVICES.len(), "a service is listed twice");
+        for s in SERVICES.iter().filter(|s| s.name != "WerSvc") {
+            assert!(OK_TO_DISABLE.contains(&s.name), "{}: not \"OK to disable\" in Microsoft's guidance", s.name);
+        }
         for s in SERVICES.iter().filter(|s| s.to == "disabled") {
             assert!(
                 !crate::inventory::DONT_DISABLE.iter().any(|d| d.eq_ignore_ascii_case(s.name)),

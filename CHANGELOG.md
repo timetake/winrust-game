@@ -1,5 +1,8 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.134
+- Fix: rs-tune no longer touches dmwappushservice or TroubleshootingSvc ("No guidance" in Microsoft's IoT Enterprise services guidance) or InventorySvc (not on that page). Every service rs-tune still changes is "OK to disable" there (`OK_TO_DISABLE`, checked by a test), apart from WerSvc, which only goes back to Manual, its default. `rs-tune restore` undoes earlier runs. Implemented; CI only.
+
 ## 2.0.0-alpha.133
 - Fix: `DONT_DISABLE` now holds the whole "Don't disable" column of Microsoft's IoT Enterprise services guidance, 91 services; alpha.124 had taken only 16.
 - Fix: rs-tune no longer turns off RemoteRegistry, edgeupdate, edgeupdatem (Recommended) or SysMain (Aggressive). The same page marks all four "Don't disable", so those changes had no source. A test keeps rs-tune from disabling anything on that list, and the offline image test checks the three it would have touched stay as the image had them. Anyone who ran rs-tune before: `rs-tune restore` puts them back. Implemented; CI only.
