@@ -182,7 +182,30 @@ pub fn targets(base: &str, new: &str, boot: Option<(&str, &str)>) -> Vec<String>
 pub fn ab(a: &[String], b: &[String]) -> Vec<String> {
     let (av, bv): (Vec<_>, Vec<_>) = (a.iter().map(|t| json_numbers(t)).collect(), b.iter().map(|t| json_numbers(t)).collect());
     let Some(first) = av.first() else { return vec![] };
-    let mut out = vec![format!(
+    let mut out = vec![];
+    // alpha.104: runs recorded on different power plans (frames.cmd writes the plan) are not comparable
+    let plan = |j: &String| -> Option<String> {
+        let rest = j.split_once("\"power_plan\": \"")?.1;
+        Some(rest[..rest.find('"')?].to_string())
+    };
+    let plans = |v: &[String]| -> Vec<String> {
+        let mut p: Vec<String> = v.iter().filter_map(plan).collect();
+        p.sort();
+        p.dedup();
+        p
+    };
+    let (pa, pb) = (plans(a), plans(b));
+    let mut all: Vec<&String> = pa.iter().chain(&pb).collect();
+    all.sort();
+    all.dedup();
+    if all.len() > 1 {
+        out.push(format!(
+            "power plans differ across the runs (A: {}; B: {}): not comparable, record all runs on the same plan",
+            pa.join(", "),
+            pb.join(", ")
+        ));
+    }
+    out.push(format!(
         "{:<22}{:>11}{:>11}{:>9}{:>9}{:>9}  ({} vs {} runs)",
         "metric",
         "A mean",
@@ -192,7 +215,7 @@ pub fn ab(a: &[String], b: &[String]) -> Vec<String> {
         "B range",
         a.len(),
         b.len()
-    )];
+    ));
     for (k, _) in first {
         let pick = |v: &[Vec<(String, f64)>]| -> Option<Vec<f64>> { v.iter().map(|f| f.iter().find(|x| x.0 == *k).map(|x| x.1)).collect() };
         let (Some(x), Some(y)) = (pick(&av), pick(&bv)) else { continue };
@@ -783,6 +806,18 @@ mod tests {
             not_microsoft("startup", &startup_report(&st, "t")),
             vec!["startup on, not from Microsoft: 1", "  Steam  (Valve)  s.exe"]
         );
+    }
+
+    #[test]
+    fn ab_power_plans() {
+        let f = |p: &str| format!("{{\n  \"kind\": \"frames\",\n  \"power_plan\": \"{p}\",\n  \"avg_fps\": 100.0\n}}");
+        let x = ab(&[f("Balanced")], &[f("High performance")]);
+        assert_eq!(
+            x[0],
+            "power plans differ across the runs (A: Balanced; B: High performance): not comparable, record all runs on the same plan"
+        );
+        assert!(ab(&[f("Balanced")], &[f("Balanced")])[0].starts_with("metric"));
+        assert!(ab(&["{\"avg_fps\": 1.0}".to_string()], &[f("Balanced")])[0].starts_with("metric"));
     }
 
     #[test]

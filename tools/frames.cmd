@@ -24,5 +24,6 @@ for %%d in ("%name%") do if not exist "%%~dpd" md "%%~dpd"
 echo recording %app% for %secs% s with %pm%: play the same route each time
 "%pm%" --process_name "%app%" --timed %secs% --terminate_after_timed --output_file "%name%.csv" --no_console_stats > nul
 if not exist "%name%.csv" (echo PresentMon wrote no %name%.csv& exit /b 1)
-rs-bench.exe frames "%name%.csv" --app "%app%" --out "%name%.json" || exit /b 1
+rem --plan-now: the power plan this run was recorded on goes into the JSON; ab warns when the runs differ (alpha.104)
+rs-bench.exe frames "%name%.csv" --app "%app%" --plan-now --out "%name%.json" || exit /b 1
 type "%name%.json"

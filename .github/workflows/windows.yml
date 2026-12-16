@@ -134,6 +134,14 @@ jobs:
           $f = Get-Content frames.json -Raw | ConvertFrom-Json
           if ($f.frames -ne 1000 -or $f.low1_fps -ne 25 -or $f.stutters -ne 10) { throw "rs-bench frames: $($f | ConvertTo-Json -Compress)" }
           if ($null -ne $f.input_latency_ms -or $f.composed_pct -ne 1 -or $f.display_latency_ms -ne 5 -or $f.present_modes.'Hardware: Independent Flip' -ne 99) { throw "rs-bench frames modes: $($f | ConvertTo-Json -Compress)" }
+          # alpha.104: --plan-now writes the power plan; a run on another plan makes ab say the runs are not comparable
+          & $b frames pm.csv --app game.exe --plan-now --out frames-plan.json
+          $fp = Get-Content frames-plan.json -Raw | ConvertFrom-Json
+          if (-not $fp.power_plan -or $fp.power_plan -eq 'unknown' -or $fp.frames -ne 1000) { throw "rs-bench frames --plan-now: $($fp | ConvertTo-Json -Compress)" }
+          (Get-Content frames-plan.json -Raw) -replace '"power_plan": "[^"]*"', '"power_plan": "Other plan"' | Set-Content frames-other.json
+          $abp = & $b ab frames-plan.json vs frames-other.json
+          if (-not ($abp[0] -match '^power plans differ across the runs')) { $abp; throw 'rs-bench ab: different power plans (alpha.104)' }
+          if ((& $b ab frames-plan.json vs frames-plan.json)[0] -notmatch '^metric') { throw 'rs-bench ab: same power plan should not warn' }
           & $b diff ci-idle.json ci-idle.json
           # A/B over repeated runs: the same file on both sides is never a result
           $abo = & $b ab frames.json frames.json vs frames.json frames.json

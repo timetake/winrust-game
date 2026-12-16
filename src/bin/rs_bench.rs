@@ -78,7 +78,17 @@ fn main() {
         }
         Some("frames") => {
             let path = args.get(1).unwrap_or_else(|| fail("frames needs a PresentMon CSV"));
-            emit(&frames_json(path, opt(&args, "--app").as_deref()), &args);
+            let mut j = frames_json(path, opt(&args, "--app").as_deref());
+            // --plan-now (alpha.104, frames.cmd right after PresentMon): the power plan the run was recorded on
+            #[cfg(windows)]
+            if args.iter().any(|a| a == "--plan-now") {
+                j = j.replacen(
+                    "\"kind\": \"frames\",\n",
+                    &format!("\"kind\": \"frames\",\n  \"power_plan\": {},\n", js(&sys::power_plan())),
+                    1,
+                );
+            }
+            emit(&j, &args);
         }
         Some("boot") => {
             let (xml, log) = match opt(&args, "--file") {
@@ -190,7 +200,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | all [seconds] [--out dir] [--label x]"
             )
         }
     }
@@ -612,7 +622,7 @@ mod sys {
     }
 
     /// The active power plan's friendly name (alpha.101, as rs-session's), or "unknown".
-    fn power_plan() -> String {
+    pub fn power_plan() -> String {
         use windows_sys::Win32::System::Power::{PowerGetActiveScheme, PowerReadFriendlyName};
         unsafe {
             let mut g: *mut windows_sys::core::GUID = null_mut();

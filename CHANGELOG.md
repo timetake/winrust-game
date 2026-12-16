@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.104（2026-12-16）
+
+- v1.3：frames.cmd 每录完一次 PresentMon 就把当时的电源计划写进那次的 JSON（`rs-bench frames --plan-now`）；`rs-bench ab`
+  （以及 baseline.cmd 生成的 ab.txt、ab-replay.txt）发现 A、B 两组里电源计划不一样时，第一行直接说不可比。电源计划不同本身
+  就会改变 FPS 和 1% Low，不提示的话会把计划的差别当成优化的效果。只读。类型：**已实现，待 CI**。
+
 ## v2.0.0-alpha.103（2026-12-16）
 
 - v1.4：`rs-display status` 末尾加一行系统是否允许撕裂（IDXGIFactory5::CheckFeatureSupport 的 DXGI_FEATURE_PRESENT_ALLOW_TEARING；
