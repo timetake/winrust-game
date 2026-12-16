@@ -21,6 +21,11 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 报告里有空闲目标、两边的平均 FPS、1% Low、0.1% Low、P99、卡顿次数、开回放的损耗，以及 DPC/ISR 最长多少微秒、哪个驱动最慢。两边电源计划不同时第一行会直接说不可比。
 只要空闲对比：`abtest stock 0`。
 
+## 双屏 4:3 切屏：一条命令（alpha.107）
+
+在套件文件夹里运行 `switchtest`（不需要管理员），手机同时拍主屏和副屏。它分三段（对照、拉伸、保持比例），每段提示你进游戏
+Alt+Tab 5 次，最后自动还原，写 `switch-report.zip`。详细说明见 [display-test.md](display-test.md) 的 E 节。
+
 ## 只有半小时：最先做这 5 步（alpha.40）
 
 都在套件文件夹里开终端，管理员只有第 1、5 步需要。做完发我两个 zip 和手机录像。

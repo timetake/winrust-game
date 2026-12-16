@@ -8,6 +8,7 @@
 //! `rs-display status`             every active display: desktop size, signal, scaling, and HDR on or off (alpha.83)
 //! `rs-display modes`              desktop sizes the primary display offers
 //! `rs-display set 1280x960`       primary desktop to that size, stretched (the original is saved first)
+//! `rs-display set 1280x960 --keep-aspect`   the same, but 4:3 kept with bars at the sides instead of stretched (alpha.107)
 //! `rs-display restore`            back to the saved configuration
 //! `rs-display watch [--secs N]`   (v1.4) until Ctrl+C or N seconds: every display configuration change, with the time
 //!     and, per display, what changed. A SIGNAL change is a monitor going black (the flicker); a desktop, place or
@@ -542,10 +543,18 @@ mod win {
                     let s = unsafe { &mut c.1[j].Anonymous.sourceMode };
                     (s.position.x, s.position.y, s.width, s.height) = (views[k].x, views[k].y, views[k].w, views[k].h);
                 }
-                c.0[p].targetInfo.scaling = DISPLAYCONFIG_SCALING_STRETCHED;
+                // --keep-aspect (alpha.107): the GPU keeps 4:3 and puts bars at the sides instead of stretching; the signal
+                // stays native either way, so Alt+Tab has no mode change in both
+                let keep = args.iter().any(|a| a == "--keep-aspect");
+                c.0[p].targetInfo.scaling =
+                    if keep { DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX } else { DISPLAYCONFIG_SCALING_STRETCHED };
                 let ms = apply(&c)?;
                 let after = query()?;
-                println!("primary desktop {w}x{h} ({}), stretched; applied in {ms} ms", aspect(w, h));
+                println!(
+                    "primary desktop {w}x{h} ({}), {}; applied in {ms} ms",
+                    aspect(w, h),
+                    if keep { "aspect kept (bars at the sides)" } else { "stretched" }
+                );
                 for k in moved {
                     println!("{}: desktop moved to stay next to the primary display", gdi_name(&c.0[k]));
                 }
@@ -586,7 +595,7 @@ mod win {
                 compare(&before, &query()?);
             }
             _ => {
-                eprintln!("usage: rs-display status | modes | set <width>x<height> | restore | watch [--secs N]");
+                eprintln!("usage: rs-display status | modes | set <width>x<height> [--keep-aspect] | restore | watch [--secs N]");
                 return Ok(2);
             }
         }
