@@ -77,7 +77,7 @@
 
 | # | 内容 | CI 能验证 | 只能实机 |
 |---|---|---|---|
-| M1 | 组件清单和依赖图：从官方镜像离线读出全部包、功能、能力、预装应用、服务（含依赖的服务）和驱动（启动类型），生成依赖图。alpha.109 `rs-vhd inventory`（CI 验证） | 读取完整、依赖图和镜像一致 | 对 Win11 官方镜像跑一次（挂载即可，不改系统） |
+| M1 | 组件清单和依赖图：从官方镜像离线读出全部包、功能、能力、预装应用、服务（含依赖的服务）和驱动（启动类型），生成依赖图。alpha.109 `rs-vhd inventory`（CI 验证）；alpha.123 列出还没分组测过的自动启动服务（待 CI） | 读取完整、依赖图和镜像一致 | 对 Win11 官方镜像跑一次（挂载即可，不改系统） |
 | M2 | 最小启动集合：必须保留的清单（启动链、登录、WDDM/DirectX、音频、网络、输入、Vanguard 及其安全前提、更新服务栈），每项写依据。alpha.110 起点：`must_keep_list` / `candidate_list`（CI 验证，见 docs/minimal.md） | 清单里的每项在镜像中存在、依赖闭合 | 开机、登录、进游戏 |
 | M3 | 按组移除、逐组验证：每次删一组生成一个镜像版本，记下删了什么、为什么。alpha.111 `rs-vhd group`：10 组，每项出自微软 IoT Enterprise 服务指南的 OK to disable，先关不删，可按组或按单个放回（CI 验证，见 docs/minimal.md）；alpha.117 `group vhd` 直接改 rs-vhd 做的镜像，不用自己挂载（CI 验证）；alpha.121 `create --groups` 做镜像时一起关，build.txt 记下、--like 重复（待 CI） | 离线删除成功、镜像健康检查通过 | 开机、游戏、Vanguard、睡眠、更新；坏了二分定位 |
 | M4 | 深度离线精简：rs-vhd --trim 从预装应用扩到包和能力。alpha.115 第一步：按微软弃用/移除清单加 Family Safety、Mixed Reality Portal、Telnet Client、WMIC，VBScript 写明不收的原因（CI 验证，见 docs/minimal.md）；alpha.122 第二步：Paint 3D、Application Guard（待 CI） | 同 M3 | 同 M3 |

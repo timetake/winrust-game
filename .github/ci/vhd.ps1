@@ -304,7 +304,10 @@ if (-not ($inv.must_keep -gt 50 -and $inv.candidates -gt 0)) { throw "rs-vhd inv
 $kept = @{}; foreach ($k in $inv.must_keep_list) { $kept[$k[0]] = $k[1] }
 if ($kept['RpcSs'] -ne 'system' -or $kept['RpcEptMapper'] -notmatch '^needed by ' -or $kept['Audiosrv'] -ne 'audio') { $inv.must_keep_list | ConvertTo-Json -Compress | Write-Host; throw 'rs-vhd inventory: keep reasons' }
 if ($inv.candidate_list -contains 'RpcSs' -or ($inv.must_keep + $inv.candidates) -ne ($inv.services + $inv.drivers)) { throw 'rs-vhd inventory: kept and candidates do not add up' }
-$invLine = "inventory of this VM: $($inv.packages) packages, $($inv.features) features ($($inv.features_enabled) on), $($inv.capabilities) capabilities, $($inv.services) services, $($inv.drivers) drivers ($($inv.drivers_boot_or_system) at boot/system); $($inv.missing_dependencies) dependencies point at nothing; minimum set to start from: $($inv.must_keep) kept, $($inv.candidates) candidates"
+# alpha.123: automatic candidates no group covers yet; Spooler is in the printing group, so it is never listed
+if ($inv.candidates_automatic_untested -ne @($inv.untested_automatic_list).Count -or $inv.untested_automatic_list -contains 'Spooler' -or $inv.untested_automatic_list -contains 'RpcSs') { throw "rs-vhd inventory: untested list ($($inv.candidates_automatic_untested))" }
+Write-Host "automatic services no group has tested yet: $($inv.untested_automatic_list -join ', ')"
+$invLine = "inventory of this VM: $($inv.packages) packages, $($inv.features) features ($($inv.features_enabled) on), $($inv.capabilities) capabilities, $($inv.services) services, $($inv.drivers) drivers ($($inv.drivers_boot_or_system) at boot/system); $($inv.missing_dependencies) dependencies point at nothing; minimum set to start from: $($inv.must_keep) kept, $($inv.candidates) candidates ($($inv.candidates_automatic_untested) automatic services in no group yet)"
 Write-Host $invLine
 
 @"

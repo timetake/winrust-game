@@ -264,6 +264,20 @@ pub fn plan_on(what: &str, off: &[(String, String, u32)]) -> Vec<(String, String
 /// What the image holds, as JSON: counts first (flat, for `rs-bench diff`), then every package, feature, capability,
 /// app and service or driver with its dependencies and what needs it.
 #[allow(clippy::too_many_arguments)]
+/// The next places to look (alpha.123): candidates (not in the minimum set) that are services, start automatically at
+/// every boot, and are in no M3 group yet, so no one has tested turning them off. Sorted by name.
+pub fn untested_automatic(svcs: &[Svc], keep: &[(&str, &str)]) -> Vec<String> {
+    let (_, rest) = min_set(svcs, keep);
+    let mut v: Vec<String> = svcs
+        .iter()
+        .filter(|s| !s.driver() && s.start == 2 && rest.contains(&s.name))
+        .filter(|s| !GROUPS.iter().any(|g| g.services.iter().any(|n| n.eq_ignore_ascii_case(&s.name))))
+        .map(|s| s.name.clone())
+        .collect();
+    v.sort_by_key(|n| n.to_ascii_lowercase());
+    v
+}
+
 pub fn inventory_json(
     source: &str,
     packages: &[(String, String)],
@@ -275,6 +289,7 @@ pub fn inventory_json(
     version: &str,
 ) -> String {
     let (kept, rest) = min_set(svcs, keep);
+    let untested = untested_automatic(svcs, keep);
     let on = |v: &[(String, String)], st: &str| v.iter().filter(|(_, s)| s == st).count();
     let (drv, srv): (Vec<&Svc>, Vec<&Svc>) = svcs.iter().partition(|s| s.driver());
     let started = |v: &[&Svc], f: fn(u32) -> bool| v.iter().filter(|s| f(s.start)).count();
@@ -305,7 +320,7 @@ pub fn inventory_json(
         )
     };
     format!(
-        "{{\n  \"tool\": \"rs-vhd {version}\",\n  \"kind\": \"inventory\",\n  \"source\": {},\n  \"packages\": {},\n  \"packages_installed\": {},\n  \"features\": {},\n  \"features_enabled\": {},\n  \"capabilities\": {},\n  \"capabilities_installed\": {},\n  \"provisioned_apps\": {},\n  \"services\": {},\n  \"services_automatic\": {},\n  \"drivers\": {},\n  \"drivers_boot_or_system\": {},\n  \"drivers_automatic\": {},\n  \"missing_dependencies\": {},\n  \"must_keep\": {},\n  \"candidates\": {},\n  \"missing\": [{}],\n  \"must_keep_list\": [{}],\n  \"candidate_list\": [{}],\n  \"package_list\": [{}],\n  \"feature_list\": [{}],\n  \"capability_list\": [{}],\n  \"app_list\": [{}],\n  \"service_list\": [{}]\n}}",
+        "{{\n  \"tool\": \"rs-vhd {version}\",\n  \"kind\": \"inventory\",\n  \"source\": {},\n  \"packages\": {},\n  \"packages_installed\": {},\n  \"features\": {},\n  \"features_enabled\": {},\n  \"capabilities\": {},\n  \"capabilities_installed\": {},\n  \"provisioned_apps\": {},\n  \"services\": {},\n  \"services_automatic\": {},\n  \"drivers\": {},\n  \"drivers_boot_or_system\": {},\n  \"drivers_automatic\": {},\n  \"missing_dependencies\": {},\n  \"must_keep\": {},\n  \"candidates\": {},\n  \"candidates_automatic_untested\": {},\n  \"missing\": [{}],\n  \"must_keep_list\": [{}],\n  \"candidate_list\": [{}],\n  \"untested_automatic_list\": [{}],\n  \"package_list\": [{}],\n  \"feature_list\": [{}],\n  \"capability_list\": [{}],\n  \"app_list\": [{}],\n  \"service_list\": [{}]\n}}",
         js(source),
         packages.len(),
         on(packages, "Installed"),
@@ -322,9 +337,11 @@ pub fn inventory_json(
         miss.len(),
         kept.len(),
         rest.len(),
+        untested.len(),
         list(miss.iter().map(|(a, b)| format!("\n    [{}, {}]", js(a), js(b))).collect()),
         list(kept.iter().map(|(n, w)| format!("\n    [{}, {}]", js(n), js(w))).collect()),
         list(rest.iter().map(|n| format!("\n    {}", js(n))).collect()),
+        list(untested.iter().map(|n| format!("\n    {}", js(n))).collect()),
         list(vec![pairs(packages)].into_iter().filter(|s| !s.is_empty()).collect()),
         list(vec![pairs(features)].into_iter().filter(|s| !s.is_empty()).collect()),
         list(vec![pairs(caps)].into_iter().filter(|s| !s.is_empty()).collect()),
@@ -402,6 +419,26 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         assert!(j.contains("\"feature_list\": [],"));
         assert_eq!((n["must_keep"], n["candidates"]), (3.0, 0.0));
         assert!(j.contains("\"must_keep_list\": [\n    [\"AFD\", \"boot or system-start driver\"],"), "{j}");
+    }
+
+    #[test]
+    fn untested() {
+        let svc = |name: &str, kind: u32, start: u32| Svc {
+            name: name.into(),
+            kind,
+            start,
+            image: String::new(),
+            depends: vec![],
+            group: String::new(),
+        };
+        let s = [svc("Spooler", 0x10, 2), svc("WSearch", 0x10, 2), svc("Fax", 0x10, 3), svc("Dnscache", 0x20, 2), svc("Beep", 1, 2)];
+        // Spooler is in the printing group, Fax is not automatic, Dnscache is kept, Beep is a driver
+        assert_eq!(untested_automatic(&s, &[("Dnscache", "network")]), ["WSearch"]);
+        let j = inventory_json("t", &[], &[], &[], &[], &s, &[("Dnscache", "network")], "t");
+        assert!(
+            j.contains("\"candidates_automatic_untested\": 1,") && j.contains("\"untested_automatic_list\": [\n    \"WSearch\"\n  ],"),
+            "{j}"
+        );
     }
 
     #[test]
