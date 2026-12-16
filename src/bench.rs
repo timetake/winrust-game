@@ -747,11 +747,11 @@ pub fn memory_report(all: &[MemSample], version: &str) -> String {
     let min = |f: fn(&MemSample) -> f64| all.iter().map(f).fold(f64::INFINITY, f64::min);
     let min = |f| if all.is_empty() { 0.0 } else { min(f) };
     format!(
-        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"memory\",\n  \"seconds\": {},\n  \"page_reads_per_s\": {:.1},\n  \"page_reads_max_per_s\": {:.0},\n  \"seconds_with_hard_faults\": {},\n  \"pages_input_per_s\": {:.1},\n  \"pages_input_mb\": {:.1},\n  \"pages_output_mb\": {:.1},\n  \"available_min_mb\": {:.0},\n  \"standby_min_mb\": {:.0},\n  \"modified_max_mb\": {:.0},\n  \"committed_max_mb\": {:.0}\n}}",
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"memory\",\n  \"seconds\": {},\n  \"page_reads_per_s\": {:.1},\n  \"page_reads_max_per_s\": {:.1},\n  \"seconds_with_hard_faults\": {},\n  \"pages_input_per_s\": {:.1},\n  \"pages_input_mb\": {:.1},\n  \"pages_output_mb\": {:.1},\n  \"available_min_mb\": {:.0},\n  \"standby_min_mb\": {:.0},\n  \"modified_max_mb\": {:.0},\n  \"committed_max_mb\": {:.0}\n}}",
         all.len(),
         sum(|m| m.page_reads) / n,
         max(|m| m.page_reads),
-        all.iter().filter(|m| m.page_reads >= 1.0).count(),
+        all.iter().filter(|m| m.page_reads > 0.0).count(),
         sum(|m| m.pages_input) / n,
         sum(|m| m.pages_input) * 4096.0 / mb,
         sum(|m| m.pages_output) * 4096.0 / mb,
@@ -1062,13 +1062,13 @@ mod tests {
         let j = memory_report(&[m(0.0, 9000.0), m(2.0, 8000.0), m(10.0, 8500.0), m(0.5, 9000.0)], "t");
         let n: std::collections::HashMap<String, f64> = json_numbers(&j).into_iter().collect();
         assert_eq!(n["seconds"], 4.0);
-        assert_eq!(n["seconds_with_hard_faults"], 2.0);
+        assert_eq!(n["seconds_with_hard_faults"], 3.0);
         assert_eq!(n["page_reads_max_per_s"], 10.0);
         assert_eq!(n["available_min_mb"], 8000.0);
         assert_eq!(n["standby_min_mb"], 4000.0);
         assert!((n["pages_input_mb"] - 50.0 * 4096.0 / mb).abs() < 0.06);
         let s = memory_summary(&j);
-        assert!(s[0].starts_with("hard faults: disk read 3.1 times a second on average (10 at most), in 2 of 4 s"), "{}", s[0]);
+        assert!(s[0].starts_with("hard faults: disk read 3.1 times a second on average (10 at most), in 3 of 4 s"), "{}", s[0]);
         assert_eq!(s[1], "memory: at least 8000 MB available (4000 MB of it standby cache), committed at most 8000 MB");
         assert!(memory_report(&[], "t").contains("\"seconds\": 0"));
     }

@@ -224,10 +224,10 @@ jobs:
           if ($dd -notmatch 'dpc_max_us') { $dd; throw 'rs-bench diff: dpc.json numbers' }
           # alpha.112: memory and hard page faults (PDH), one sample a second
           $mj = Get-Content allres\memory.json -Raw | ConvertFrom-Json
-          if (-not ($mj.seconds -ge 5 -and $mj.available_min_mb -gt 100 -and $mj.committed_max_mb -gt $mj.standby_min_mb -and $mj.page_reads_per_s -ge 0)) { $mj | ConvertTo-Json; throw 'rs-bench memory: implausible numbers' }
+          if (-not ($mj.seconds -ge 5 -and $mj.available_min_mb -gt 100 -and $mj.committed_max_mb -gt 100 -and $mj.seconds_with_hard_faults -le $mj.seconds -and $mj.page_reads_per_s -ge 0)) { $mj | ConvertTo-Json; throw 'rs-bench memory: implausible numbers' }
           "memory on this VM ($($mj.seconds) s idle): hard-fault reads $($mj.page_reads_per_s)/s (max $($mj.page_reads_max_per_s)), at least $($mj.available_min_mb) MB available, $($mj.standby_min_mb) MB standby, committed $($mj.committed_max_mb) MB" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           $ms = & $b memory 2 --out ci-mem.json 2>&1 | Out-String
-          if ($LASTEXITCODE -or $ms -notmatch '(?m)^hard faults: disk read [\d.]+ times a second on average \(\d+ at most\), in \d+ of 2 s' -or $ms -notmatch '(?m)^memory: at least \d+ MB available') { $ms; throw 'rs-bench memory: summary lines' }
+          if ($LASTEXITCODE -or $ms -notmatch '(?m)^hard faults: disk read [\d.]+ times a second on average \([\d.]+ at most\), in \d+ of 2 s' -or $ms -notmatch '(?m)^memory: at least \d+ MB available') { $ms; throw 'rs-bench memory: summary lines' }
           $ms = & $b memory ci-mem.json | Out-String
           if ($ms -notmatch '(?m)^hard faults: ') { $ms; throw 'rs-bench memory <file>' }
           # alpha.97: and the switched-on sign-in programs, counted the same as startup.json
