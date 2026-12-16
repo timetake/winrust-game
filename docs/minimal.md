@@ -56,6 +56,9 @@ rs-vhd group V: on printing --yes        整组放回
   把它加进保留清单并写明原因。
 - alpha.117 起不用自己挂载：在原来的 Windows 里把文件夹换成 `vhd`，就是 `rs-vhd create` 做的那个 VHDX，这一条命令里挂上、改完、卸下
   （只列出或只看计划时只读挂载）。例如 `rs-vhd group vhd off printing --yes`，然后 `rs-vhd next --yes --restart` 进去试。
+- alpha.121 起可以在做镜像时一起关：`rs-vhd create ... --groups printing,fax-phone`，在第一次开机前关掉这些组，计划里逐组写原因和代价；
+  组名先核对，写错一个就什么都不做。用了 `--tools` 时 build.txt 记一行 `groups printing,fax-phone`，`--like` 照着再做一遍时会带上。
+  这是把已经实机验证过的组固定进镜像用的；还没验证的组仍然按上面一组一组试。
 
 ## M4：深度离线精简（alpha.115 第一步）
 

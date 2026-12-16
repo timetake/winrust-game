@@ -1,7 +1,9 @@
 //! rs-vhd (mode B): a second Windows 11 in a VHDX that boots natively, next to the current one. See docs/mode-b.md.
 //!
 //! `rs-vhd check --on <D:>`                      what decides whether it can go there (read-only)
-//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--trim] [--tools] [--setup <tier>] [--yes]`
+//! `rs-vhd create --wim <install.wim|esd> --on <D:> [--index <n>] [--size <GB>] [--name <menu name>] [--trim] [--tools] [--setup <tier>] [--groups <a,b>] [--yes]`
+//!     (alpha.121) --groups turns off M3 service groups (inventory::GROUPS) in the image before its first start; build.txt
+//!     records them and --like repeats them; `rs-vhd group vhd on <group> --yes` puts one back.
 //!     without --index lists the editions in the image; without --yes only prints the plan. With both (as admin):
 //!     fixed-size VHDX at <D:>\WinRustGame\game.vhdx (default 128 GB), the image written into it with DISM, and one
 //!     boot menu entry added last. --trim (v1.1) also removes preinstalled Store apps from the image before its
@@ -61,7 +63,7 @@ mod win {
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
         FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
-        diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, guid, is_tool, like_args,
+        diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, groups_opt, guid, is_tool, like_args,
         manifest_commit, manifest_compiler, manifest_source, needed_bytes, offline_mode, parse_manifest, parse_record, profiles,
         reg_query_dword, setup_complete, sidecar_line, sidecar_sha, start_value, utf16_file, verify_tools, vhd_device,
     };
@@ -618,7 +620,7 @@ mod win {
         Ok(Tool { name: name.into(), size, sha256: out.iter().map(|b| format!("{b:02x}")).collect() })
     }
 
-    fn tools(letter: char, wim: &str, index: &str, trimmed: bool, set: Option<&Setup>) -> Result<(), String> {
+    fn tools(letter: char, wim: &str, index: &str, trimmed: bool, set: Option<&Setup>, groups: &[String]) -> Result<(), String> {
         let here = std::env::current_exe().map_err(|e| e.to_string())?;
         let here = here.parent().ok_or("no program folder")?;
         let dest = format!(r"{letter}:\WinRustGame");
@@ -641,7 +643,7 @@ mod win {
         let wim_name = Path::new(wim).file_name().map_or(wim.into(), |f| f.to_string_lossy());
         // the official image itself, so a second build can show it started from the same file
         let source = tool(Path::new(wim), "source")?;
-        let m = build_manifest(
+        let mut m = build_manifest(
             (env!("CARGO_PKG_VERSION"), env!("WINRUST_COMMIT"), env!("WINRUST_RUSTC")),
             &wim_name,
             index,
@@ -650,6 +652,9 @@ mod win {
             set.map(|s| s.tier.as_str()),
             &copied,
         );
+        if !groups.is_empty() {
+            m += &format!("groups {}\n", groups.join(","));
+        }
         fs::write(format!(r"{dest}\build.txt"), m).map_err(|e| e.to_string())?;
         println!("copied {} program(s) into the image's \\WinRustGame", copied.len());
         Ok(())
@@ -838,6 +843,7 @@ mod win {
         let set = setup_opts(args)?;
         let drv = drivers_opt(args)?;
         let with_tools = set.is_some() || args.iter().any(|a| a == "--tools");
+        let groups = opt(args, "--groups").map_or(Ok(vec![]), groups_opt)?;
         if trimming {
             let names: Vec<&str> = TRIM_APPS.iter().map(|(_, n)| *n).collect();
             println!(
@@ -865,6 +871,14 @@ mod win {
             Some(d) => println!("  2f. the drivers in {d} added to the image (DISM /Add-Driver /Recurse)"),
             None => {}
         }
+        if !groups.is_empty() {
+            println!(
+                "  2g. turn off these service groups before the image first starts (rs-vhd group vhd on <group> --yes puts one back):"
+            );
+            for g in winrust_game::inventory::GROUPS.iter().filter(|g| groups.iter().any(|n| n == g.name)) {
+                println!("      {}: {}; what stops working: {}", g.name, g.why, g.cost);
+            }
+        }
         println!("  3. boot menu entry \"{name}\" copied from the current one, device {dev}, added last (default unchanged)");
         println!("undo: rs-vhd remove --yes");
         if !bad.is_empty() {
@@ -889,7 +903,12 @@ mod win {
         );
         let trimmed = applied
             .and_then(|_| if trimming { trim(letter) } else { Ok(()) })
-            .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref()) } else { Ok(()) })
+            .and_then(|_| {
+                groups
+                    .iter()
+                    .try_for_each(|g| group(&format!("{letter}:"), "off", g, true).map(|(l, _)| l.iter().for_each(|l| println!("{l}"))))
+            })
+            .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref(), &groups) } else { Ok(()) })
             .and_then(|_| set.as_ref().map_or(Ok(()), |s| setup(letter, s)))
             .and_then(|_| drv.as_deref().map_or(Ok(()), |d| drivers(letter, d)));
         diskpart(&diskpart_detach(&file))?;
@@ -1087,7 +1106,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | group <image dir> [off|on <name>] [--yes]"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b>] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | group <image dir | vhd> [off|on <name>] [--yes]"
                 );
                 return Ok(2);
             }

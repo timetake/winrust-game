@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.121（2026-12-16）
+
+- M3 接进镜像构建：`rs-vhd create --groups printing,fax-phone`，在镜像第一次开机前关掉这些服务组（和 `rs-vhd group off` 同一套，
+  只改启动方式，原值记在镜像的 `Windows\WinRust\groups.txt`）。计划第 2g 步逐组写原因和代价；组名先核对，错一个什么都不做。
+  build.txt 记 `groups ...`，`--like` 重复。类型：**已实现，待 CI**（CI 只跑计划和 --like，真关服务要实机镜像）。
+
 ## v2.0.0-alpha.120（2026-12-16）
 
 - M5 排名更好用：已经有办法去掉的程序直接写怎么去（Edge 用 rs-tune 推荐档的策略、打印后台用 `rs-vhd group off printing`、

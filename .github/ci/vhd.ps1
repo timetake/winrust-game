@@ -46,12 +46,22 @@ if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'creat
 # v1.1 --trim: the plan names the apps; DISM's list format on this Windows (read-only) is what rs-vhd parses
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--trim') vhd-trim-dry.txt
 if ($code -ne 2 -or -not (Select-String -Path vhd-trim-dry.txt -Pattern '2b\. remove preinstalled apps' -Quiet)) { throw 'create --trim dry run did not list the apps' }
+# alpha.121 --groups: the plan names each group and what stops working; an unknown name stops before anything changes
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--groups', 'Printing,fax-phone') vhd-groups-dry.txt
+if ($code -ne 2 -or -not (Select-String -Quiet '2g\. turn off these service groups' vhd-groups-dry.txt) -or -not (Select-String -Quiet '^\s+printing: .*what stops working' vhd-groups-dry.txt) -or -not (Select-String -Quiet '^\s+fax-phone: ' vhd-groups-dry.txt)) { throw "create --groups dry run exited with $code or did not list the groups" }
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--groups', 'printing,nosuch') vhd-groups-bad.txt
+if ($code -eq 0 -or $code -eq 2 -or -not (Select-String -Quiet 'no group nosuch' vhd-groups-bad.txt)) { throw "create --groups with an unknown group exited with $code" }
+if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'create --groups dry run changed something' }
+Write-Host 'create --groups: plan lists the groups, an unknown group refused: ok'
 # v2.0 --like: the options of an earlier build.txt, only from the same official image
 $wsha0 = (Get-FileHash $wim -Algorithm SHA256).Hash.ToLower()
 # alpha.75: an older build with programs: --tools comes back too, and a note says the programs will differ
 Set-Content like.txt "rs-vhd 0`ncommit 0000000000000000000000000000000000000000`nimage vhd-tiny.wim index 1`nsource $((Get-Item $wim).Length) $wsha0`ntrim yes`ntool rs-vhd.exe 1 00`n" -Encoding ascii -NoNewline
 $code = V @('create', '--wim', $wim, '--on', $on, '--size', '2', '--like', 'like.txt') vhd-like-dry.txt
 if ($code -ne 2 -or -not (Select-String -Quiet 'as in like.txt: --tools --index 1 --trim' vhd-like-dry.txt) -or -not (Select-String -Quiet "note: that build's programs came from commit 0000000000000000000000000000000000000000; this rs-vhd is commit $env:GITHUB_SHA" vhd-like-dry.txt) -or -not (Select-String -Quiet 'same image as that build' vhd-like-dry.txt) -or -not (Select-String -Quiet '2b\. remove preinstalled apps' vhd-like-dry.txt)) { throw "create --like dry run exited with $code or did not take the options" }
+Set-Content like-groups.txt "image vhd-tiny.wim index 1`\nsource $((Get-Item $wim).Length) $wsha0`\ntrim no`\ngroups printing,fax-phone`\n" -Encoding ascii -NoNewline
+$code = V @('create', '--wim', $wim, '--on', $on, '--size', '2', '--like', 'like-groups.txt') vhd-like-groups.txt
+if ($code -ne 2 -or -not (Select-String -Quiet 'as in like-groups.txt: --index 1 --groups printing,fax-phone' vhd-like-groups.txt) -or -not (Select-String -Quiet '2g\. turn off these service groups' vhd-like-groups.txt)) { throw "create --like did not repeat the groups (exit $code)" }
 Set-Content like-other.txt "image x index 1`nsource 1 00`n" -Encoding ascii
 $code = V @('create', '--wim', $wim, '--on', $on, '--size', '2', '--like', 'like-other.txt') vhd-like-other.txt
 if ($code -eq 0 -or $code -eq 2 -or -not (Select-String -Quiet 'is not the image that build was made from' vhd-like-other.txt)) { throw "create --like with another image's build.txt exited with $code" }

@@ -84,3 +84,5 @@ Alt+Tab 5 次，最后自动还原，写 `switch-report.zip`。详细说明见 [
 
 还原：`rs-vhd group vhd on <组名> --yes`，或者直接 `rs-vhd remove --yes`。
 
+验证过的组可以在下次做镜像时直接带上：`rs-vhd create ... --groups <组名,组名>`（换电脑或删掉重做时，`--like build.txt` 会自动带上）。
+

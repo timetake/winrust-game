@@ -318,6 +318,7 @@ pub fn like_args(t: &str, given: &[String], me: (&str, &str)) -> (Vec<String>, V
             ["trim", "yes"] if !has("--trim") => add.push("--trim".into()),
             ["setup", tier] if !has("--setup") => add.extend(["--setup".into(), tier.to_owned()]),
             ["drivers", "host"] if !has("--drivers") && !has("--host-drivers") => add.push("--host-drivers".into()),
+            ["groups", list] if !has("--groups") => add.extend(["--groups".into(), list.to_owned()]),
             ["drivers", "folder"] if !has("--drivers") && !has("--host-drivers") => {
                 notes.push("that build added drivers from a folder: give --drivers <folder> again to do the same".into())
             }
@@ -325,6 +326,25 @@ pub fn like_args(t: &str, given: &[String], me: (&str, &str)) -> (Vec<String>, V
         }
     }
     (add, notes)
+}
+
+/// M3 at build time: `--groups a,b` checked against inventory::GROUPS before anything changes; the names as the table
+/// spells them, each once, in the order given.
+pub fn groups_opt(v: &str) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = vec![];
+    for w in v.split(',').map(str::trim).filter(|w| !w.is_empty()) {
+        let g = crate::inventory::GROUPS
+            .iter()
+            .find(|g| g.name.eq_ignore_ascii_case(w))
+            .ok_or_else(|| format!("no group {w} (rs-vhd group <dir> lists them)"))?;
+        if !out.iter().any(|o| o == g.name) {
+            out.push(g.name.to_owned());
+        }
+    }
+    if out.is_empty() {
+        return Err("--groups needs one or more group names, separated by commas".into());
+    }
+    Ok(out)
 }
 
 /// Each promised program against what is in the image now (None: missing). Empty when all match.
@@ -459,6 +479,13 @@ mod tests {
         assert_eq!((sidecar_sha("abc  game.wim"), sidecar_sha("")), (None, None));
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         let me = ("0123456789abcdef0123456789abcdef01234567", "rustc 1.92.0 (ded5c06cf 2025-12-08)");
+        let (add, _) = like_args(&(m2.clone() + "groups printing,fax-phone\n"), &[], me);
+        assert_eq!(add, s(&["--index", "1", "--setup", "safe", "--groups", "printing,fax-phone"]));
+        let (add, _) = like_args(&(m2.clone() + "groups printing\n"), &s(&["--groups", "fax-phone"]), me);
+        assert_eq!(add, s(&["--index", "1", "--setup", "safe"]));
+        assert_eq!(groups_opt("Printing, fax-phone,printing").unwrap(), s(&["printing", "fax-phone"]));
+        assert_eq!(groups_opt("printing,nosuch").unwrap_err(), "no group nosuch (rs-vhd group <dir> lists them)");
+        assert!(groups_opt(" , ").is_err());
         let (add, notes) = like_args(&(m2.clone() + "drivers host\n"), &[], me);
         assert_eq!((add, notes), (s(&["--index", "1", "--setup", "safe", "--host-drivers"]), vec![]));
         let (add, notes) = like_args(&(m.clone() + "drivers folder\n"), &s(&["--index", "2"]), me);
