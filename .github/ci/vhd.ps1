@@ -250,7 +250,12 @@ if ([math]::Abs($own - $inv.services) -gt 0.1 * $own) { throw "rs-vhd inventory:
 $rpc = $inv.service_list | Where-Object name -eq 'RpcSs'
 if (-not $rpc -or $rpc.depends -notcontains 'RpcEptMapper' -or $rpc.depends -notcontains 'DcomLaunch') { $rpc | ConvertTo-Json; throw 'rs-vhd inventory: RpcSs dependencies' }
 if (-not (($inv.service_list | Where-Object name -eq 'RpcEptMapper').needed_by -contains 'RpcSs')) { throw 'rs-vhd inventory: RpcEptMapper needed_by' }
-$invLine = "inventory of this VM: $($inv.packages) packages, $($inv.features) features ($($inv.features_enabled) on), $($inv.capabilities) capabilities, $($inv.services) services, $($inv.drivers) drivers ($($inv.drivers_boot_or_system) at boot/system); $($inv.missing_dependencies) dependencies point at nothing"
+# alpha.110 (M2): the starting minimum set; rs-tune's keep list is in it, and what a kept service needs is kept with the reason
+if (-not ($inv.must_keep -gt 50 -and $inv.candidates -gt 0)) { throw "rs-vhd inventory: must_keep $($inv.must_keep), candidates $($inv.candidates)" }
+$kept = @{}; foreach ($k in $inv.must_keep_list) { $kept[$k[0]] = $k[1] }
+if ($kept['RpcSs'] -ne 'system' -or $kept['RpcEptMapper'] -notmatch '^needed by ' -or $kept['Audiosrv'] -ne 'audio') { $inv.must_keep_list | ConvertTo-Json -Compress | Write-Host; throw 'rs-vhd inventory: keep reasons' }
+if ($inv.candidate_list -contains 'RpcSs' -or ($inv.must_keep + $inv.candidates) -ne ($inv.services + $inv.drivers)) { throw 'rs-vhd inventory: kept and candidates do not add up' }
+$invLine = "inventory of this VM: $($inv.packages) packages, $($inv.features) features ($($inv.features_enabled) on), $($inv.capabilities) capabilities, $($inv.services) services, $($inv.drivers) drivers ($($inv.drivers_boot_or_system) at boot/system); $($inv.missing_dependencies) dependencies point at nothing; minimum set to start from: $($inv.must_keep) kept, $($inv.candidates) candidates"
 Write-Host $invLine
 
 @"

@@ -122,8 +122,38 @@ pub fn closure(svcs: &[Svc], keep: &[&str]) -> Vec<String> {
     seen
 }
 
+/// M2: the starting minimum set. Seeds: every boot or system-start driver (Start 0 or 1: loaded by the boot loader or
+/// the kernel, Microsoft's Services registry documentation) and `keep` (rs-tune's KEEP list: anti-cheat, audio, input,
+/// network, security, update, core system). Then everything they need. Each kept name comes with why; every other
+/// service or driver is a candidate to test one group at a time, not something to remove.
+pub fn min_set(svcs: &[Svc], keep: &[(&str, &str)]) -> (Vec<(String, String)>, Vec<String>) {
+    let mut kept: Vec<(String, String)> = vec![];
+    // seeds first, then what they need, so each name carries the first reason found
+    let mut todo: std::collections::VecDeque<(String, String)> = svcs
+        .iter()
+        .filter(|s| s.driver() && s.start <= 1)
+        .map(|s| (s.name.clone(), "boot or system-start driver".to_string()))
+        .chain(keep.iter().map(|(n, why)| (n.to_string(), why.to_string())))
+        .collect();
+    while let Some((n, why)) = todo.pop_front() {
+        let found: Vec<&Svc> = match n.strip_prefix("group:") {
+            Some(g) => svcs.iter().filter(|s| s.group.eq_ignore_ascii_case(g)).collect(),
+            None => svcs.iter().filter(|s| s.name.eq_ignore_ascii_case(&n)).collect(),
+        };
+        for s in found {
+            if !kept.iter().any(|k| k.0.eq_ignore_ascii_case(&s.name)) {
+                kept.push((s.name.clone(), why.clone()));
+                todo.extend(s.depends.iter().map(|d| (d.clone(), format!("needed by {}", s.name))));
+            }
+        }
+    }
+    let rest = svcs.iter().filter(|s| !kept.iter().any(|k| k.0.eq_ignore_ascii_case(&s.name))).map(|s| s.name.clone()).collect();
+    (kept, rest)
+}
+
 /// What the image holds, as JSON: counts first (flat, for `rs-bench diff`), then every package, feature, capability,
 /// app and service or driver with its dependencies and what needs it.
+#[allow(clippy::too_many_arguments)]
 pub fn inventory_json(
     source: &str,
     packages: &[(String, String)],
@@ -131,8 +161,10 @@ pub fn inventory_json(
     caps: &[(String, String)],
     appx: &[String],
     svcs: &[Svc],
+    keep: &[(&str, &str)],
     version: &str,
 ) -> String {
+    let (kept, rest) = min_set(svcs, keep);
     let on = |v: &[(String, String)], st: &str| v.iter().filter(|(_, s)| s == st).count();
     let (drv, srv): (Vec<&Svc>, Vec<&Svc>) = svcs.iter().partition(|s| s.driver());
     let started = |v: &[&Svc], f: fn(u32) -> bool| v.iter().filter(|s| f(s.start)).count();
@@ -163,7 +195,7 @@ pub fn inventory_json(
         )
     };
     format!(
-        "{{\n  \"tool\": \"rs-vhd {version}\",\n  \"kind\": \"inventory\",\n  \"source\": {},\n  \"packages\": {},\n  \"packages_installed\": {},\n  \"features\": {},\n  \"features_enabled\": {},\n  \"capabilities\": {},\n  \"capabilities_installed\": {},\n  \"provisioned_apps\": {},\n  \"services\": {},\n  \"services_automatic\": {},\n  \"drivers\": {},\n  \"drivers_boot_or_system\": {},\n  \"drivers_automatic\": {},\n  \"missing_dependencies\": {},\n  \"missing\": [{}],\n  \"package_list\": [{}],\n  \"feature_list\": [{}],\n  \"capability_list\": [{}],\n  \"app_list\": [{}],\n  \"service_list\": [{}]\n}}",
+        "{{\n  \"tool\": \"rs-vhd {version}\",\n  \"kind\": \"inventory\",\n  \"source\": {},\n  \"packages\": {},\n  \"packages_installed\": {},\n  \"features\": {},\n  \"features_enabled\": {},\n  \"capabilities\": {},\n  \"capabilities_installed\": {},\n  \"provisioned_apps\": {},\n  \"services\": {},\n  \"services_automatic\": {},\n  \"drivers\": {},\n  \"drivers_boot_or_system\": {},\n  \"drivers_automatic\": {},\n  \"missing_dependencies\": {},\n  \"must_keep\": {},\n  \"candidates\": {},\n  \"missing\": [{}],\n  \"must_keep_list\": [{}],\n  \"candidate_list\": [{}],\n  \"package_list\": [{}],\n  \"feature_list\": [{}],\n  \"capability_list\": [{}],\n  \"app_list\": [{}],\n  \"service_list\": [{}]\n}}",
         js(source),
         packages.len(),
         on(packages, "Installed"),
@@ -178,7 +210,11 @@ pub fn inventory_json(
         started(&drv, |s| s <= 1),
         started(&drv, |s| s == 2),
         miss.len(),
+        kept.len(),
+        rest.len(),
         list(miss.iter().map(|(a, b)| format!("\n    [{}, {}]", js(a), js(b))).collect()),
+        list(kept.iter().map(|(n, w)| format!("\n    [{}, {}]", js(n), js(w))).collect()),
+        list(rest.iter().map(|n| format!("\n    {}", js(n))).collect()),
         list(vec![pairs(packages)].into_iter().filter(|s| !s.is_empty()).collect()),
         list(vec![pairs(features)].into_iter().filter(|s| !s.is_empty()).collect()),
         list(vec![pairs(caps)].into_iter().filter(|s| !s.is_empty()).collect()),
@@ -228,11 +264,34 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         assert_eq!(s[2].depends, ["nsi", "group:PNP_TDI"]);
         assert_eq!(missing(&s), [("AFD".to_string(), "NetBT".to_string()), ("Dnscache".to_string(), "nsi".to_string())]);
         assert_eq!(closure(&s, &["dnscache"]), ["AFD", "Dnscache", "Tdx"]);
-        let j = inventory_json("test", &[("P~1".into(), "Installed".into())], &[], &[], &["Microsoft.Paint".into()], &s, "t");
+        let (k, r) = min_set(&s, &[("Dnscache", "network")]);
+        assert_eq!(
+            k,
+            [
+                ("AFD".to_string(), "boot or system-start driver".to_string()),
+                ("Tdx".into(), "boot or system-start driver".into()),
+                ("Dnscache".into(), "network".into())
+            ]
+        );
+        assert!(r.is_empty());
+        let (k, r) = min_set(&s[2..], &[]);
+        assert!(k.is_empty() && r == ["Dnscache"]);
+        let j = inventory_json(
+            "test",
+            &[("P~1".into(), "Installed".into())],
+            &[],
+            &[],
+            &["Microsoft.Paint".into()],
+            &s,
+            &[("Dnscache", "network")],
+            "t",
+        );
         let n: std::collections::HashMap<String, f64> = crate::bench::json_numbers(&j).into_iter().collect();
         assert_eq!((n["services"], n["drivers"], n["drivers_boot_or_system"], n["missing_dependencies"]), (1.0, 2.0, 2.0, 2.0));
         assert!(j.contains("\"name\": \"Tdx\", \"driver\": true, \"type\": 1, \"start\": 1, \"group\": \"PNP_TDI\", \"image\": \"\", \"depends\": [], \"needed_by\": [\"AFD\", \"Dnscache\"]"), "{j}");
         assert!(j.contains("\"feature_list\": [],"));
+        assert_eq!((n["must_keep"], n["candidates"]), (3.0, 0.0));
+        assert!(j.contains("\"must_keep_list\": [\n    [\"AFD\", \"boot or system-start driver\"],"), "{j}");
     }
 
     #[test]

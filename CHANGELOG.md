@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.110（2026-12-16）
+
+- M2（最小启动集合的起点）：`rs-vhd inventory` 的结果多了 `must_keep_list`（一定保留的服务和驱动，每项写原因：启动时或系统启动的驱动、
+  rs-tune 保留清单、它们依赖的一切）和 `candidate_list`（其余的，作为下一步逐组测试的对象，不是删除清单）。说明见 docs/minimal.md，
+  包括怎样只读地挂载 Windows 11 官方镜像来跑。类型：**已实现，待 CI**；每组能否去掉待实体机。
+
 ## v2.0.0-alpha.109（2026-12-16）
 
 - M1（最小化系统的第一步）：`rs-vhd inventory [镜像文件夹] [--out 文件]`（管理员，只读）列出一个 Windows 由什么组成：DISM 的全部包、

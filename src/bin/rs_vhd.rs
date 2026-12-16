@@ -369,7 +369,16 @@ mod win {
                 parse_services(&r?)
             }
         };
-        Ok(inventory_json(dir.unwrap_or("this Windows"), &packages, &features, &caps, &appx, &svcs, env!("CARGO_PKG_VERSION")))
+        Ok(inventory_json(
+            dir.unwrap_or("this Windows"),
+            &packages,
+            &features,
+            &caps,
+            &appx,
+            &svcs,
+            winrust_game::tune::KEEP,
+            env!("CARGO_PKG_VERSION"),
+        ))
     }
 
     /// v1.2: rs-tune's services and policies, offline, in the image at `dir`. Returns what it changed.
@@ -948,6 +957,11 @@ mod win {
                     g("drivers_boot_or_system"),
                     g("drivers_automatic"),
                     g("missing_dependencies")
+                );
+                eprintln!(
+                    "minimum set to start from: {} kept (boot/system drivers, rs-tune's keep list, and what they need), {} candidates to test one group at a time",
+                    g("must_keep"),
+                    g("candidates")
                 );
             }
             Some("remove") => return remove(yes),
