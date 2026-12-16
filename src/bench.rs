@@ -785,6 +785,50 @@ pub fn memory_summary(json: &str) -> Vec<String> {
     ]
 }
 
+/// One second of the desktop compositor, dwm.exe (all its sessions): the CPU it used, in percent of one logical
+/// processor, and its GPU 3D engine utilization (PDH GPU Engine counters; None where the adapter reports none).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DwmSample {
+    pub cpu_pct: f64,
+    pub gpu_3d_pct: Option<f64>,
+}
+
+/// What composing the desktop cost over a run, as flat JSON. While a game runs in exclusive fullscreen or independent
+/// flip, DWM does not compose its frames (`composed_pct` in the frames JSON says which), so this is mostly the cost of
+/// what else is on screen: the second monitor, overlays, windows on top.
+pub fn dwm_report(all: &[DwmSample], version: &str) -> String {
+    let n = all.len().max(1) as f64;
+    let gpu: Vec<f64> = all.iter().filter_map(|s| s.gpu_3d_pct).collect();
+    format!(
+        "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"dwm\",\n  \"seconds\": {},\n  \"cpu_pct_of_one_core\": {:.1},\n  \"cpu_max_pct_of_one_core\": {:.1},\n  \"gpu_seconds\": {},\n  \"gpu_3d_pct\": {:.1},\n  \"gpu_3d_max_pct\": {:.1}\n}}",
+        all.len(),
+        all.iter().map(|s| s.cpu_pct).sum::<f64>() / n,
+        all.iter().map(|s| s.cpu_pct).fold(0.0, f64::max),
+        gpu.len(),
+        gpu.iter().sum::<f64>() / gpu.len().max(1) as f64,
+        gpu.iter().copied().fold(0.0, f64::max)
+    )
+}
+
+/// Plain lines for a dwm JSON.
+pub fn dwm_summary(json: &str) -> Vec<String> {
+    let n: std::collections::HashMap<String, f64> = json_numbers(json).into_iter().collect();
+    let g = |k: &str| n.get(k).copied().unwrap_or(0.0);
+    vec![
+        format!(
+            "DWM CPU: {:.1}% of one core on average ({:.1}% at most) over {} s",
+            g("cpu_pct_of_one_core"),
+            g("cpu_max_pct_of_one_core"),
+            g("seconds")
+        ),
+        if g("gpu_seconds") > 0.0 {
+            format!("DWM GPU 3D engine: {:.1}% on average ({:.1}% at most)", g("gpu_3d_pct"), g("gpu_3d_max_pct"))
+        } else {
+            "DWM GPU: this graphics adapter reports no GPU engine counters".to_string()
+        },
+    ]
+}
+
 /// M5: programs that are part of Windows itself and stay, with why. Replacing them would mean leaving NT, its
 /// security or the anti-cheat prerequisites behind.
 pub const STAYS: &[(&str, &str)] = &[
@@ -1129,6 +1173,23 @@ mod tests {
         assert!(is_shell("topbar.exe"));
         assert!(!is_shell("sihost.exe"));
     }
+    #[test]
+    fn dwm_numbers() {
+        let s = [
+            DwmSample { cpu_pct: 2.0, gpu_3d_pct: Some(1.0) },
+            DwmSample { cpu_pct: 4.0, gpu_3d_pct: Some(5.0) },
+            DwmSample { cpu_pct: 0.0, gpu_3d_pct: None },
+        ];
+        let j = dwm_report(&s, "t");
+        assert!(j.contains("\"cpu_pct_of_one_core\": 2.0") && j.contains("\"cpu_max_pct_of_one_core\": 4.0"));
+        assert!(j.contains("\"gpu_seconds\": 2") && j.contains("\"gpu_3d_pct\": 3.0") && j.contains("\"gpu_3d_max_pct\": 5.0"));
+        let l = dwm_summary(&j);
+        assert_eq!(l[0], "DWM CPU: 2.0% of one core on average (4.0% at most) over 3 s");
+        assert_eq!(l[1], "DWM GPU 3D engine: 3.0% on average (5.0% at most)");
+        let none = dwm_report(&[DwmSample { cpu_pct: 1.0, gpu_3d_pct: None }], "t");
+        assert!(dwm_summary(&none)[1].contains("no GPU engine counters"));
+    }
+
     #[test]
     fn m5_rank() {
         use super::*;

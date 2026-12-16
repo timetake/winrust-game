@@ -36,8 +36,10 @@ echo   DPC/ISR run: get into the game on the same route, then press any key here
 pause > nul
 rem memory and hard page faults over the same seconds, alongside (one PDH sample a second)
 start "" /b rs-bench.exe memory %secs% --out "%out%\memory-game.json" 2> nul
+rem and what the desktop compositor (dwm.exe) uses meanwhile: CPU and its GPU 3D engine
+start "" /b rs-bench.exe dwm %secs% --out "%out%\dwm-game.json" 2> nul
 rs-bench.exe dpc %secs% --out "%out%\dpc-game.json" || exit /b 1
-rem let the memory sampler write its file
+rem let the memory and dwm samplers write their files
 ping -n 4 127.0.0.1 > nul
 echo 3/3 %side%: %runs% runs while rs-replay records (5 min buffer)
 start "rs-replay" /min rs-replay.exe run --len 5m
@@ -96,6 +98,13 @@ for %%s in ("%a%" "%b%") do if exist "ab\%%~s\memory-game.json" (
   rs-bench.exe memory "ab\%%~s\memory-game.json" >> "%r%"
 )
 if exist "ab\%a%\memory-game.json" if exist "ab\%b%\memory-game.json" rs-bench.exe diff "ab\%a%\memory-game.json" "ab\%b%\memory-game.json" >> "%r%"
+>> "%r%" echo.
+>> "%r%" echo == 7. desktop compositor (DWM) while playing (exclusive fullscreen or independent flip leaves the game's frames out of it)
+for %%s in ("%a%" "%b%") do if exist "ab\%%~s\dwm-game.json" (
+  >> "%r%" echo %%~s:
+  rs-bench.exe dwm "ab\%%~s\dwm-game.json" >> "%r%"
+)
+if exist "ab\%a%\dwm-game.json" if exist "ab\%b%\dwm-game.json" rs-bench.exe diff "ab\%a%\dwm-game.json" "ab\%b%\dwm-game.json" >> "%r%"
 type "%r%"
 if exist ab-report.zip del ab-report.zip
 set "f="

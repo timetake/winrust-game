@@ -15,15 +15,17 @@
 //!     stays (part of NT, security, anti-cheat), shell, service host, or candidate for a Rust replacement
 //! `rs-bench memory [seconds] [--out file]` | `rs-bench memory <memory.json>`   hard page faults (disk reads), pages written out,
 //!     available, standby and committed memory, one sample a second (PDH Memory counters; no administrator needed)
+//! `rs-bench dwm [seconds] [--out file]` | `rs-bench dwm <dwm.json>`         the desktop compositor's CPU (percent of one core) and
+//!     its GPU 3D engine, one sample a second (process times and PDH GPU Engine counters; no administrator needed)
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot, idle (60 s) and DPC/ISR into one folder,
 //!     plus not-microsoft.txt: the running drivers and services, and the switched-on sign-in programs, from other makers
 
 use winrust_game::bench::{
-    ab, boot_report, diff, dpc_summary, frame_stats, js, list_diff, memory_summary, power_diff, presentmon_frames, presentmon_modes, rank,
-    replay_targets, startup_diff, targets,
+    ab, boot_report, diff, dpc_summary, dwm_summary, frame_stats, js, list_diff, memory_summary, power_diff, presentmon_frames,
+    presentmon_modes, rank, replay_targets, startup_diff, targets,
 };
 #[cfg(windows)]
-use winrust_game::bench::{dpc_report, driver_report, memory_report, not_microsoft, service_report, startup_report};
+use winrust_game::bench::{dpc_report, driver_report, dwm_report, memory_report, not_microsoft, service_report, startup_report};
 
 fn opt(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
@@ -122,6 +124,16 @@ fn main() {
             emit(&j, &args);
             memory_summary(&j).iter().for_each(|l| eprintln!("{l}"));
         }
+        Some("dwm") if args.get(1).is_some_and(|p| std::path::Path::new(p).is_file()) => {
+            dwm_summary(&read(&args[1])).iter().for_each(|l| println!("{l}"))
+        }
+        #[cfg(windows)]
+        Some("dwm") => {
+            let secs = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(30u64);
+            let j = dwm_report(&sys::dwm(secs).unwrap_or_else(|e| fail(&e)), env!("CARGO_PKG_VERSION"));
+            emit(&j, &args);
+            dwm_summary(&j).iter().for_each(|l| eprintln!("{l}"));
+        }
         // M5 (alpha.114): programs by memory and idle CPU, each marked stays / shell / service host / candidate
         Some("rank") if args.len() >= 2 => rank(&read(&args[1])).iter().for_each(|l| println!("{l}")),
         Some("boot") => {
@@ -188,6 +200,15 @@ fn main() {
                 }
                 Err(e) => println!("memory.json skipped: {e}"),
             }
+            println!("measuring what the desktop compositor (dwm.exe) uses on the idle machine for {ds} s");
+            match sys::dwm(ds) {
+                Ok(d) => {
+                    let j = dwm_report(&d, env!("CARGO_PKG_VERSION"));
+                    put("dwm.json", &j);
+                    dwm_summary(&j).iter().for_each(|l| println!("  {l}"));
+                }
+                Err(e) => println!("dwm.json skipped: {e}"),
+            }
         }
         // two `all` folders, stock Windows first: METRICS.md section 1, each idle target met or not
         Some("targets") if args.len() >= 3 => {
@@ -206,7 +227,7 @@ fn main() {
         // two `all` folders (before and after a change, or stock Windows and the WinRust image): every file both have
         Some("diff") if args.len() >= 3 && std::path::Path::new(&args[1]).is_dir() => {
             let mut any = false;
-            for f in ["idle.json", "boot.json", "drivers.json", "services.json", "startup.json", "dpc.json", "memory.json"] {
+            for f in ["idle.json", "boot.json", "drivers.json", "services.json", "startup.json", "dpc.json", "memory.json", "dwm.json"] {
                 let (a, b) = (format!("{}/{f}", args[1]), format!("{}/{f}", args[2]));
                 if std::path::Path::new(&a).is_file() && std::path::Path::new(&b).is_file() {
                     println!("{f}");
@@ -254,7 +275,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | dpc [seconds] [--out f] | memory [seconds] [--out f] | rank <idle.json> | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | dpc [seconds] [--out f] | memory [seconds] [--out f] | dwm [seconds] [--out f] | rank <idle.json> | all [seconds] [--out dir] [--label x]"
             )
         }
     }
@@ -797,6 +818,62 @@ mod sys {
             });
         }
         unsafe { PdhCloseQuery(q) };
+        Ok(all)
+    }
+
+    /// One sample a second for `secs` seconds of dwm.exe: CPU from its process times (every session's dwm added up)
+    /// and its GPU 3D engine utilization from PDH's GPU Engine counters (instances named pid_<pid>_..._engtype_3D).
+    pub fn dwm(secs: u64) -> Result<Vec<winrust_game::bench::DwmSample>, String> {
+        use windows_sys::Win32::System::Performance::*;
+        let pids: Vec<u32> =
+            winrust_common::proc::list().into_iter().filter(|(_, n)| n.eq_ignore_ascii_case("dwm.exe")).map(|(p, _)| p).collect();
+        if pids.is_empty() {
+            return Err("dwm.exe is not running".into());
+        }
+        let busy = || pids.iter().filter_map(|&p| proc_times(p)).map(|t| t.1).sum::<u64>();
+        let path: Vec<u16> = r"\GPU Engine(*engtype_3D)\Utilization Percentage".encode_utf16().chain([0]).collect();
+        let mut q: PDH_HQUERY = std::ptr::null_mut();
+        let mut c: PDH_HCOUNTER = std::ptr::null_mut();
+        let gpu = unsafe { PdhOpenQueryW(std::ptr::null(), 0, &mut q) == 0 && PdhAddEnglishCounterW(q, path.as_ptr(), 0, &mut c) == 0 };
+        let prefixes: Vec<String> = pids.iter().map(|p| format!("pid_{p}_")).collect();
+        let gpu_now = || -> Option<f64> {
+            let (mut size, mut count) = (0u32, 0u32);
+            unsafe { PdhGetFormattedCounterArrayW(c, PDH_FMT_DOUBLE, &mut size, &mut count, std::ptr::null_mut()) };
+            if size == 0 {
+                return Some(0.0);
+            }
+            let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+            let items = buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
+            if unsafe { PdhGetFormattedCounterArrayW(c, PDH_FMT_DOUBLE, &mut size, &mut count, items) } != 0 {
+                return None;
+            }
+            let mut sum = 0.0;
+            for i in 0..count as usize {
+                let it = unsafe { &*items.add(i) };
+                let name = unsafe {
+                    String::from_utf16_lossy(std::slice::from_raw_parts(it.szName, (0..).take_while(|&k| *it.szName.add(k) != 0).count()))
+                };
+                if prefixes.iter().any(|p| name.starts_with(p.as_str())) {
+                    sum += unsafe { it.FmtValue.Anonymous.doubleValue };
+                }
+            }
+            Some(sum)
+        };
+        if gpu {
+            unsafe { PdhCollectQueryData(q) };
+        }
+        let mut all = vec![];
+        let mut b0 = busy();
+        for _ in 0..secs {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let b1 = busy();
+            let g = gpu.then(|| unsafe { PdhCollectQueryData(q) }).and_then(|_| gpu_now());
+            all.push(winrust_game::bench::DwmSample { cpu_pct: b1.saturating_sub(b0) as f64 / 1e5, gpu_3d_pct: g });
+            b0 = b1;
+        }
+        if !q.is_null() {
+            unsafe { PdhCloseQuery(q) };
+        }
         Ok(all)
     }
 

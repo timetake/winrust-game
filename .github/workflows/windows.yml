@@ -235,6 +235,12 @@ jobs:
           if ($LASTEXITCODE -or $ms -notmatch '(?m)^hard faults: disk read [\d.]+ times a second on average \([\d.]+ at most\), in \d+ of 2 s' -or $ms -notmatch '(?m)^memory: at least \d+ MB available') { $ms; throw 'rs-bench memory: summary lines' }
           $ms = & $b memory ci-mem.json | Out-String
           if ($ms -notmatch '(?m)^hard faults: ') { $ms; throw 'rs-bench memory <file>' }
+          # alpha.116: the desktop compositor's CPU and GPU 3D engine (the VM's adapter may report no GPU engine counters)
+          $dj = Get-Content allres\dwm.json -Raw | ConvertFrom-Json
+          if (-not ($dj.seconds -ge 5 -and $dj.cpu_pct_of_one_core -ge 0 -and $dj.cpu_max_pct_of_one_core -ge $dj.cpu_pct_of_one_core -and $dj.gpu_seconds -le $dj.seconds)) { $dj | ConvertTo-Json; throw 'rs-bench dwm: implausible numbers' }
+          $ds = & $b dwm 2 --out ci-dwm.json 2>&1 | Out-String
+          if ($LASTEXITCODE -or $ds -notmatch '(?m)^DWM CPU: [\d.]+% of one core on average \([\d.]+% at most\) over 2 s' -or $ds -notmatch '(?m)^DWM GPU') { $ds; throw 'rs-bench dwm: summary lines' }
+          "DWM on this VM ($($dj.seconds) s idle): CPU $($dj.cpu_pct_of_one_core)% of one core (max $($dj.cpu_max_pct_of_one_core)%), GPU 3D engine $(if ($dj.gpu_seconds) { "$($dj.gpu_3d_pct)%" } else { 'not reported by this adapter' })" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           # alpha.97: and the switched-on sign-in programs, counted the same as startup.json
           $nt = [int]((@($nm) -match '^startup on, not from Microsoft: (\d+)$')[0] -replace '\D', '')
           if ($nt -ne (Get-Content allres\startup.json -Raw | ConvertFrom-Json).on_not_microsoft) { throw "not-microsoft.txt startup: $nt" }
@@ -610,12 +616,13 @@ jobs:
           # alpha.106: the idle DPC traces stand in for the in-game DPC/ISR run
           foreach ($side in 'ci-a', 'ci-b') { Copy-Item "target\release\ab\$side\system\dpc.json" "target\release\ab\$side\dpc-game.json" }
           foreach ($side in 'ci-a', 'ci-b') { Copy-Item "target\release\ab\$side\system\memory.json" "target\release\ab\$side\memory-game.json" }
+          foreach ($side in 'ci-a', 'ci-b') { Copy-Item "target\release\ab\$side\system\dwm.json" "target\release\ab\$side\dwm-game.json" }
           foreach ($p in 'ci-a\off1', 'ci-a\off2', 'ci-a\on1', 'ci-a\on2', 'ci-b\on1', 'ci-b\on2') { New-Item -ItemType Directory -Force (Split-Path "target\release\frames\ab-$p") | Out-Null; Copy-Item frames.json "target\release\frames\ab-$p.json" }
           foreach ($p in 'ci-b\off1', 'ci-b\off2') { & target\release\rs-bench.exe frames pm8.csv --app game.exe --out "target\release\frames\ab-$p.json" }
           $o = cmd /c "target\release\abtest.cmd compare ci-a ci-b" 2>&1
           if ($LASTEXITCODE) { $o; throw 'abtest.cmd compare' }
           $r = Get-Content target\release\ab-report.txt
-          $need = '^\d+ of \d+ idle targets met', '^== 2\. game frames without recording', '^avg_fps .*bigger than the spread$', '\(2 vs 2 runs\)', '^== 4\. what recording costs on ci-b', '^recording costs -?[\d.]+% of the average FPS', '^== 5\. DPC/ISR run times while playing', '^DPC: \d+ in 3 s, longest [\d.]+ us', '^ISR: \d+ in 3 s', '^dpc_max_us', '^== 6\. memory and hard page faults while playing', '^hard faults: disk read .* in \d+ of 3 s', '^page_reads_per_s'
+          $need = '^\d+ of \d+ idle targets met', '^== 2\. game frames without recording', '^avg_fps .*bigger than the spread$', '\(2 vs 2 runs\)', '^== 4\. what recording costs on ci-b', '^recording costs -?[\d.]+% of the average FPS', '^== 5\. DPC/ISR run times while playing', '^DPC: \d+ in 3 s, longest [\d.]+ us', '^ISR: \d+ in 3 s', '^dpc_max_us', '^== 6\. memory and hard page faults while playing', '^hard faults: disk read .* in \d+ of 3 s', '^page_reads_per_s', '^== 7\. desktop compositor \(DWM\) while playing', '^DWM CPU: [\d.]+% of one core on average \([\d.]+% at most\) over 3 s', '^cpu_pct_of_one_core'
           foreach ($n in $need) { if (-not ($r | Select-String $n)) { $r; throw "ab-report.txt has no line like: $n" } }
           if (-not (Test-Path target\release\ab-report.zip)) { throw 'abtest.cmd compare: no zip' }
           $o = cmd /c "target\release\abtest.cmd compare ci-a nope" 2>&1
