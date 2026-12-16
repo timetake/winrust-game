@@ -201,6 +201,11 @@ mod win {
         let t = Instant::now();
         if unsafe { WaitForSingleObject(saved, 120_000) } != 0 {
             eprintln!("rs-replay: no answer to the save");
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            if let Some((at, what)) = std::fs::read_to_string(ring_dir().join("worker.txt")).ok().as_deref().and_then(|t| t.split_once(' '))
+            {
+                eprintln!("rs-replay: the recorder's worker: {what} (for {} s)", now.saturating_sub(at.parse().unwrap_or(now)));
+            }
             return 1;
         }
         match std::fs::read_to_string(ring_dir().join("last.txt")) {
@@ -707,7 +712,15 @@ mod win {
         Closed { seg: enc.seg, path: enc.path.clone(), ok: r.is_ok(), ms, lag: video.map(|v| v.1.max(0)), rate, desc }
     }
 
+    /// alpha.126: what the worker is doing, with the time it started (seconds since 1970), so a save that gets no answer
+    /// can say where the recorder is stuck (CI saw a save wait 120 s about once in seven runs).
+    fn doing(what: &str) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let _ = std::fs::write(ring_dir().join("worker.txt"), format!("{now} {what}"));
+    }
+
     fn worker(rx: mpsc::Receiver<Job>, len: u64, dir: PathBuf, saved: usize) {
+        doing("waiting for a segment");
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
@@ -729,11 +742,18 @@ mod win {
         for job in rx {
             match job {
                 Job::Done(enc) => {
+                    doing(&format!("closing segment {}", enc.seg.index));
                     let c = close(enc);
                     keep_closed(c, &mut ring);
+                    doing("waiting for a segment");
                 }
                 Job::Save(newest) => {
                     let t = Instant::now();
+                    doing(&format!(
+                        "saving ({} closed segments, newest {})",
+                        ring.len(),
+                        if newest.is_some() { "still open" } else { "none" }
+                    ));
                     // alpha.64: the newest segment is closed on its own thread while the older ones are already being joined;
                     // the join waits for it only when it gets there
                     let last = newest.as_ref().map(|e| (e.seg, e.path.clone()));
@@ -760,6 +780,7 @@ mod win {
                             return true;
                         }
                         if let Some(h) = closing.take() {
+                            doing("saving: older segments joined, waiting for the newest to close");
                             let w = Instant::now();
                             closed = h.join().ok();
                             waited += w.elapsed();
@@ -790,6 +811,7 @@ mod win {
                     };
                     let _ = std::fs::write(ring_dir().join("last.txt"), msg);
                     unsafe { SetEvent(saved as HANDLE) };
+                    doing("waiting for a segment");
                 }
             }
         }
