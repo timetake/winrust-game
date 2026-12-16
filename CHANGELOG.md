@@ -10,31 +10,31 @@
 ## v2.0.0-alpha.125（2026-12-16）
 
 - M3 第 11 组 `file-sharing`：LanmanServer 和 TrkWks，微软 IoT Enterprise 服务指南都写 OK to disable，来自 alpha.123 的待查名单。
-  代价写在组里。名单上 IP Helper 也可以关，但 Xbox 联机要用 Teredo，不收（原因见 docs/minimal.md）。类型：**已实现，待 CI**；
+  代价写在组里。名单上 IP Helper 也可以关，但 Xbox 联机要用 Teredo，不收（原因见 docs/minimal.md）。类型：**已实现，CI 验证**；
   关掉后正不正常只能实机。
 
 ## v2.0.0-alpha.124（2026-12-16）
 
 - M2 最小集合修正：alpha.123 的名单在 CI 虚拟机上列出了事件日志、加密服务、组策略、本地会话管理器等系统服务，说明保留清单漏了。
   现在把微软 IoT Enterprise 服务指南里标 “Don't disable” 的 16 个服务加进保留清单，原因写明出处；每个用户一份的服务实例按原名算。
-  只读分析，不改系统。类型：**已实现，待 CI**。
+  只读分析，不改系统。类型：**已实现，CI 验证**。
 
 ## v2.0.0-alpha.123（2026-12-16）
 
 - M1/M2 依赖分析往前一步：`rs-vhd inventory` 多出 `untested_automatic_list`，列出每次开机都自动启动、不在最小集合里、
-  也还不在任何 M3 组里的服务，也就是下一批要找依据、再分组实测的对象。只读。类型：**已实现，待 CI**。
+  也还不在任何 M3 组里的服务，也就是下一批要找依据、再分组实测的对象。只读。类型：**已实现，CI 验证**。
 
 ## v2.0.0-alpha.122（2026-12-16）
 
 - M4 第二步：`--trim` 再收两项，都在微软“已弃用的功能”页面上：Paint 3D（2024 年 8 月弃用、11 月从商店下架；新版画图保留）、
   Microsoft Defender Application Guard（24H2 起不再提供，只在旧镜像开着时关掉）。同页上看过但不收的 DirectAccess、Remote Mailslots、
-  NTLM、旧版控制台，原因写在 docs/minimal.md。类型：**已实现，待 CI**。
+  NTLM、旧版控制台，原因写在 docs/minimal.md。类型：**已实现，CI 验证**。
 
 ## v2.0.0-alpha.121（2026-12-16）
 
 - M3 接进镜像构建：`rs-vhd create --groups printing,fax-phone`，在镜像第一次开机前关掉这些服务组（和 `rs-vhd group off` 同一套，
   只改启动方式，原值记在镜像的 `Windows\WinRust\groups.txt`）。计划第 2g 步逐组写原因和代价；组名先核对，错一个什么都不做。
-  build.txt 记 `groups ...`，`--like` 重复。类型：**已实现，待 CI**（CI 只跑计划和 --like，真关服务要实机镜像）。
+  build.txt 记 `groups ...`，`--like` 重复。类型：**已实现，CI 验证**（CI 只跑计划和 --like，真关服务要实机镜像）。
 
 ## v2.0.0-alpha.120（2026-12-16）
 
