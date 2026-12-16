@@ -175,6 +175,26 @@ mod win {
                 has(&mpo, i, "yes", "no"),
             );
         }
+        // alpha.103: whether the system allows tearing (DXGI_FEATURE_PRESENT_ALLOW_TEARING): Microsoft's condition for
+        // variable refresh in windowed and borderless games; read only
+        println!(
+            "tearing allowed (variable refresh in windowed games): {}",
+            match tearing() {
+                Some(true) => "yes",
+                Some(false) => "no",
+                None => "unknown",
+            }
+        );
+    }
+
+    fn tearing() -> Option<bool> {
+        use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_FEATURE_PRESENT_ALLOW_TEARING, IDXGIFactory5};
+        let mut allow = 0i32;
+        unsafe {
+            let f: IDXGIFactory5 = CreateDXGIFactory1().ok()?;
+            f.CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, (&mut allow as *mut i32).cast(), 4).ok()?;
+        }
+        Some(allow != 0)
     }
 
     /// Prints which displays' signals changed between two configurations (a changed signal is what blanks a screen).

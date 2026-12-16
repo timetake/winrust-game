@@ -72,3 +72,7 @@ NVIDIA、AMD、Intel 各有一台测过才算这一项完成。
 
 alpha.46 起 `rs-display watch` 最后一行专门写副屏（不在 0,0 的那块屏）：`second screen: ... never went black` 表示信号没断过，
 `went black ... target not met` 表示副屏黑过。只看得出“黑一下”这种闪，不黑只卡的那种还是以你的录屏为准。
+
+alpha.103 起 `rs-display status` 最后一行写 `tearing allowed (variable refresh in windowed games): yes/no`：
+系统（显卡驱动和 Windows）是否允许撕裂。微软的可变刷新率文档把它作为窗口化/无边框游戏用 G-Sync/FreeSync 的前提。
+独占全屏不受这一行影响。只读。

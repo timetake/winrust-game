@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.103（2026-12-16）
+
+- v1.4：`rs-display status` 末尾加一行系统是否允许撕裂（IDXGIFactory5::CheckFeatureSupport 的 DXGI_FEATURE_PRESENT_ALLOW_TEARING；
+  微软“可变刷新率显示器”文档把它作为窗口化和无边框游戏用可变刷新的前提）。只读，不改任何设置。类型：**已实现，待 CI**；
+  你的电脑上是 yes 还是 no、对延迟的影响待实体机。
+
 ## v2.0.0-alpha.102（2026-12-16）
 
 - v1.2：`rs-bench targets` 按 METRICS 判空闲目标时，如果两份 idle.json 的电源计划不同，第一行直接说明两边不可比、要设成同一计划重测。
