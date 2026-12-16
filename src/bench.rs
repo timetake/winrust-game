@@ -689,7 +689,7 @@ pub fn dpc_report(secs: f64, all: &[Latency], lost: u32, version: &str) -> Strin
         "{{\n  \"tool\": \"rs-bench {version}\",\n  \"kind\": \"dpc\",\n  \"seconds\": {secs:.0},\n{}{}  \"events_lost\": {lost},\n  \"worst\": [{}]\n}}",
         part(false, DPC_LIMIT_US),
         part(true, ISR_LIMIT_US),
-        worst.concat() + if worst.is_empty() { "" } else { "\n  " }
+        worst.join(",") + if worst.is_empty() { "" } else { "\n  " }
     )
 }
 
@@ -998,6 +998,7 @@ mod tests {
         assert_eq!(n["isr_over_25us"], 1.0);
         assert!(n["dpc_p99_us"] <= 14.0);
         assert!(j.contains("{\"driver\": \"nvlddmkm.sys\", \"kind\": \"dpc\", \"count\": 1, \"max_us\": 240.0, \"over_limit\": 1}"));
+        assert!(j.contains("},\n    {"), "entries of worst need commas: {j}");
         let s = dpc_summary(&j);
         assert!(s[0].starts_with("DPC: 1001 in 10 s, longest 240.0 us"), "{s:?}");
         assert!(s[0].ends_with("1 over Microsoft's 100 us limit"), "{s:?}");

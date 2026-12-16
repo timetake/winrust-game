@@ -25,6 +25,8 @@
   （《Guidelines for Writing DPC Routines》《Example 15: Measuring DPC/ISR Time》）。`rs-bench all` 在空闲测量之后加测
   最多 30 秒写 dpc.json（不和空闲 CPU 同时测）；`abtest` 每边多一次只测 DPC 的游戏运行（不和帧时间同时测），报告第 5 节两边对比。
   只读。类型：**已实现，待 CI**（CI 虚拟机上要测到 DPC、并能对上驱动文件）；你电脑上的数字和哪个驱动慢待实体机。
+  （第一次 CI：采集正常，虚拟机 5 秒空闲测到 286 个 DPC、最长 152.5 µs、最慢的是 sacdrv.sys；但 dpc.json 的“最慢驱动”列表少了逗号、
+  不是合法 JSON，alpha.108 修正。）
 
 ## v2.0.0-alpha.105（2026-12-16）
 
