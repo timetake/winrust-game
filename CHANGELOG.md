@@ -1,5 +1,8 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.128
+- M5: `rs-bench rank` ends with "candidates left": the programs in its lists that are not part of NT, the shell, a service host or already handled. CI prints the whole ranking so the list on the CI VM can be read. Implemented; CI only.
+
 ## v2.0.0-alpha.127（2026-12-16）
 
 - `rs-vhd verify`：镜像是用 `--groups` 做的时，多一行写出做镜像时关掉的每一组、现在镜像里还记着关掉几个服务

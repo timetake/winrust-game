@@ -226,6 +226,8 @@ jobs:
           if (@($ij.top_cpu).Count -lt 1 -or -not ($ij.top_cpu[0].cpu_ms -ge 0) -or -not $ij.top_cpu[0].name) { $ij.top_cpu | ConvertTo-Json; throw 'idle.json top_cpu' }
           $rk = & $b rank allres\idle.json | Out-String
           if ($LASTEXITCODE -or $rk -notmatch '(?m)^by memory' -or $rk -notmatch '(?m)^by CPU while idle \(\d+ s\):' -or $rk -notmatch 'service host: trimmed by service') { $rk; throw 'rs-bench rank' }
+          if ($rk -notmatch '(?m)^candidates left') { $rk; throw 'rs-bench rank: candidates left' }
+          $rk
           "M5 ranking on this VM, busiest while idle: $($ij.top_cpu[0].name) $($ij.top_cpu[0].cpu_ms) ms" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           # alpha.112: memory and hard page faults (PDH), one sample a second
           $mj = Get-Content allres\memory.json -Raw | ConvertFrom-Json

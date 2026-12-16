@@ -998,6 +998,17 @@ pub fn rank(idle: &str) -> Vec<String> {
         let g = |k: &str| v.iter().find(|x| x.0 == k).map_or(0.0, |x| x.1);
         out.push(format!("  {n:<28} {:>7.0} ms ({} running)  {}", g("cpu_ms"), g("instances"), m5_class(&n)));
     }
+    let mut left: Vec<String> = vec![];
+    for n in mem.iter().map(|m| m.0.clone()).chain(entries(idle, "top_cpu").into_iter().map(|e| e.0)) {
+        if m5_class(&n) == "candidate" && !left.iter().any(|l| l.eq_ignore_ascii_case(&n)) {
+            left.push(n);
+        }
+    }
+    out.push(if left.is_empty() {
+        "candidates left: none".into()
+    } else {
+        format!("candidates left ({}): {}", left.len(), left.join(", "))
+    });
     out
 }
 
@@ -1330,6 +1341,8 @@ mod tests {
         assert_eq!(r[4], "by CPU while idle (60 s):");
         assert!(r[5].contains("310 ms (1 running)") && r[5].ends_with("stays: security"), "{}", r[5]);
         assert!(rank("{\n  \"seconds\": 5\n}")[2].contains("made before alpha.114"));
+        assert_eq!(r[6], "candidates left (1): PhoneExperienceHost.exe");
+        assert_eq!(rank("{\n  \"seconds\": 5\n}").last().unwrap(), "candidates left: none");
     }
 
     #[test]
