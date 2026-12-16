@@ -54,6 +54,8 @@ rs-vhd group V: on printing --yes        整组放回
 - 最小启动集合里的服务（M2 的 `must_keep_list`）一律不动，会写 `left alone: ... in the minimum set`。
 - 实体机上的做法：每关一组，开机、登录、进一局 Valorant（Vanguard）、睡眠唤醒、检查更新；有问题就整组放回，再一个一个放回找出是谁，
   把它加进保留清单并写明原因。
+- alpha.117 起不用自己挂载：在原来的 Windows 里把文件夹换成 `vhd`，就是 `rs-vhd create` 做的那个 VHDX，这一条命令里挂上、改完、卸下
+  （只列出或只看计划时只读挂载）。例如 `rs-vhd group vhd off printing --yes`，然后 `rs-vhd next --yes --restart` 进去试。
 
 ## M4：深度离线精简（alpha.115 第一步）
 

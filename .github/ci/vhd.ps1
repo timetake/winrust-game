@@ -150,6 +150,14 @@ $code = V @('verify', '--wim', (Resolve-Path target\release\rs-vhd.exe).Path) vh
 if ($code -ne 1 -or -not (Select-String -Quiet 'problem: made from another image' vhd-verify-other.txt)) { throw "verify --wim with another file exited with $code or did not say so" }
 Write-Host 'verify --wim: same image accepted, another file refused: ok'
 
+# alpha.117: group on the made VHDX (attached for the one command, detached again); the CI image has no Windows in it,
+# so it must say so, and the VHDX must be detached afterwards (verify attaches it again)
+$code = V @('group', 'vhd') vhd-group-vhd.txt
+if ($code -ne 1 -or -not (Select-String -Quiet 'attached as [A-Z]: \(read-only\)' vhd-group-vhd.txt) -or -not (Select-String -Quiet 'not a Windows image' vhd-group-vhd.txt)) { throw "group vhd exited with $code or did not attach read-only and refuse the image" }
+$code = V @('verify') vhd-verify-after-group.txt
+if ($code) { throw "verify after group vhd exited with $code (VHDX left attached?)" }
+Write-Host 'group vhd: attached read-only, refused an image without Windows, detached: ok'
+
 # v2.0 capture: the never-started image into a WIM that create --wim can deploy elsewhere
 $cap = "$PWD\vhd-capture.wim"
 $code = V @('capture', '--out', $cap) vhd-cap-dry.txt

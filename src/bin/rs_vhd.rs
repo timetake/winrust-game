@@ -29,10 +29,12 @@
 //! `rs-vhd inventory [<image dir>] [--out file]`   (M1) what a Windows image (a mounted one, or this Windows) is made of:
 //!     DISM packages, features, capabilities and provisioned apps, every service and driver with its start type, what
 //!     it depends on and what needs it, and the dependencies that point at nothing. Read-only; needs an administrator.
-//! `rs-vhd group <image dir> [off|on <group or service>] [--yes]`   (M3) a group of services (winrust_game::inventory::GROUPS,
+//! `rs-vhd group <image dir | vhd> [off|on <group or service>] [--yes]`   (M3) a group of services (winrust_game::inventory::GROUPS,
 //!     each from Microsoft's "OK to disable" list) set to Disabled in an offline image, or put back as they were, so one
 //!     group at a time can be tried on the machine; `on <service>` puts back one to find which of a group breaks
 //!     something. Without off/on lists the groups. Never touches the minimum set. Record: <dir>\Windows\WinRust\groups.txt.
+//!     `vhd` (alpha.117) in place of the folder: the VHDX rs-vhd made, attached for that one command and detached again
+//!     (read-only unless --yes changes it), so a group is tried from the current Windows before restarting into it.
 //!
 //! It never turns BitLocker off: an encrypted volume is refused (native VHD boot cannot use one).
 
@@ -388,6 +390,33 @@ mod win {
     /// M3: `off` sets a group's services to Disabled (4) in the offline image at `dir`, `on` puts back the Start values
     /// recorded when they were turned off. The image's SYSTEM hive is loaded under HKLM\WRG_GRP and always unloaded.
     /// Returns the lines to print; exit 2 when only planned (no --yes).
+    /// `group <dir> ...` on an image folder: list the groups, or turn one off or on.
+    fn group_cmd(dir: &str, args: &[String], yes: bool) -> Result<i32, String> {
+        if !Path::new(&format!(r"{dir}\Windows\System32\config\SYSTEM")).is_file() {
+            return Err(format!(r"{dir}\Windows\System32\config\SYSTEM not found: not a Windows image"));
+        }
+        match (args.get(2).map(String::as_str), args.get(3)) {
+            (Some(act @ ("off" | "on")), Some(what)) => {
+                admin()?;
+                let (lines, code) = group(dir, act, what, yes)?;
+                lines.iter().for_each(|l| println!("{l}"));
+                Ok(code)
+            }
+            (None | Some("--yes"), _) => {
+                let off = winrust_game::inventory::parse_off(
+                    &fs::read_to_string(format!(r"{dir}\Windows\WinRust\groups.txt")).unwrap_or_default(),
+                );
+                for g in winrust_game::inventory::GROUPS {
+                    let n = off.iter().filter(|o| o.0 == g.name).count();
+                    let state = if n > 0 { format!("OFF ({n})") } else { "on".to_string() };
+                    println!("{:<15} {:<8} {} ({})", g.name, state, g.why, g.services.join(" "));
+                }
+                Ok(0)
+            }
+            _ => Err("group <dir or vhd> [off|on <group or service>] [--yes]".into()),
+        }
+    }
+
     fn group(dir: &str, act: &str, what: &str, yes: bool) -> Result<(Vec<String>, i32), String> {
         use winrust_game::inventory::*;
         let rec = format!(r"{dir}\Windows\WinRust\groups.txt");
@@ -995,30 +1024,23 @@ mod win {
             }
             // M3 (alpha.111): one group of services at a time, off in an offline image or back on
             Some("group") => {
-                let dir = args.get(1).filter(|d| !d.starts_with("--")).ok_or("group needs the image folder (a mounted image, like V:)")?;
-                let dir = dir.trim_end_matches('\\');
-                if !Path::new(&format!(r"{dir}\Windows\System32\config\SYSTEM")).is_file() {
-                    return Err(format!(r"{dir}\Windows\System32\config\SYSTEM not found: not a Windows image"));
+                let at =
+                    args.get(1).filter(|d| !d.starts_with("--")).ok_or("group needs the image folder (a mounted image, like V:) or vhd")?;
+                // alpha.117: `vhd` is the VHDX rs-vhd made, attached for this one command (read-only unless --yes changes it)
+                if at.eq_ignore_ascii_case("vhd") {
+                    let Some(file) = recorded()?.into_iter().find_map(|r| if let Rec::File(f) = r { Some(f) } else { None }) else {
+                        return Err("rs-vhd has made no VHDX (rs-vhd create first)".into());
+                    };
+                    admin()?;
+                    let change = yes && matches!(args.get(2).map(String::as_str), Some("off" | "on"));
+                    let letter = free_letter().ok_or("no free drive letter")?;
+                    diskpart(&if change { diskpart_attach(&file, letter) } else { diskpart_attach_ro(&file, letter) })?;
+                    println!("{file} attached as {letter}:{}", if change { "" } else { " (read-only)" });
+                    let res = group_cmd(&format!("{letter}:"), args, yes);
+                    diskpart(&diskpart_detach(&file))?;
+                    return res;
                 }
-                match (args.get(2).map(String::as_str), args.get(3)) {
-                    (Some(act @ ("off" | "on")), Some(what)) => {
-                        admin()?;
-                        let (lines, code) = group(dir, act, what, yes)?;
-                        lines.iter().for_each(|l| println!("{l}"));
-                        return Ok(code);
-                    }
-                    (None | Some("--yes"), _) => {
-                        let off = winrust_game::inventory::parse_off(
-                            &std::fs::read_to_string(format!(r"{dir}\Windows\WinRust\groups.txt")).unwrap_or_default(),
-                        );
-                        for g in winrust_game::inventory::GROUPS {
-                            let n = off.iter().filter(|o| o.0 == g.name).count();
-                            let state = if n > 0 { format!("OFF ({n})") } else { "on".to_string() };
-                            println!("{:<15} {:<8} {} ({})", g.name, state, g.why, g.services.join(" "));
-                        }
-                    }
-                    _ => return Err("group <dir> [off|on <group or service>] [--yes]".into()),
-                }
+                return group_cmd(at.trim_end_matches('\\'), args, yes);
             }
             // M1 (alpha.109): packages, features, capabilities, apps, services and drivers with their dependencies
             Some("inventory") => {
