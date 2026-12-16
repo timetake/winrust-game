@@ -29,6 +29,10 @@
 //! `rs-vhd inventory [<image dir>] [--out file]`   (M1) what a Windows image (a mounted one, or this Windows) is made of:
 //!     DISM packages, features, capabilities and provisioned apps, every service and driver with its start type, what
 //!     it depends on and what needs it, and the dependencies that point at nothing. Read-only; needs an administrator.
+//! `rs-vhd group <image dir> [off|on <group or service>] [--yes]`   (M3) a group of services (winrust_game::inventory::GROUPS,
+//!     each from Microsoft's "OK to disable" list) set to Disabled in an offline image, or put back as they were, so one
+//!     group at a time can be tried on the machine; `on <service>` puts back one to find which of a group breaks
+//!     something. Without off/on lists the groups. Never touches the minimum set. Record: <dir>\Windows\WinRust\groups.txt.
 //!
 //! It never turns BitLocker off: an encrypted volume is refused (native VHD boot cannot use one).
 
@@ -379,6 +383,70 @@ mod win {
             winrust_game::tune::KEEP,
             env!("CARGO_PKG_VERSION"),
         ))
+    }
+
+    /// M3: `off` sets a group's services to Disabled (4) in the offline image at `dir`, `on` puts back the Start values
+    /// recorded when they were turned off. The image's SYSTEM hive is loaded under HKLM\WRG_GRP and always unloaded.
+    /// Returns the lines to print; exit 2 when only planned (no --yes).
+    fn group(dir: &str, act: &str, what: &str, yes: bool) -> Result<(Vec<String>, i32), String> {
+        use winrust_game::inventory::*;
+        let rec = format!(r"{dir}\Windows\WinRust\groups.txt");
+        let off = parse_off(&std::fs::read_to_string(&rec).unwrap_or_default());
+        let hive = r"HKLM\WRG_GRP";
+        restore_privileges()?;
+        reg(&["load", hive, &format!(r"{dir}\Windows\System32\config\SYSTEM")])?;
+        let r = (|| {
+            let cur = reg(&["query", r"HKLM\WRG_GRP\Select", "/v", "Current"])
+                .ok()
+                .and_then(|o| winrust_game::vhd::reg_query_dword(&o, "Current"))
+                .unwrap_or(1);
+            let key = |n: &str| format!(r"WRG_GRP\ControlSet{cur:03}\Services\{n}");
+            let mut lines = vec![];
+            let mut off = off.clone();
+            let (todo, verb): (Vec<(String, String, u32, u32)>, &str) = if act == "off" {
+                let gr = GROUPS
+                    .iter()
+                    .find(|g| g.name.eq_ignore_ascii_case(what))
+                    .ok_or_else(|| format!("no group {what} (rs-vhd group <dir> lists them)"))?;
+                let svcs = parse_services(&reg(&["query", &format!(r"HKLM\WRG_GRP\ControlSet{cur:03}\Services"), "/s"])?);
+                let (kept, _) = min_set(&svcs, winrust_game::tune::KEEP);
+                let (todo, left) = plan_off(gr, &svcs, &kept, &off);
+                lines.extend(left.iter().map(|l| format!("  left alone: {l}")));
+                lines.push(format!("  {}: {}; what stops working: {}", gr.name, gr.why, gr.cost));
+                (todo.iter().map(|&(n, was)| (gr.name.to_string(), n.to_string(), was, 4)).collect(), "Disabled")
+            } else {
+                let back = plan_on(what, &off);
+                if back.is_empty() {
+                    return Err(format!("{what}: nothing turned off under that name in this image"));
+                }
+                (back.into_iter().map(|(g, n, was)| (g, n, 4, was)).collect(), "back")
+            };
+            for (g, n, from, to) in &todo {
+                lines.push(format!("  {n} ({g}): Start {from} -> {to}"));
+                if yes {
+                    set_dword(&key(n), "Start", *to)?;
+                    if act == "off" {
+                        off.push((g.clone(), n.clone(), *from));
+                    } else {
+                        off.retain(|o| !(o.0 == *g && o.1 == *n));
+                    }
+                    // the record follows every change, so a failure halfway still leaves it true
+                    std::fs::create_dir_all(format!(r"{dir}\Windows\WinRust")).map_err(|e| e.to_string())?;
+                    std::fs::write(&rec, off_text(&off)).map_err(|e| format!("{rec}: {e}"))?;
+                }
+            }
+            let n = todo.len();
+            lines.push(match (yes, n) {
+                (_, 0) => "nothing to change".to_string(),
+                (true, _) => format!("{n} service(s) {verb} in the image; record: {rec}"),
+                (false, _) => format!("would set {n} service(s) {verb} in the image at {dir}; repeat with --yes (as administrator)"),
+            });
+            Ok((lines, if yes || n == 0 { 0 } else { 2 }))
+        })();
+        let u = reg(&["unload", hive]);
+        let r = r?;
+        u?;
+        Ok(r)
     }
 
     /// v1.2: rs-tune's services and policies, offline, in the image at `dir`. Returns what it changed.
@@ -925,6 +993,33 @@ mod win {
                 done.iter().for_each(|t| println!("  {t}"));
                 println!("{} change(s) written into the image", done.len());
             }
+            // M3 (alpha.111): one group of services at a time, off in an offline image or back on
+            Some("group") => {
+                let dir = args.get(1).filter(|d| !d.starts_with("--")).ok_or("group needs the image folder (a mounted image, like V:)")?;
+                let dir = dir.trim_end_matches('\\');
+                if !Path::new(&format!(r"{dir}\Windows\System32\config\SYSTEM")).is_file() {
+                    return Err(format!(r"{dir}\Windows\System32\config\SYSTEM not found: not a Windows image"));
+                }
+                match (args.get(2).map(String::as_str), args.get(3)) {
+                    (Some(act @ ("off" | "on")), Some(what)) => {
+                        admin()?;
+                        let (lines, code) = group(dir, act, what, yes)?;
+                        lines.iter().for_each(|l| println!("{l}"));
+                        return Ok(code);
+                    }
+                    (None | Some("--yes"), _) => {
+                        let off = winrust_game::inventory::parse_off(
+                            &std::fs::read_to_string(format!(r"{dir}\Windows\WinRust\groups.txt")).unwrap_or_default(),
+                        );
+                        for g in winrust_game::inventory::GROUPS {
+                            let n = off.iter().filter(|o| o.0 == g.name).count();
+                            let state = if n > 0 { format!("OFF ({n})") } else { "on".to_string() };
+                            println!("{:<15} {:<8} {} ({})", g.name, state, g.why, g.services.join(" "));
+                        }
+                    }
+                    _ => return Err("group <dir> [off|on <group or service>] [--yes]".into()),
+                }
+            }
             // M1 (alpha.109): packages, features, capabilities, apps, services and drivers with their dependencies
             Some("inventory") => {
                 admin()?;
@@ -970,7 +1065,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file]"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | group <image dir> [off|on <name>] [--yes]"
                 );
                 return Ok(2);
             }

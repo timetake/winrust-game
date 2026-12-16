@@ -35,3 +35,22 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
   游戏、Vanguard、睡眠、更新，没问题才算可以去掉；有问题用二分法找出是哪一个，再把它加进保留清单并写明原因。
 
 CI 只能证明读取完整、数字对得上（虚拟机是 Windows Server）；Windows 11 上的结果和每组能不能去掉都要在实体机上确认。
+
+## M3：一组一组关，逐组验证（alpha.111）
+
+在挂载好的镜像上（例如 `rs-vhd create` 之后、第一次开机之前挂上的 VHDX，或 `dism /Mount-Image` 挂载的 install.wim）：
+
+```
+rs-vhd group V:                          列出各组和哪些已经关了
+rs-vhd group V: off printing             只显示会改什么
+rs-vhd group V: off printing --yes       在镜像里关掉这一组（管理员）
+rs-vhd group V: on Spooler --yes         只放回一个服务
+rs-vhd group V: on printing --yes        整组放回
+```
+
+- 每组的服务都在微软 [Guidance on disabling system services on Windows IoT Enterprise](https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services)
+  的 “OK to disable” 一栏；组的列表、原因和代价在 src/inventory.rs 的 `GROUPS`。
+- 只把启动方式改成禁用（Start=4），不删文件；原来的值记在镜像的 `Windows\WinRust\groups.txt`，`on` 按记录放回。
+- 最小启动集合里的服务（M2 的 `must_keep_list`）一律不动，会写 `left alone: ... in the minimum set`。
+- 实体机上的做法：每关一组，开机、登录、进一局 Valorant（Vanguard）、睡眠唤醒、检查更新；有问题就整组放回，再一个一个放回找出是谁，
+  把它加进保留清单并写明原因。

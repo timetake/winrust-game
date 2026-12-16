@@ -1,5 +1,13 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.111（2026-12-16）
+
+- M3（按组关、逐组验证）：`rs-vhd group <镜像文件夹>` 列出 10 组服务；`group <文件夹> off <组> --yes` 在离线镜像里把这组设成禁用，
+  原来的启动方式记在镜像的 `Windows\WinRust\groups.txt`；`on <组>` 全部放回，`on <服务名>` 只放回一个（开机或游戏出问题时用二分法
+  找出是哪一个）。每组里的每个服务都在微软《Guidance on disabling system services on Windows IoT Enterprise》的“OK to disable”
+  一栏，并写明关了以后什么不能用；最小启动集合（M2）里的一律不动，rs-tune 保留清单（反作弊、音频、网络、安全、更新）由测试保证不在任何组里。
+  是关（Start=4），不是删，随时能放回。类型：**已实现，待 CI**；每组关掉后能不能正常开机、进游戏、过 Vanguard 要实体机。
+
 ## v2.0.0-alpha.110（2026-12-16）
 
 - M2（最小启动集合的起点）：`rs-vhd inventory` 的结果多了 `must_keep_list`（一定保留的服务和驱动，每项写原因：启动时或系统启动的驱动、

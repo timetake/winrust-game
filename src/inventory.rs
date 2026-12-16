@@ -151,6 +151,116 @@ pub fn min_set(svcs: &[Svc], keep: &[(&str, &str)]) -> (Vec<(String, String)>, V
     (kept, rest)
 }
 
+/// M3: a set of services tried off together in an offline image, then on the machine. Every name is listed as
+/// "OK to disable" in Microsoft's "Guidance on disabling system services on Windows IoT Enterprise"
+/// (learn.microsoft.com/windows/iot/iot-enterprise/optimize/services); `cost` is what stops working.
+pub struct Group {
+    pub name: &'static str,
+    pub why: &'static str,
+    pub cost: &'static str,
+    pub services: &'static [&'static str],
+}
+
+const fn g(name: &'static str, why: &'static str, cost: &'static str, services: &'static [&'static str]) -> Group {
+    Group { name, why, cost, services }
+}
+
+pub const GROUPS: &[Group] = &[
+    g(
+        "hyperv-guest",
+        "Hyper-V 虚拟机里才用的客户机服务",
+        "本机装进 Hyper-V 虚拟机运行时，关机、对时、心跳不能用",
+        &["vmickvpexchange", "vmicguestinterface", "vmicshutdown", "vmicheartbeat", "vmicvmsession", "vmicrdv", "vmictimesync", "vmicvss"],
+    ),
+    g("printing", "打印", "不能打印，看不到打印机", &["Spooler", "PrintNotify"]),
+    g("fax-phone", "传真、电话、短信路由", "不能收发传真；手机连接里的通话和短信不能用", &["Fax", "TapiSrv", "PhoneSvc", "SmsRouter"]),
+    g(
+        "dial-up-vpn",
+        "拨号和系统自带 VPN",
+        "Windows 设置里的 VPN 和拨号连接不能用（自带服务的 VPN 软件一般不受影响）",
+        &["RasAuto", "RasMan", "SstpSvc"],
+    ),
+    g(
+        "peer-discovery",
+        "局域网设备发现和点对点网络",
+        "资源管理器的“网络”里看不到别的设备；通过 Windows UPnP 接口开路由器端口的程序可能打不开端口",
+        &["PNRPsvc", "p2psvc", "p2pimsvc", "PNRPAutoReg", "SSDPSRV", "upnphost", "fdPHost", "FDResPub", "lltdsvc"],
+    ),
+    g(
+        "sensors",
+        "传感器和定位",
+        "自动亮度、旋转屏幕和定位不能用（台式机通常没有这些传感器）",
+        &["SensorDataService", "SensrSvc", "SensorService", "lfsvc"],
+    ),
+    g("smart-card", "智能卡", "智能卡和读卡器登录不能用", &["SCardSvr", "ScDeviceEnum", "SCPolicySvc"]),
+    g("wallet-nfc", "支付和 NFC", "NFC 支付不能用", &["SEMgrSvc", "WalletService"]),
+    g(
+        "enterprise",
+        "公司网络才用的功能：域登录、脱机文件、分支缓存、iSCSI、WebDAV 等",
+        "不能加入域或用域账户登录；脱机文件、iSCSI 磁盘、映射 WebDAV 网络驱动器不能用",
+        &[
+            "AppMgmt",
+            "EntAppSvc",
+            "MSiSCSI",
+            "Netlogon",
+            "CscService",
+            "PeerDistSvc",
+            "shpamsvc",
+            "SNMPTRAP",
+            "RpcLocator",
+            "MSDTC",
+            "WebClient",
+        ],
+    ),
+    g(
+        "telemetry-demo",
+        "遥测、展示机、预览体验、离线地图、物联网路由",
+        "不能加入预览体验计划；离线地图不自动更新",
+        &["DiagTrack", "RetailDemo", "wisvc", "MapsBroker", "AJRouter"],
+    ),
+];
+
+/// One line of an image's record of what M3 turned off (`Windows\WinRust\groups.txt`): group, service, Start before.
+pub fn parse_off(text: &str) -> Vec<(String, String, u32)> {
+    text.lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            Some((w.next()?.to_string(), w.next()?.to_string(), w.next()?.parse().ok()?))
+        })
+        .collect()
+}
+
+pub fn off_text(off: &[(String, String, u32)]) -> String {
+    off.iter().map(|(g, s, v)| format!("{g} {s} {v}\n")).collect()
+}
+
+/// What turning `group` off changes in an image: (service, Start now) for each one present, not kept, not already off by
+/// this tool; and why the others are left alone.
+pub fn plan_off<'a>(
+    group: &'a Group,
+    svcs: &[Svc],
+    kept: &[(String, String)],
+    off: &[(String, String, u32)],
+) -> (Vec<(&'a str, u32)>, Vec<String>) {
+    let (mut todo, mut left) = (vec![], vec![]);
+    for &n in group.services {
+        let eq = |x: &str| x.eq_ignore_ascii_case(n);
+        match (svcs.iter().find(|s| eq(&s.name)), kept.iter().find(|k| eq(&k.0))) {
+            (None, _) => left.push(format!("{n}: not in this image")),
+            (_, Some((_, why))) => left.push(format!("{n}: in the minimum set ({why})")),
+            (Some(_), _) if off.iter().any(|o| eq(&o.1)) => left.push(format!("{n}: already off")),
+            (Some(s), None) if s.start == 4 => left.push(format!("{n}: already disabled in the image")),
+            (Some(s), None) => todo.push((n, s.start)),
+        }
+    }
+    (todo, left)
+}
+
+/// The record lines `on <what>` puts back: a whole group by name, or one service (to find which of a group breaks something).
+pub fn plan_on(what: &str, off: &[(String, String, u32)]) -> Vec<(String, String, u32)> {
+    off.iter().filter(|o| o.0.eq_ignore_ascii_case(what) || o.1.eq_ignore_ascii_case(what)).cloned().collect()
+}
+
 /// What the image holds, as JSON: counts first (flat, for `rs-bench diff`), then every package, feature, capability,
 /// app and service or driver with its dependencies and what needs it.
 #[allow(clippy::too_many_arguments)]
@@ -292,6 +402,40 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         assert!(j.contains("\"feature_list\": [],"));
         assert_eq!((n["must_keep"], n["candidates"]), (3.0, 0.0));
         assert!(j.contains("\"must_keep_list\": [\n    [\"AFD\", \"boot or system-start driver\"],"), "{j}");
+    }
+
+    #[test]
+    fn groups_off_and_on() {
+        let svc = |name: &str, start: u32| Svc {
+            name: name.into(),
+            kind: 0x10,
+            start,
+            image: String::new(),
+            depends: vec![],
+            group: String::new(),
+        };
+        let svcs = vec![svc("Spooler", 2), svc("PrintNotify", 4), svc("Fax", 3)];
+        let printing = GROUPS.iter().find(|g| g.name == "printing").unwrap();
+        let (todo, left) = plan_off(printing, &svcs, &[], &[]);
+        assert_eq!(todo, vec![("Spooler", 2)]);
+        assert_eq!(left, vec!["PrintNotify: already disabled in the image"]);
+        let kept = vec![("spooler".to_string(), "test".to_string())];
+        assert_eq!(plan_off(printing, &svcs, &kept, &[]).1[0], "Spooler: in the minimum set (test)");
+        let fax = GROUPS.iter().find(|g| g.name == "fax-phone").unwrap();
+        let off = parse_off("printing Spooler 2\nfax-phone Fax 3\n");
+        assert_eq!(plan_off(fax, &svcs, &[], &off).1[0], "Fax: already off");
+        assert_eq!(plan_off(fax, &svcs, &[], &[]).1[0], "TapiSrv: not in this image");
+        assert_eq!(off_text(&off), "printing Spooler 2\nfax-phone Fax 3\n");
+        assert_eq!(plan_on("printer", &off), vec![]);
+        assert_eq!(plan_on("fax", &off).len(), 1);
+        assert_eq!(plan_on("FAX-PHONE", &off).len(), 1);
+        assert_eq!(plan_on("spooler", &off)[0].2, 2);
+        // nothing a group turns off may be on rs-tune's keep list (anti-cheat, audio, network, security, update)
+        for g in GROUPS {
+            for s in g.services {
+                assert!(!crate::tune::KEEP.iter().any(|k| k.0.eq_ignore_ascii_case(s)), "{s} in {} is on KEEP", g.name);
+            }
+        }
     }
 
     #[test]

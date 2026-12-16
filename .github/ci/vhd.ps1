@@ -239,6 +239,37 @@ if (Test-Path HKLM:\WRG_SYSTEM) { throw 'rs-vhd left the image hive loaded' }
 $tuned = @(Get-Content vhd-tune.txt | Select-String '^\s+(service|policy) ').Count
 Write-Host "tune-image: $tuned change(s) in the offline image, running system unchanged"
 
+# alpha.111 (M3): one group of services off in the same offline copy, then back on one service and the rest; the
+# running system must not change
+$live = (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\vmicheartbeat -Name Start).Start
+$code = V @('group', "$PWD\img") vhd-group-list.txt
+if ($code -or -not (Select-String -Quiet '^hyperv-guest\s+on ' vhd-group-list.txt)) { throw "group list exited with $code or lacks hyperv-guest" }
+$code = V @('group', "$PWD\img", 'off', 'hyperv-guest') vhd-group-dry.txt
+if ($code -ne 2 -or (Test-Path img\Windows\WinRust\groups.txt)) { throw "group off without --yes exited with $code or wrote a record" }
+$code = V @('group', "$PWD\img", 'off', 'hyperv-guest', '--yes') vhd-group-off.txt
+if ($code) { throw "group off exited with $code" }
+$rec = @(Get-Content img\Windows\WinRust\groups.txt)
+if ($rec.Count -lt 2 -or -not ($rec -match '^hyperv-guest vmicheartbeat \d$')) { $rec; throw 'group off: record' }
+function OfflineStart($n) {
+  reg load HKLM\CHK_GRP "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
+  try { (Get-ItemProperty "HKLM:\CHK_GRP\ControlSet001\Services\$n" -Name Start).Start } finally { [gc]::Collect(); reg unload HKLM\CHK_GRP | Out-Null }
+}
+if ((OfflineStart vmicheartbeat) -ne 4) { throw 'group off: vmicheartbeat not disabled in the image' }
+$code = V @('group', "$PWD\img") vhd-group-list2.txt
+if (-not (Select-String -Quiet '^hyperv-guest\s+OFF \(' vhd-group-list2.txt)) { throw 'group list does not show hyperv-guest off' }
+$code = V @('group', "$PWD\img", 'off', 'hyperv-guest', '--yes') vhd-group-again.txt
+if ($code -or -not (Select-String -Quiet 'already off' vhd-group-again.txt) -or -not (Select-String -Quiet 'nothing to change' vhd-group-again.txt)) { throw "second group off exited with $code or changed something" }
+$was = [int](($rec -match '^hyperv-guest vmicheartbeat ')[0] -split ' ')[2]
+$code = V @('group', "$PWD\img", 'on', 'vmicheartbeat', '--yes') vhd-group-on1.txt
+if ($code -or (OfflineStart vmicheartbeat) -ne $was -or (Select-String -Quiet 'vmicheartbeat' img\Windows\WinRust\groups.txt)) { throw "group on vmicheartbeat exited with $code or did not put back Start $was" }
+$code = V @('group', "$PWD\img", 'on', 'hyperv-guest', '--yes') vhd-group-on.txt
+if ($code -or (Get-Content img\Windows\WinRust\groups.txt -Raw)) { throw "group on exited with $code or left the record non-empty" }
+$code = V @('group', "$PWD\img", 'off', 'no-such-group', '--yes') vhd-group-bad.txt
+if ($code -ne 1) { throw "group off with an unknown name exited with $code" }
+if ((Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\vmicheartbeat -Name Start).Start -ne $live -or (Test-Path HKLM:\WRG_GRP)) { throw 'group changed the running system or left the hive loaded' }
+$grpLine = "group (M3): hyperv-guest $($rec.Count) service(s) off in the offline copy, one put back alone, then the rest; running system unchanged"
+Write-Host $grpLine
+
 # alpha.109 (M1): the inventory of this VM's Windows: DISM lists and every service and driver with its dependencies
 $code = V @('inventory', '--out', 'vhd-inventory.json') vhd-inventory.txt
 if ($code) { throw "rs-vhd inventory exited with $code" }
@@ -267,4 +298,5 @@ default boot entry unchanged, capture into a WIM in $capSecs s (refused once a p
 VHDX and record gone. tune-image (v1.2) wrote $tuned service/policy change(s) into an offline copy of this VM's hives
 and left the running system unchanged. Booting into it and Vanguard need a real PC.
 $invLine (alpha.109, M1).
+$grpLine (alpha.111).
 "@ | Add-Content $env:GITHUB_STEP_SUMMARY
