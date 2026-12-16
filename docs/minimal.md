@@ -109,6 +109,13 @@ rs-bench rank result\idle.json
 - `not Windows`（alpha.129）：不是 Windows 自带的，在 CI 上就是跑测试的程序本身：GitHub 运行器、Azure 虚拟机代理、Visual Studio 遥测、
   任务自己开的 PowerShell 和终端。游戏机上一般没有，不算候选。
 
+- alpha.130 先把实体机上常见、CI 上没有的几个分好类：
+  - `stays`：Windows 安全中心的托盘图标、SmartScreen、Windows 更新（MoUsoCoreWorker，带来安全补丁）、NVIDIA 显卡驱动装的 NVDisplay.Container；
+  - `host`：dllhost、conhost、backgroundTaskHost、msedgewebview2 只是“壳”，里面跑的是什么才决定能不能去掉，要看它的父进程或命令行；
+  - 已有办法：手机连接（PhoneExperienceHost）用设置里该应用“高级选项”的“后台应用权限：从不”
+    （微软支持文章 [Windows background apps and your privacy](https://support.microsoft.com/en-us/windows/privacy/windows-background-apps-and-your-privacy)）；
+    Xbox Game Bar 只在按 Win+G 时运行，rs-replay 录制不依赖它。
+
 最后一行 `candidates left`（alpha.128）列出剩下的候选。CI 虚拟机上（alpha.128 那次）剩下的 7 个全是上面这类，
 也就是说 **CI 上能看到的 Windows 程序都已经分好类，没有一个值得写 Rust 替代品**。真正的替换名单只能从实体机的
 `idle.json` 来：那里有显卡驱动的控制面板、厂商工具、手机连接、小组件等 CI 上没有的进程。

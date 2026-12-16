@@ -924,6 +924,19 @@ pub const STAYS: &[(&str, &str)] = &[
     ("taskhostw.exe", "hosts scheduled tasks; trimmed by task (rs-tune)"),
     ("WmiPrvSE.exe", "WMI, which drivers, games and anti-cheat query"),
     ("SecurityHealthService.exe", "Windows Security"),
+    ("SecurityHealthSystray.exe", "Windows Security's notification icon"),
+    ("smartscreen.exe", "Microsoft Defender SmartScreen"),
+    ("MoUsoCoreWorker.exe", "Windows Update, which brings security fixes"),
+    ("NVDisplay.Container.exe", "installed with the NVIDIA display driver"),
+];
+
+/// alpha.130: programs that only host something else; what runs inside decides, so the class is that of their parent
+/// or command line, not of the host.
+pub const HOSTS: &[(&str, &str)] = &[
+    ("dllhost.exe", "COM surrogate"),
+    ("conhost.exe", "console window of a command-line program"),
+    ("backgroundTaskHost.exe", "a Store app's background task"),
+    ("msedgewebview2.exe", "web view inside another app (Widgets, Teams, launchers); goes when that app goes"),
 ];
 
 /// alpha.120: programs that are not part of NT but already have a way to go that WinRust offers, so they need no
@@ -934,6 +947,11 @@ pub const M5_HANDLED: &[(&str, &str)] = &[
     ("OneDrive.exe", "sign-in program: its switch in Task Manager's startup apps (rs-bench startup lists it)"),
     ("Teams.exe", "sign-in program: its switch in Task Manager's startup apps; --trim removes the preinstalled Teams"),
     ("ms-teams.exe", "sign-in program: its switch in Task Manager's startup apps; --trim removes the preinstalled Teams"),
+    (
+        "PhoneExperienceHost.exe",
+        "Store app in the background (Phone Link): Settings, Apps, Installed apps, its Advanced options, Background app permissions: Never",
+    ),
+    ("GameBar.exe", "Xbox Game Bar: runs when opened with Win+G; rs-replay records without it"),
 ];
 
 /// alpha.129: programs that are not Windows and not on a game PC unless something else put them there; on the CI VM
@@ -976,6 +994,9 @@ pub fn m5_class(name: &str) -> String {
         Some((_, why)) => format!("stays: {why}"),
         None if is_shell(name) => "shell: WinRust's shell takes its place".into(),
         None if name.eq_ignore_ascii_case("svchost.exe") => "service host: trimmed by service (rs-vhd group)".into(),
+        None if HOSTS.iter().any(|h| h.0.eq_ignore_ascii_case(name)) => {
+            format!("host: {}; look at what runs inside", HOSTS.iter().find(|h| h.0.eq_ignore_ascii_case(name)).unwrap().1)
+        }
         None => match M5_HANDLED.iter().find(|h| h.0.eq_ignore_ascii_case(name)) {
             Some((_, how)) => (*how).into(),
             None => match NOT_WINDOWS.iter().find(|h| h.0.eq_ignore_ascii_case(name)) {
@@ -1345,10 +1366,10 @@ mod tests {
     #[test]
     fn m5_rank() {
         use super::*;
-        let j = "{\n  \"kind\": \"idle\",\n  \"seconds\": 60,\n  \"top_working_set\": [\n    {\"name\": \"explorer.exe\", \"ws_mb\": 120.5},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 30.0},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 20.0},\n    {\"name\": \"PhoneExperienceHost.exe\", \"ws_mb\": 80.0}\n  ],\n  \"top_cpu\": [\n    {\"name\": \"MsMpEng.exe\", \"cpu_ms\": 310, \"instances\": 1}\n  ],\n  \"services\": []\n}";
+        let j = "{\n  \"kind\": \"idle\",\n  \"seconds\": 60,\n  \"top_working_set\": [\n    {\"name\": \"explorer.exe\", \"ws_mb\": 120.5},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 30.0},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 20.0},\n    {\"name\": \"VendorTool.exe\", \"ws_mb\": 80.0}\n  ],\n  \"top_cpu\": [\n    {\"name\": \"MsMpEng.exe\", \"cpu_ms\": 310, \"instances\": 1}\n  ],\n  \"services\": []\n}";
         let r = rank(j);
         assert!(r[1].starts_with("  explorer.exe") && r[1].ends_with("shell: WinRust's shell takes its place"), "{}", r[1]);
-        assert!(r[2].contains("PhoneExperienceHost.exe") && r[2].ends_with("candidate"));
+        assert!(r[2].contains("VendorTool.exe") && r[2].ends_with("candidate"));
         assert_eq!(m5_class("MSEDGE.exe"), "policy: rs-tune recommended stops Edge preloading and running after it is closed");
         assert!(m5_class("spoolsv.exe").starts_with("service group: printing"));
         assert!(m5_class("ctfmon.exe").starts_with("stays: text input"));
@@ -1356,8 +1377,11 @@ mod tests {
         assert_eq!(r[4], "by CPU while idle (60 s):");
         assert!(r[5].contains("310 ms (1 running)") && r[5].ends_with("stays: security"), "{}", r[5]);
         assert!(rank("{\n  \"seconds\": 5\n}")[2].contains("made before alpha.114"));
-        assert_eq!(r[6], "candidates left (1): PhoneExperienceHost.exe");
+        assert_eq!(r[6], "candidates left (1): VendorTool.exe");
         assert_eq!(m5_class("runner.worker.exe"), "not Windows: GitHub Actions runner (CI only)");
+        assert!(m5_class("smartscreen.exe").starts_with("stays: "));
+        assert!(m5_class("msedgewebview2.exe").starts_with("host: web view"));
+        assert!(m5_class("PhoneExperienceHost.exe").starts_with("Store app in the background"));
         assert_eq!(rank("{\n  \"seconds\": 5\n}").last().unwrap(), "candidates left: none");
     }
 
