@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.133
+- Fix: `DONT_DISABLE` now holds the whole "Don't disable" column of Microsoft's IoT Enterprise services guidance, 91 services; alpha.124 had taken only 16.
+- Fix: rs-tune no longer turns off RemoteRegistry, edgeupdate, edgeupdatem (Recommended) or SysMain (Aggressive). The same page marks all four "Don't disable", so those changes had no source. A test keeps rs-tune from disabling anything on that list, and the offline image test checks the three it would have touched stay as the image had them. Anyone who ran rs-tune before: `rs-tune restore` puts them back. Implemented; CI only.
+
 ## 2.0.0-alpha.132
 - M1/M3: `KEPT_ON_PURPOSE` in src/inventory.rs lists the services Microsoft's guidance allows turning off that WinRust keeps on purpose (AppXSvc, camsvc, Wcmsvc, IP Helper, clipboard history, connected devices, Defender), each with why. They leave `untested_automatic_list`, which now holds only services nobody has decided about. Implemented; CI only.
 

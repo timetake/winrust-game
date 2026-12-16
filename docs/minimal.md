@@ -37,6 +37,10 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
 - alpha.124：保留清单加上第四个来源，微软同一份 IoT Enterprise 服务指南里标 “Don't disable” 的 16 个服务（事件日志、加密服务、
   组策略客户端、本地会话管理器、状态存储库、用户管理器、字体缓存等，见 src/inventory.rs 的 `DONT_DISABLE`）。这是 alpha.123 的名单在 CI
   虚拟机上暴露出来的：它们原来被算成 candidate。每个用户一份的服务（`WpnUserService_3f2a1` 这种）按原名算。
+- alpha.133：重新核对那份指南，标 “Don't disable” 的其实有 91 个（alpha.124 只收了 16 个），全部收进 `DONT_DISABLE`。
+  核对时发现 rs-tune 一直在关其中 4 个：远程注册表（RemoteRegistry）、Edge 更新（edgeupdate、edgeupdatem）、SysMain。
+  这 4 项没有依据，已从 rs-tune 删掉，离线镜像测试也改成检查它们保持原样。**如果你之前在自己电脑上跑过 rs-tune，
+  `rs-tune restore` 会把它们放回去**；之后再跑 rs-tune 不会再动它们。错误报告（WerSvc）只是设回“手动”（它本来的默认），不算关掉，保留。
 - alpha.125：按这份名单加第 11 组 `file-sharing`（Server 服务 LanmanServer、分布式链接跟踪 TrkWks，指南里都是 OK to disable）。
   代价：别的电脑打不开本机共享的文件夹；本机去访问别人的共享照常。名单上的 IP Helper 也是 OK to disable，但它提供 Teredo，
   Xbox 联机组队的 NAT 穿透要用，所以不收；剪贴板历史（cbdhsvc）、设备互联（CDPSvc）关了会少掉 Win+V 和手机连接，先不收。
@@ -47,7 +51,8 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
   - Windows Defender 的 MDCoreSvc 属于安全，保留；
   - docker、MSMQ、W3SVC、SQLWriter、sshd、vmms、RdAgent、WindowsAzureGuestAgent、UALSVC、AppHostSvc、Net*Activator 等是 CI 虚拟机
     （Windows Server 加上 GitHub 装的软件）才有的服务，Windows 11 家用镜像里没有；
-  - 剩下 LanmanWorkstation、SENS、StorSvc、W32Time、WpnService、edgeupdate、WSAIFabricSvc、WSLService 还没有找到微软说可以关的依据，不动。
+  - 剩下的里面 LanmanWorkstation、W32Time、WpnService、edgeupdate 指南写的是 Don't disable（alpha.133 起算保留）；
+    SENS、StorSvc 指南写“No guidance”；WSAIFabricSvc、WSLService 指南里没有。这四个不动。
   - alpha.132 起这些“故意保留”的（上面三个，加上 IP Helper、剪贴板历史、设备互联、Defender）写进 src/inventory.rs 的 `KEPT_ON_PURPOSE`，
     不再出现在未测名单里，名单只剩还没人决定过的服务。
 - `untested_automatic_list`（alpha.123）：candidate 里每次开机都自动启动、又还不在任何 M3 组里的服务。这些是下一步最值得看的：

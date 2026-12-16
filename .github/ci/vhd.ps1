@@ -237,7 +237,13 @@ if ($code) { throw "tune-image exited with $code" }
 reg load HKLM\CHK_SYS "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
 reg load HKLM\CHK_SOFT "$PWD\img\Windows\System32\config\SOFTWARE" | Out-Null
 try {
-  $want = @{ dmwappushservice = 4; edgeupdate = 4; edgeupdatem = 4; RemoteRegistry = 4; TrkWks = 3; wisvc = 4 }
+  $want = @{ dmwappushservice = 4; TrkWks = 3; wisvc = 4 }
+  # alpha.133: Microsoft marks these "Don't disable"; tune-image must leave them as the image had them
+  foreach ($n in 'edgeupdate', 'edgeupdatem', 'RemoteRegistry') {
+    $v = (Get-ItemProperty "HKLM:\CHK_SYS\ControlSet001\Services\$n" -Name Start -ErrorAction SilentlyContinue).Start
+    $l = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$n" -Name Start -ErrorAction SilentlyContinue).Start
+    if ($v -ne $l) { throw "offline $n Start is $v, the image had $l (Microsoft: Don't disable)" }
+  }
   foreach ($n in $want.Keys) {
     $v = (Get-ItemProperty "HKLM:\CHK_SYS\ControlSet001\Services\$n" -Name Start -ErrorAction SilentlyContinue).Start
     Write-Host "offline $n Start = $v"
