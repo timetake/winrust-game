@@ -558,6 +558,26 @@ jobs:
           Remove-Item target\release\KIT.txt
           Remove-Item -Recurse -Force target\release\frames, target\release\ci-base, target\release\baseline, target\release\baseline.zip, $z, ci-base-unzip
           "baseline.cmd: $($got.Count) files zipped: ok"
+          # alpha.105 abtest.cmd: two sides (idle only, no PresentMon here) with stand-in frame runs, then the report
+          Copy-Item tools\abtest.cmd target\release\
+          $env:WINRUST_IDLE = '3'
+          foreach ($side in 'ci-a', 'ci-b') {
+            $o = cmd /c "target\release\abtest.cmd $side 0" 2>&1
+            if ($LASTEXITCODE -or -not (Test-Path "target\release\ab\$side\system\idle.json") -or -not (Test-Path "target\release\ab\$side\system\anti-cheat.txt")) { $o; throw "abtest.cmd $side" }
+          }
+          Remove-Item Env:WINRUST_IDLE
+          foreach ($p in 'ci-a\off1', 'ci-a\off2', 'ci-a\on1', 'ci-a\on2', 'ci-b\on1', 'ci-b\on2') { New-Item -ItemType Directory -Force (Split-Path "target\release\frames\ab-$p") | Out-Null; Copy-Item frames.json "target\release\frames\ab-$p.json" }
+          foreach ($p in 'ci-b\off1', 'ci-b\off2') { & target\release\rs-bench.exe frames pm8.csv --app game.exe --out "target\release\frames\ab-$p.json" }
+          $o = cmd /c "target\release\abtest.cmd compare ci-a ci-b" 2>&1
+          if ($LASTEXITCODE) { $o; throw 'abtest.cmd compare' }
+          $r = Get-Content target\release\ab-report.txt
+          $need = '^\d+ of \d+ idle targets met', '^== 2\. game frames without recording', '^avg_fps .*bigger than the spread$', '\(2 vs 2 runs\)', '^== 4\. what recording costs on ci-b', '^recording costs -?[\d.]+% of the average FPS'
+          foreach ($n in $need) { if (-not ($r | Select-String $n)) { $r; throw "ab-report.txt has no line like: $n" } }
+          if (-not (Test-Path target\release\ab-report.zip)) { throw 'abtest.cmd compare: no zip' }
+          $o = cmd /c "target\release\abtest.cmd compare ci-a nope" 2>&1
+          if ($LASTEXITCODE -ne 1 -or "$o" -notmatch 'run abtest nope first') { throw "abtest.cmd compare with a missing side: $o" }
+          Remove-Item -Recurse -Force target\release\ab, target\release\frames, target\release\ab-report.txt, target\release\ab-report.zip, target\release\abtest.cmd
+          'abtest.cmd: two sides and the report: ok'
           # alpha.44 frames.cmd: no PresentMon on the CI VM, so only the two early exits are checked here
           Copy-Item tools\frames.cmd target\release\
           $o = cmd /c "target\release\frames.cmd" 2>&1; $e = $LASTEXITCODE
@@ -674,7 +694,7 @@ jobs:
           # the artifact keeps target/release/ (its files have different roots): flatten it
           mv kit/target/release/*.exe kit/ && rm -rf kit/target
           rm -f kit/frame-*.bmp kit/ci-idle.json
-          cp docs/physical-tests.md tools/baseline.cmd tools/frames.cmd kit/
+          cp docs/physical-tests.md tools/baseline.cmd tools/frames.cmd tools/abtest.cmd kit/
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           {
             echo "WinRust Game $v ($GITHUB_SHA)"
@@ -692,7 +712,7 @@ jobs:
           cat kit/KIT.txt
           ls -l kit
           for f in rs-bench rs-tune rs-display rs-session rs-replay rs-env rs-vhd plugin-launcher; do test -s kit/$f.exe || { echo "missing $f.exe"; exit 1; }; done
-          test -s kit/baseline.cmd && test -s kit/frames.cmd
+          test -s kit/baseline.cmd && test -s kit/frames.cmd && test -s kit/abtest.cmd
       - uses: actions/upload-artifact@v4
         with:
           name: winrust-game-kit

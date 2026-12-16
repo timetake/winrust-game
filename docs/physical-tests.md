@@ -7,6 +7,18 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 `KIT.txt` 里有版本和每个文件的 SHA-256。不用自己构建 WinRust。
 都不碰 Vanguard、VBS、内存完整性、安全启动。
 
+## 原版 Win11 对 WinRust：三条命令（alpha.105）
+
+管理员终端，在套件文件夹里，PresentMon 命令行版放进同一个文件夹，Valorant 开着：
+
+1. 原版 Windows 11 上：`abtest stock`。先空闲测 1 分钟（别动电脑），再提示你进游戏跑 3 次不录、3 次开着回放录，
+   每次到同一路线起点按任意键，录 60 秒。
+2. 进 WinRust（`rs-vhd next` 重启进镜像，或 `rs-env install` 之后）：`abtest winrust`，同样做一遍。
+3. 两边都在同一个套件文件夹里时：`abtest compare stock winrust`，把 `ab-report.zip` 发我。
+
+报告里有空闲目标、两边的平均 FPS、1% Low、0.1% Low、P99、卡顿次数，以及开回放的损耗。两边电源计划不同时第一行会直接说不可比。
+只要空闲对比：`abtest stock 0`。
+
 ## 只有半小时：最先做这 5 步（alpha.40）
 
 都在套件文件夹里开终端，管理员只有第 1、5 步需要。做完发我两个 zip 和手机录像。

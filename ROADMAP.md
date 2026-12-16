@@ -53,6 +53,16 @@
 | v1.5.0 | C | **优化 GPU 硬件编码回放**：rs-replay 的捕获和编码路径 | 已实现第一步：按时间每 2 秒一个关键帧，保存长度最多多约 2 秒（CI 验证软件编码器）；alpha.11：停止时报告每帧交给编码器的耗时和捕获重开次数（CI 验证）；alpha.22：停止时报告录制程序自己的 CPU 和内存（CI 验证）；alpha.28：报告录制期间第一分钟和最后一分钟的内存，看是否一直涨（CI 验证）；alpha.32：写出涨得最多的一次和第几秒；alpha.37：`rs-replay save 30s` 从更长的缓冲里只存最后一段（CI 验证）；alpha.45/50/51：停录和保存时按 METRICS 第 4 节写目标，保存耗时拆成收尾和拼接；alpha.54：写拼接速度（就是磁盘速度）；alpha.55–63：查收尾慢，停录时写每段收尾毫秒、编码器落后毫秒、每秒收进/编出帧数；四种改法（写入器低延迟、不限速、降帧、编码器低延迟）在 CI 上都没用，已撤回，等实体机数据；alpha.64–66：保存时收尾和拼接同时进行，CI 上 5 分钟保存从约 8.2 秒降到约 4.2 秒；alpha.90：停录时写录制程序自己最多用的显存（CI 验证）；显卡编码器路径和帧时间影响待实体机 | 开/关录制的帧时间、CPU、显存 |
 | v2.0.0 | 全部 | **构建独立、可重复部署的 WinRust 系统镜像**：从官方镜像一条命令生成精简好的 VHDX/WIM，可重复、可校验 | 第一步已实现（2.0.0-alpha.1）：`rs-vhd create --trim --tools` 一条命令出精简 VHDX，程序和 build.txt 在镜像里；alpha.2：`rs-vhd capture` 打包成可在别的电脑部署的 WIM（CI 验证）；alpha.3：`--setup` 第一次登录自动 `rs-env install`（CI 验证任务定义）；alpha.5：`rs-vhd verify` 按 build.txt 的 SHA-256 只读校验镜像（CI 验证）；alpha.14：`create --like <build.txt>` 照旧的 build.txt 重做、先核对源镜像（CI 验证试运行）；alpha.12：build.txt 记源镜像 SHA-256，`verify --wim` 核对来源（CI 验证）；alpha.8：`--host-drivers` 离线加本机驱动（CI 只验证计划）；alpha.24：`rs-vhd next` 只让下一次重启进游戏系统，默认项不变（CI 验证）；alpha.65：可重复构建，同一提交在两个文件夹各构建一次逐字节相同（CI 验证，见 docs/reproducible.md）；alpha.67：KIT.txt 写明套件程序和干净重建是否相同；alpha.72–73：build.txt、`--version` 记下源码提交和 Rust 版本；alpha.74：固定 Rust 版本；alpha.75：`--like` 带上 `--tools`，程序来源不同时提示；alpha.76：所有 `--version` 写明提交和 Rust 版本；alpha.77：打包的 WIM 带 .sha256，部署前核对；alpha.78：8 个程序的 `--version` 都写明提交和 Rust（CI 验证） | 实体机全量 |
 
+## 最先做：实体机测试套件（Vincent 12-16 列的 5 项）
+
+| # | 内容 | 现状 |
+|---|---|---|
+| 1 | 原版 Win11 与 WinRust 自动化 A/B | alpha.105：`abtest stock` / `abtest winrust` / `abtest compare`（待 CI；真实数字待实体机） |
+| 2 | 帧时间、1% Low、0.1% Low、DPC 延迟 | 帧时间三项已有（frames.cmd + `rs-bench frames`）；DPC 目前只有占比，微秒级延迟待做 |
+| 3 | 双显示器 4:3 拉伸切屏 | `rs-display set/watch/restore` 已有，计 Alt+Tab 毫秒、副屏黑没黑；串成一个脚本待做；验收以你的录屏为准 |
+| 4 | 回放开启前后损耗 | alpha.105 起包含在 abtest 里（开/不开各 3 次，METRICS 第 4 节目标） |
+| 5 | 可直接下载、安装、测试、卸载的 Release | 现在是 Actions 里的 winrust-game-kit；整理成 Release 待做，发布前先问你 |
+
 ## 已完成：游戏库（附属功能，已暂停）
 
 | 版本 | 内容 | 类型 | 验证 |

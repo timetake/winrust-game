@@ -1,0 +1,96 @@
+@echo off
+rem WinRust Game: Windows 11 against WinRust on the same PC, in three commands. It measures only and changes nothing.
+rem   abtest stock                  on your normal Windows 11 (run as administrator)
+rem   abtest winrust                the same on WinRust (the rs-vhd image, or after rs-env install)
+rem   abtest compare stock winrust  -> ab-report.txt and ab-report.zip (send the zip)
+rem One side: 1) the idle machine (rs-bench all: boot, idle use, DPC/interrupts, drivers, services, startup, power plan),
+rem the anti-cheat prerequisites and the displays; 2) N PresentMon runs of the game without recording; 3) N runs while
+rem rs-replay records. Every run: same route, same settings, about the same moment in the game.
+rem   abtest <side> [runs] [game.exe] [seconds]   defaults: 3 runs, VALORANT-Win64-Shipping.exe, 60 s; 0 runs = idle only
+rem Needs frames.cmd and PresentMon next to it (as in the kit). WINRUST_IDLE sets the idle seconds (default 60).
+setlocal
+cd /d "%~dp0"
+if /i "%~1"=="compare" goto compare
+set "side=%~1"
+if "%side%"=="" (echo usage: abtest ^<side^> [runs] [game.exe] [seconds]  ^|  abtest compare ^<side A^> ^<side B^>& exit /b 2)
+set "runs=%~2"
+if "%runs%"=="" set "runs=3"
+set "app=%~3"
+if "%app%"=="" set "app=VALORANT-Win64-Shipping.exe"
+set "secs=%~4"
+if "%secs%"=="" set "secs=60"
+set "idle=60"
+if defined WINRUST_IDLE set "idle=%WINRUST_IDLE%"
+set "out=ab\%side%"
+if not exist "%out%" md "%out%"
+echo 1/3 %side%: measuring the idle machine for %idle% s, leave it alone
+rs-bench.exe all %idle% --out "%out%\system" --label "%side%" > nul || exit /b 1
+rs-tune.exe check > "%out%\system\anti-cheat.txt"
+rs-display.exe status > "%out%\system\displays.txt"
+rs-bench.exe --version > "%out%\version.txt"
+if "%runs%"=="0" (echo %side%: idle only, no game runs& goto done)
+echo 2/3 %side%: %runs% runs of %app% without recording
+for /l %%i in (1,1,%runs%) do call :play %%i off || exit /b 1
+echo 3/3 %side%: %runs% runs while rs-replay records (5 min buffer)
+start "rs-replay" /min rs-replay.exe run --len 5m
+rem give the recorder a few seconds to start capturing
+ping -n 6 127.0.0.1 > nul
+for /l %%i in (1,1,%runs%) do call :play %%i on || (rs-replay.exe stop >> "%out%\replay-stop.txt" 2>&1& exit /b 1)
+rs-replay.exe stop > "%out%\replay-stop.txt" 2>&1
+:done
+echo done: %~dp0%out%  (now the other side, then: abtest compare ^<side A^> ^<side B^>)
+exit /b 0
+
+:play
+echo   run %1 (recording %2): get into the game on the same route, then press any key here
+pause > nul
+call frames.cmd "ab-%side%\%2%1" "%app%" %secs% > nul || (echo   frames.cmd failed: is PresentMon next to it and the game running?& exit /b 1)
+echo   run %1 (recording %2): saved frames\ab-%side%\%2%1.json
+exit /b 0
+
+:compare
+set "a=%~2"
+set "b=%~3"
+if "%b%"=="" (echo usage: abtest compare ^<side A^> ^<side B^>& exit /b 2)
+if not exist "ab\%a%\system\idle.json" (echo no ab\%a%: run abtest %a% first& exit /b 1)
+if not exist "ab\%b%\system\idle.json" (echo no ab\%b%: run abtest %b% first& exit /b 1)
+set "r=ab-report.txt"
+> "%r%" echo WinRust A/B: %a% (A) against %b% (B), measured on this PC
+>> "%r%" type "ab\%a%\version.txt"
+>> "%r%" echo.
+>> "%r%" echo == 1. idle machine (METRICS.md section 1)
+rs-bench.exe targets "ab\%a%\system" "ab\%b%\system" >> "%r%"
+>> "%r%" echo.
+rs-bench.exe diff "ab\%a%\system" "ab\%b%\system" >> "%r%"
+>> "%r%" echo.
+>> "%r%" echo == 2. game frames without recording: %a% (A) against %b% (B)
+call :ab "frames\ab-%a%\off*.json" "frames\ab-%b%\off*.json" "" >> "%r%"
+>> "%r%" echo.
+>> "%r%" echo == 3. game frames while recording: %a% (A) against %b% (B)
+call :ab "frames\ab-%a%\on*.json" "frames\ab-%b%\on*.json" "" >> "%r%"
+for %%s in ("%a%" "%b%") do (
+  >> "%r%" echo.
+  >> "%r%" echo == 4. what recording costs on %%~s: without ^(A^) against with ^(B^) rs-replay, METRICS.md section 4
+  call :ab "frames\ab-%%~s\off*.json" "frames\ab-%%~s\on*.json" --replay >> "%r%"
+  if exist "ab\%%~s\replay-stop.txt" type "ab\%%~s\replay-stop.txt" >> "%r%"
+)
+type "%r%"
+if exist ab-report.zip del ab-report.zip
+set "f="
+if exist "frames\ab-%a%\" set "f=%f% frames\ab-%a%"
+if exist "frames\ab-%b%\" set "f=%f% frames\ab-%b%"
+tar.exe -a -cf ab-report.zip "%r%" "ab\%a%" "ab\%b%" %f% || exit /b 1
+echo.
+echo done: %~dp0ab-report.zip  (send this file)
+exit /b 0
+
+:ab
+setlocal enabledelayedexpansion
+set "x=" & set "y="
+for %%f in ("%~1") do set "x=!x! "%%~f""
+for %%f in ("%~2") do set "y=!y! "%%~f""
+if not defined x (echo no runs for A: %~1& exit /b 0)
+if not defined y (echo no runs for B: %~2& exit /b 0)
+rs-bench.exe ab %~3 !x! vs !y!
+endlocal
+exit /b 0

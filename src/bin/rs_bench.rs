@@ -78,6 +78,7 @@ fn main() {
         }
         Some("frames") => {
             let path = args.get(1).unwrap_or_else(|| fail("frames needs a PresentMon CSV"));
+            #[cfg_attr(not(windows), allow(unused_mut))]
             let mut j = frames_json(path, opt(&args, "--app").as_deref());
             // --plan-now (alpha.104, frames.cmd right after PresentMon): the power plan the run was recorded on
             #[cfg(windows)]

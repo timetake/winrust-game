@@ -1,5 +1,13 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.105（2026-12-16）
+
+- 实体机 A/B（你 12-16 列的第 1、4 项）：套件里新增 `abtest.cmd`，原版 Win11 对 WinRust 三条命令：`abtest stock`、`abtest winrust`、
+  `abtest compare stock winrust`。每一边测空闲（开机、占用、DPC/中断、驱动、服务、自启、电源计划）、反作弊前提、显示器，
+  再录 3 次不开回放和 3 次开着 rs-replay 的 PresentMon 帧时间（每次按任意键开始，同一路线）。compare 写 ab-report.txt：
+  空闲目标、两边帧时间（平均 FPS、1% Low、0.1% Low、P99、卡顿）、开回放的损耗和 METRICS 第 4 节目标，并打包 ab-report.zip。
+  只测量，不改系统。类型：**已实现，待 CI**（CI 跑两边的空闲部分和用样例帧数据的报告）；真实数字待实体机。
+
 ## v2.0.0-alpha.104（2026-12-16）
 
 - v1.3：frames.cmd 每录完一次 PresentMon 就把当时的电源计划写进那次的 JSON（`rs-bench frames --plan-now`）；`rs-bench ab`
