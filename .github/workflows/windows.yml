@@ -482,7 +482,7 @@ jobs:
           if (-not ($sum -match '^hard page reads in 1 game\(s\): \d+ pages/s on average, \d+ in the worst game$')) { $sum; throw 'rs-session history: no hard page reads line (alpha.92)' }
           if (-not ($sum -match '^power plan at the start of 1 game\(s\): .+ 1$')) { $sum; throw 'rs-session history: no power plan line (alpha.100)' }
           # alpha.47 --eco-list history: a short second game takes that list and quiets the hog for the whole game
-          $s2 = Start-Process $rs -ArgumentList 'run', 'game.exe', '--eco-list', 'history' -PassThru -NoNewWindow -RedirectStandardOutput session2.txt -RedirectStandardError session2.err
+          $s2 = Start-Process $rs -ArgumentList 'run', 'game.exe', '--eco-list', 'history', '--ecores' -PassThru -NoNewWindow -RedirectStandardOutput session2.txt -RedirectStandardError session2.err
           Start-Sleep 3
           $g2 = Start-Process "$env:RUNNER_TEMP\game.exe" -ArgumentList '-n', '8', '127.0.0.1' -PassThru -WindowStyle Hidden
           Start-Sleep 4
@@ -492,6 +492,8 @@ jobs:
           Get-Content session2.txt, session2.err
           if (-not (Select-String -Quiet '^--eco-list history: \S*pwsh\.exe' session2.txt)) { throw '--eco-list history did not take pwsh.exe from the history' }
           if ($during2 -ne 'Idle') { throw "--eco-list history: the hog was $during2 during the game" }
+          # alpha.113 --ecores: the VM's CPU has one kind of core, so it says so and goes on with efficiency mode only
+          if (-not (Select-String -Quiet '^--ecores: (this CPU has one kind of core \(\d+ logical processors\)|quieted programs run on the \d+ efficiency-core)' session2.txt)) { throw '--ecores: no line about the cores' }
           $hog.Refresh(); if ("$($hog.PriorityClass)" -ne $before) { throw "--eco-list history: the hog is $($hog.PriorityClass) after, was $before" }
 
           # restore after a session that did not end: an entry for the hog, set to Idle by hand

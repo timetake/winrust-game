@@ -23,6 +23,7 @@ rs-session restore                                    上次会话没正常结�
 | `--lean-shell` | 结束 ShellAppRuntime、开始菜单宿主、搜索宿主；游戏退出后重新启动 ShellAppRuntime，另外两个随它回来 | 用 WinRust 外壳时它们没人用；CI 上外壳 368 → 114 MB。Explorer 还是外壳时自动跳过（Explorer 会马上把它们拉起来） | 已实现 |
 | `--eco` | 每 5 秒找后台里平均占用超过半个核的程序，给它效率模式（EcoQoS + 空闲优先级），游戏退出或它被切到前台就恢复原优先级 | 和 Windows 任务管理器的“效率模式”同一个接口；规则照 WinRust 的游戏模式。永不处理：游戏本身、Vanguard / EAC / BattlEye / FACEIT、声音、显卡驱动、Discord、OBS 等 | 已实现 |
 | `--eco-list a.exe,b.exe`（alpha.15） | 点名的程序整局游戏都进效率模式，不管忙不忙；名单照 session-report.txt 挑（alpha.19 起报告最后一行直接写好了建议名单；alpha.26 起最近 20 局都在 session-history.txt，最新的在最上面；alpha.33 起 `rs-session history` 汇总这些局里一半以上都在后台占 CPU 的程序，并给出名单） | 同上，保护名单里的写了也不动，会打印出来 | 已实现 |
+| `--ecores`（alpha.113） | 和 `--eco` 或 `--eco-list` 一起用：大小核 CPU（如 13900K）上，进了效率模式的后台程序只能在能效核上跑（微软 CPU Sets 接口 SetProcessDefaultCpuSets）；切回前台或游戏结束就解除，`restore` 也会解除 | 游戏、反作弊、声音、语音不碰；非大小核 CPU 只打印一行；不在 `--all` 里 | 已实现，效果待实体机 A/B |
 | `--standby` | 空闲内存低于 max(512 MB, 内存 5%) 且备用列表超过 1 GB 时清空备用列表，最多每分钟一次。需要管理员 | 和 ISLC 的做法一样（WinRust 的 mem 模块）。只在内存紧张时才有用，16 GB 以上、后台不多的电脑多半一次都不会触发 | 已实现 |
 | `--verbose` | 每 5 秒打印后台最忙的 3 个程序 | 排查用 | — |
 

@@ -443,8 +443,47 @@ impl State {
     }
 }
 
+/// From GetSystemCpuSetInformation's buffer: the CPU set IDs of the efficiency cores, and how many logical processors
+/// are performance and efficiency. EfficiencyClass: a higher value is a faster, less efficient core (Microsoft's
+/// SYSTEM_CPU_SET_INFORMATION). No IDs when the CPU is not hybrid.
+pub fn cpu_sets(buf: &[u8]) -> (Vec<u32>, usize, usize) {
+    let mut sets: Vec<(u32, u8)> = vec![];
+    let mut off = 0;
+    while off + 19 <= buf.len() {
+        let size = u32::from_le_bytes(buf[off..off + 4].try_into().unwrap()) as usize;
+        // Type 0: CpuSetInformation
+        if buf[off + 4..off + 8] == [0; 4] {
+            sets.push((u32::from_le_bytes(buf[off + 8..off + 12].try_into().unwrap()), buf[off + 18]));
+        }
+        if size == 0 {
+            break;
+        }
+        off += size;
+    }
+    let top = sets.iter().map(|s| s.1).max().unwrap_or(0);
+    let e: Vec<u32> = sets.iter().filter(|s| s.1 < top).map(|s| s.0).collect();
+    let n = e.len();
+    (e, sets.len() - n, n)
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn hybrid_cpu_sets() {
+        let entry = |id: u32, class: u8| {
+            let mut e = vec![0u8; 32];
+            e[0..4].copy_from_slice(&32u32.to_le_bytes());
+            e[8..12].copy_from_slice(&id.to_le_bytes());
+            e[18] = class;
+            e
+        };
+        let buf: Vec<u8> = [entry(256, 1), entry(257, 1), entry(258, 0), entry(259, 0), entry(260, 0)].concat();
+        assert_eq!(super::cpu_sets(&buf), (vec![258, 259, 260], 2, 3));
+        let flat: Vec<u8> = [entry(256, 0), entry(257, 0)].concat();
+        assert_eq!(super::cpu_sets(&flat), (vec![], 2, 0));
+        assert_eq!(super::cpu_sets(&[]), (vec![], 0, 0));
+    }
     #[test]
     fn session_history() {
         let a = super::history("", "== 12-14 10:00 a.exe\r\nx", 3);

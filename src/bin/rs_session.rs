@@ -5,6 +5,8 @@
 //!                 (about 230 MB) for the game; ShellAppRuntime is started again afterwards and brings the others back
 //!   --eco         background programs that keep over half a core busy get efficiency mode (EcoQoS + idle priority),
 //!                 as Windows' own efficiency mode does; never the game, anti-cheat, sound or voice chat
+//!   --ecores      with --eco or --eco-list on a hybrid CPU (like the 13900K): the quieted programs may run only on
+//!                 the efficiency cores (SetProcessDefaultCpuSets) until they are brought back; the game is never touched
 //!   --standby     empties the standby list when free memory runs low (as ISLC does); needs administrator rights
 //!   --eco-list a.exe,b.exe  efficiency mode for these programs for the whole game, busy or not; `--eco-list history`
 //!                       takes the list `rs-session history` gives (or pick them from
@@ -55,6 +57,21 @@ mod win {
     const STANDBY_EVERY: u32 = 10;
 
     static STOP: AtomicBool = AtomicBool::new(false);
+    /// --ecores on a hybrid CPU: the efficiency cores' CPU set IDs, the only cores a quieted program may then use
+    static ECORES: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+
+    /// (efficiency-core CPU set IDs, performance logical processors, efficiency logical processors)
+    fn hybrid() -> (Vec<u32>, usize, usize) {
+        use windows_sys::Win32::System::SystemInformation::GetSystemCpuSetInformation;
+        let mut len = 0u32;
+        unsafe { GetSystemCpuSetInformation(std::ptr::null_mut(), 0, &mut len, std::ptr::null_mut(), 0) };
+        let mut buf = vec![0u64; (len as usize).div_ceil(8)];
+        if unsafe { GetSystemCpuSetInformation(buf.as_mut_ptr().cast(), len, &mut len, std::ptr::null_mut(), 0) } == 0 {
+            return (vec![], 0, 0);
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(buf.as_ptr().cast::<u8>(), len as usize) };
+        winrust_game::session::cpu_sets(bytes)
+    }
 
     unsafe extern "system" fn on_ctrl(_: u32) -> i32 {
         STOP.store(true, Ordering::SeqCst);
@@ -93,7 +110,8 @@ mod win {
     }
 
     fn open(pid: u32) -> Option<HANDLE> {
-        let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION, 0, pid) };
+        let h =
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_INFORMATION | PROCESS_SET_LIMITED_INFORMATION, 0, pid) };
         (!h.is_null()).then_some(h)
     }
 
@@ -231,6 +249,11 @@ mod win {
         unsafe {
             SetProcessInformation(h, ProcessPowerThrottling, (&s as *const PROCESS_POWER_THROTTLING_STATE).cast(), size_of_val(&s) as u32)
         };
+        // --ecores: only the efficiency cores while quieted; none (every core again) when it ends, also after a crash
+        match ECORES.get().filter(|e| on && !e.is_empty()) {
+            Some(e) => unsafe { SetProcessDefaultCpuSets(h, e.as_ptr(), e.len() as u32) },
+            None => unsafe { SetProcessDefaultCpuSets(h, std::ptr::null(), 0) },
+        };
     }
 
     /// Old priority back, only if the pid still is the same process.
@@ -347,6 +370,7 @@ mod win {
                     lean: flag("--lean-shell"),
                     eco: flag("--eco"),
                     standby: flag("--standby"),
+                    ecores: args.iter().any(|a| a == "--ecores"), // not in --all until measured
                     verbose: args.iter().any(|a| a == "--verbose"),
                     displays,
                 };
@@ -357,7 +381,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-session run <game.exe> [--display 1280x960] | auto [--borderless] [--display game.exe=1280x960]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--standby] [--all] | history | restore"
+                    "usage: rs-session run <game.exe> [--display 1280x960] | auto [--borderless] [--display game.exe=1280x960]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--ecores] [--standby] [--all] | history | restore"
                 );
                 2
             }
@@ -391,6 +415,8 @@ mod win {
         lean: bool,
         eco: bool,
         standby: bool,
+        /// --ecores: quieted programs also kept to the efficiency cores (CPU Sets) on a hybrid CPU
+        ecores: bool,
         verbose: bool,
         /// (game exe, desktop size): set the stretched desktop as soon as that game starts, before it goes fullscreen
         displays: Vec<(String, String)>,
@@ -426,6 +452,15 @@ mod win {
     fn session(game: &str, o: &Opts) -> i32 {
         let (lean, eco, standby, verbose) = (o.lean, o.eco, o.standby, o.verbose);
         let mut s = State::default();
+        if o.ecores {
+            let (e, p, n) = hybrid();
+            if e.is_empty() {
+                println!("--ecores: this CPU has one kind of core ({p} logical processors); efficiency mode only");
+            } else {
+                println!("--ecores: quieted programs run on the {n} efficiency-core logical processors only (of {})", p + n);
+                let _ = ECORES.set(e);
+            }
+        }
         if let Some((_, size)) = o.displays.iter().find(|d| d.0.eq_ignore_ascii_case(game)) {
             s.display = true;
             save(&s); // recorded before the change
