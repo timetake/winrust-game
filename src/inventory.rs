@@ -247,6 +247,13 @@ pub const GROUPS: &[Group] = &[
         "不能加入预览体验计划；离线地图不自动更新",
         &["DiagTrack", "RetailDemo", "wisvc", "MapsBroker", "AJRouter"],
     ),
+    // alpha.125: both "OK to disable" in the same guidance; found by alpha.123's untested list
+    g(
+        "file-sharing",
+        "把本机的文件夹和打印机共享给别的电脑、跨网络跟踪快捷方式指向的文件",
+        "别的电脑打不开这台电脑共享的文件夹；本机访问别人的共享不受影响（那是 Workstation 服务）",
+        &["LanmanServer", "TrkWks"],
+    ),
 ];
 
 /// One line of an image's record of what M3 turned off (`Windows\WinRust\groups.txt`): group, service, Start before.
@@ -512,6 +519,7 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         for g in GROUPS {
             for s in g.services {
                 assert!(!crate::tune::KEEP.iter().any(|k| k.0.eq_ignore_ascii_case(s)), "{s} in {} is on KEEP", g.name);
+                assert!(!DONT_DISABLE.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in {} is Don't disable", g.name);
             }
         }
     }

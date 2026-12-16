@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.125（2026-12-16）
+
+- M3 第 11 组 `file-sharing`：LanmanServer 和 TrkWks，微软 IoT Enterprise 服务指南都写 OK to disable，来自 alpha.123 的待查名单。
+  代价写在组里。名单上 IP Helper 也可以关，但 Xbox 联机要用 Teredo，不收（原因见 docs/minimal.md）。类型：**已实现，待 CI**；
+  关掉后正不正常只能实机。
+
 ## v2.0.0-alpha.124（2026-12-16）
 
 - M2 最小集合修正：alpha.123 的名单在 CI 虚拟机上列出了事件日志、加密服务、组策略、本地会话管理器等系统服务，说明保留清单漏了。

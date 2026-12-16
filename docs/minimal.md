@@ -37,6 +37,9 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
 - alpha.124：保留清单加上第四个来源，微软同一份 IoT Enterprise 服务指南里标 “Don't disable” 的 16 个服务（事件日志、加密服务、
   组策略客户端、本地会话管理器、状态存储库、用户管理器、字体缓存等，见 src/inventory.rs 的 `DONT_DISABLE`）。这是 alpha.123 的名单在 CI
   虚拟机上暴露出来的：它们原来被算成 candidate。每个用户一份的服务（`WpnUserService_3f2a1` 这种）按原名算。
+- alpha.125：按这份名单加第 11 组 `file-sharing`（Server 服务 LanmanServer、分布式链接跟踪 TrkWks，指南里都是 OK to disable）。
+  代价：别的电脑打不开本机共享的文件夹；本机去访问别人的共享照常。名单上的 IP Helper 也是 OK to disable，但它提供 Teredo，
+  Xbox 联机组队的 NAT 穿透要用，所以不收；剪贴板历史（cbdhsvc）、设备互联（CDPSvc）关了会少掉 Win+V 和手机连接，先不收。
 - `untested_automatic_list`（alpha.123）：candidate 里每次开机都自动启动、又还不在任何 M3 组里的服务。这些是下一步最值得看的：
   开机就占内存和线程，但还没有人试过关掉它。只是一份待查名单，要先找到微软的依据才会加进组里。
 
