@@ -1,5 +1,13 @@
 # 版本记录 / Changelog
 
+## v2.0.0-alpha.114（2026-12-16）
+
+- M5 第一步（先量再换）：`rs-bench idle`（和 `all`、abtest）的 idle.json 多 `top_cpu`：空闲期间每个程序用了多少 CPU 毫秒，
+  同名进程合计。新命令 `rs-bench rank <idle.json>` 按内存和空闲 CPU 排出程序，每个标明：**stays**（NT 内核、启动、安全、DWM、
+  音频、Vanguard 等，不换，写原因）、**shell**（WinRust 的 shell 已经替代）、**service host**（按服务精简，用 M3 的 `rs-vhd group`）、
+  **candidate**（值得量和考虑用 Rust 替换）。只在排在前面的 candidate 里挑替换对象。类型：**已实现，待 CI**；排名要用你电脑上的 idle.json。
+- `rs-bench memory` 修正：每秒只要有一次硬缺页读盘就算一秒（之前不足 1 次/秒的不算）。
+
 ## v2.0.0-alpha.113（2026-12-16）
 
 - 13900K 大小核（路线图性能研究一项）：`rs-session --ecores`，和 `--eco` / `--eco-list` 一起用。在大小核 CPU 上，被降为效率模式的

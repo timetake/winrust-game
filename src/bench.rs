@@ -785,6 +785,89 @@ pub fn memory_summary(json: &str) -> Vec<String> {
     ]
 }
 
+/// M5: programs that are part of Windows itself and stay, with why. Replacing them would mean leaving NT, its
+/// security or the anti-cheat prerequisites behind.
+pub const STAYS: &[(&str, &str)] = &[
+    ("System", "kernel"),
+    ("Registry", "kernel"),
+    ("Memory Compression", "kernel"),
+    ("Secure System", "VBS, needed by Vanguard"),
+    ("LsaIso.exe", "VBS"),
+    ("smss.exe", "boot"),
+    ("csrss.exe", "Win32 subsystem"),
+    ("wininit.exe", "boot"),
+    ("winlogon.exe", "sign-in"),
+    ("services.exe", "service control manager"),
+    ("lsass.exe", "security"),
+    ("MsMpEng.exe", "security"),
+    ("dwm.exe", "desktop composition and DirectX presentation"),
+    ("audiodg.exe", "audio"),
+    ("fontdrvhost.exe", "fonts"),
+    ("vgc.exe", "Vanguard"),
+];
+
+/// The objects of a one-object-per-line array in our own JSON (`"key": [` ... `  ]`): each object's name and numbers.
+fn entries(json: &str, key: &str) -> Vec<(String, Vec<(String, f64)>)> {
+    let Some(rest) = json.split_once(&format!("\"{key}\": [")).map(|r| r.1) else { return vec![] };
+    let body = rest.split("\n  ]").next().unwrap_or("");
+    body.lines()
+        .filter_map(|l| {
+            let name = l.split_once("\"name\": \"")?.1;
+            let name = name[..name.find('"')?].to_string();
+            let nums = l
+                .split(", \"")
+                .skip(1)
+                .filter_map(|kv| {
+                    let (k, v) = kv.split_once("\": ")?;
+                    Some((k.to_string(), v.trim_end_matches(['}', ',', ' ']).parse().ok()?))
+                })
+                .collect();
+            Some((name, nums))
+        })
+        .collect()
+}
+
+/// What a program is for M5: stays (with why), shell (WinRust's shell takes its place), a service host (trimmed by
+/// service, M3), or a candidate to measure and maybe replace.
+pub fn m5_class(name: &str) -> String {
+    match STAYS.iter().find(|s| s.0.eq_ignore_ascii_case(name)) {
+        Some((_, why)) => format!("stays: {why}"),
+        None if is_shell(name) => "shell: WinRust's shell takes its place".into(),
+        None if name.eq_ignore_ascii_case("svchost.exe") => "service host: trimmed by service (rs-vhd group)".into(),
+        None => "candidate".into(),
+    }
+}
+
+/// M5's first step from an idle.json: programs by memory (all instances together) and by CPU while idle, each with
+/// its class, so only what is big, busy and not part of NT is looked at for a Rust replacement.
+pub fn rank(idle: &str) -> Vec<String> {
+    let mut mem: Vec<(String, f64, usize)> = vec![];
+    for (n, v) in entries(idle, "top_working_set") {
+        let ws = v.iter().find(|x| x.0 == "ws_mb").map_or(0.0, |x| x.1);
+        match mem.iter_mut().find(|m| m.0.eq_ignore_ascii_case(&n)) {
+            Some(m) => (m.1, m.2) = (m.1 + ws, m.2 + 1),
+            None => mem.push((n, ws, 1)),
+        }
+    }
+    mem.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let secs = json_numbers(idle).into_iter().find(|n| n.0 == "seconds").map_or(0.0, |n| n.1);
+    let mut out = vec!["by memory (working set of the 15 largest processes, same program added up):".to_string()];
+    out.extend(
+        mem.iter()
+            .map(|(n, ws, c)| format!("  {n:<28} {ws:>7.1} MB{}  {}", if *c > 1 { format!(" ({c})") } else { String::new() }, m5_class(n))),
+    );
+    out.push(format!("by CPU while idle ({secs} s):"));
+    let cpu = entries(idle, "top_cpu");
+    if cpu.is_empty() {
+        out.push("  (no top_cpu in this file: made before alpha.114)".into());
+    }
+    for (n, v) in cpu {
+        let g = |k: &str| v.iter().find(|x| x.0 == k).map_or(0.0, |x| x.1);
+        out.push(format!("  {n:<28} {:>7.0} ms ({} running)  {}", g("cpu_ms"), g("instances"), m5_class(&n)));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1046,6 +1129,19 @@ mod tests {
         assert!(is_shell("topbar.exe"));
         assert!(!is_shell("sihost.exe"));
     }
+    #[test]
+    fn m5_rank() {
+        use super::*;
+        let j = "{\n  \"kind\": \"idle\",\n  \"seconds\": 60,\n  \"top_working_set\": [\n    {\"name\": \"explorer.exe\", \"ws_mb\": 120.5},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 30.0},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 20.0},\n    {\"name\": \"PhoneExperienceHost.exe\", \"ws_mb\": 80.0}\n  ],\n  \"top_cpu\": [\n    {\"name\": \"MsMpEng.exe\", \"cpu_ms\": 310, \"instances\": 1}\n  ],\n  \"services\": []\n}";
+        let r = rank(j);
+        assert!(r[1].starts_with("  explorer.exe") && r[1].ends_with("shell: WinRust's shell takes its place"), "{}", r[1]);
+        assert!(r[2].contains("PhoneExperienceHost.exe") && r[2].ends_with("candidate"));
+        assert!(r[3].contains("50.0 MB (2)") && r[3].contains("service host"), "{}", r[3]);
+        assert_eq!(r[4], "by CPU while idle (60 s):");
+        assert!(r[5].contains("310 ms (1 running)") && r[5].ends_with("stays: security"), "{}", r[5]);
+        assert!(rank("{\n  \"seconds\": 5\n}")[2].contains("made before alpha.114"));
+    }
+
     #[test]
     fn memory_report_numbers() {
         use super::*;

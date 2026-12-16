@@ -222,6 +222,11 @@ jobs:
           if ($LASTEXITCODE -or $ds -notmatch '(?m)^DPC: \d+ in 2 s, longest' -or $ds -notmatch '(?m)^ISR: ') { $ds; throw 'rs-bench dpc: summary lines' }
           $dd = & $b diff allres\dpc.json ci-dpc.json | Out-String
           if ($dd -notmatch 'dpc_max_us') { $dd; throw 'rs-bench diff: dpc.json numbers' }
+          # alpha.114 (M5): idle CPU per program, and the ranking with each program's class
+          if (@($ij.top_cpu).Count -lt 1 -or -not ($ij.top_cpu[0].cpu_ms -ge 0) -or -not $ij.top_cpu[0].name) { $ij.top_cpu | ConvertTo-Json; throw 'idle.json top_cpu' }
+          $rk = & $b rank allres\idle.json | Out-String
+          if ($LASTEXITCODE -or $rk -notmatch '(?m)^by memory' -or $rk -notmatch '(?m)^by CPU while idle \(\d+ s\):' -or $rk -notmatch 'service host: trimmed by service') { $rk; throw 'rs-bench rank' }
+          "M5 ranking on this VM, busiest while idle: $($ij.top_cpu[0].name) $($ij.top_cpu[0].cpu_ms) ms" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           # alpha.112: memory and hard page faults (PDH), one sample a second
           $mj = Get-Content allres\memory.json -Raw | ConvertFrom-Json
           if (-not ($mj.seconds -ge 5 -and $mj.available_min_mb -gt 100 -and $mj.committed_max_mb -gt 100 -and $mj.seconds_with_hard_faults -le $mj.seconds -and $mj.page_reads_per_s -ge 0)) { $mj | ConvertTo-Json; throw 'rs-bench memory: implausible numbers' }

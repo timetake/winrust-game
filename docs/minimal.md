@@ -54,3 +54,17 @@ rs-vhd group V: on printing --yes        整组放回
 - 最小启动集合里的服务（M2 的 `must_keep_list`）一律不动，会写 `left alone: ... in the minimum set`。
 - 实体机上的做法：每关一组，开机、登录、进一局 Valorant（Vanguard）、睡眠唤醒、检查更新；有问题就整组放回，再一个一个放回找出是谁，
   把它加进保留清单并写明原因。
+
+## M5：先量，再决定换哪个（alpha.114）
+
+```
+rs-bench all 60 --out result
+rs-bench rank result\idle.json
+```
+
+按内存（同名进程加起来）和空闲 60 秒里的 CPU 排出程序，每个后面写类别：
+
+- `stays: <原因>`：NT 内核、启动链、登录、安全、DWM（DirectX 画面要经过它）、音频、Vanguard 等，不替换；
+- `shell`：WinRust 的 shell 已经替代（Explorer、开始菜单、搜索等）；
+- `service host`：svchost 里是一个个服务，按服务精简（M3 `rs-vhd group`），不整体替换；
+- `candidate`：值得考虑。只挑排在前面、确实占内存或 CPU 的；替换以后用同一条命令量，数字没下降就不换。

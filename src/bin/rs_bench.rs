@@ -11,13 +11,15 @@
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
 //! `rs-bench dpc [seconds] [--out file]` | `rs-bench dpc <dpc.json>`                                      DPC and ISR run times in microseconds (kernel trace, admin),
 //!     against Microsoft's 100 us / 25 us limits, with the drivers that ran longest
+//! `rs-bench rank <idle.json>`                                               (M5) programs by memory and by CPU while idle, each marked
+//!     stays (part of NT, security, anti-cheat), shell, service host, or candidate for a Rust replacement
 //! `rs-bench memory [seconds] [--out file]` | `rs-bench memory <memory.json>`   hard page faults (disk reads), pages written out,
 //!     available, standby and committed memory, one sample a second (PDH Memory counters; no administrator needed)
 //! `rs-bench all [seconds] [--out dir] [--label text]`                         drivers, services, boot, idle (60 s) and DPC/ISR into one folder,
 //!     plus not-microsoft.txt: the running drivers and services, and the switched-on sign-in programs, from other makers
 
 use winrust_game::bench::{
-    ab, boot_report, diff, dpc_summary, frame_stats, js, list_diff, memory_summary, power_diff, presentmon_frames, presentmon_modes,
+    ab, boot_report, diff, dpc_summary, frame_stats, js, list_diff, memory_summary, power_diff, presentmon_frames, presentmon_modes, rank,
     replay_targets, startup_diff, targets,
 };
 #[cfg(windows)]
@@ -120,6 +122,8 @@ fn main() {
             emit(&j, &args);
             memory_summary(&j).iter().for_each(|l| eprintln!("{l}"));
         }
+        // M5 (alpha.114): programs by memory and idle CPU, each marked stays / shell / service host / candidate
+        Some("rank") if args.len() >= 2 => rank(&read(&args[1])).iter().for_each(|l| println!("{l}")),
         Some("boot") => {
             let (xml, log) = match opt(&args, "--file") {
                 Some(p) => (read(&p), "file"),
@@ -250,7 +254,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | dpc [seconds] [--out f] | memory [seconds] [--out f] | all [seconds] [--out dir] [--label x]"
+                "usage: rs-bench idle [seconds] [--env ci|physical] [--label x] [--out f] | frames <csv> [--app exe] [--plan-now] | diff <a> <b> (two files, or two `all` folders) | ab a1.csv .. vs b1.csv .. [--app exe] (or frames JSONs) | boot [--file xml] [--out f] | drivers [--out f] | services [--out f] | startup [--out f] | dpc [seconds] [--out f] | memory [seconds] [--out f] | rank <idle.json> | all [seconds] [--out dir] [--label x]"
             )
         }
     }
@@ -867,10 +871,49 @@ mod sys {
     }
 
     /// Watch the idle machine for `secs` seconds, then describe it.
+    /// (creation time, user + kernel time) of a process, in 100 ns units.
+    fn proc_times(pid: u32) -> Option<(u64, u64)> {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::System::Threading::GetProcessTimes;
+        let ft = |t: FILETIME| (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let z = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let (mut c, mut e, mut k, mut u) = (z, z, z, z);
+            let ok = GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) != 0;
+            CloseHandle(h);
+            ok.then(|| (ft(c), ft(k) + ft(u)))
+        }
+    }
+
     pub fn idle(secs: u64, env: &str, label: &str) -> String {
         let (c0, cpus) = cpu();
         let (i0, t0) = system_times();
+        let p0: std::collections::HashMap<u32, (u64, u64)> =
+            winrust_common::proc::list().iter().filter_map(|(pid, _)| Some((*pid, proc_times(*pid)?))).collect();
         std::thread::sleep(std::time::Duration::from_secs(secs));
+        // M5 (alpha.114): CPU each program used during the idle window, its instances added up
+        let mut used: Vec<(String, u64, usize)> = vec![];
+        for (pid, n) in winrust_common::proc::list() {
+            if let (Some(&(born, was)), Some((b, now))) = (p0.get(&pid), proc_times(pid))
+                && born == b
+            {
+                match used.iter_mut().find(|u| u.0.eq_ignore_ascii_case(&n)) {
+                    Some(u) => (u.1, u.2) = (u.1 + now.saturating_sub(was), u.2 + 1),
+                    None => used.push((n, now.saturating_sub(was), 1)),
+                }
+            }
+        }
+        used.sort_by_key(|u| std::cmp::Reverse(u.1));
+        let top_cpu: Vec<String> = used
+            .iter()
+            .filter(|u| u.1 > 0)
+            .take(15)
+            .map(|(n, t, c)| format!("    {{\"name\": {}, \"cpu_ms\": {}, \"instances\": {c}}}", js(n), t / 10_000))
+            .collect();
         let (c1, _) = cpu();
         let (i1, t1) = system_times();
         let total = (t1 - t0).max(1) as f64;
@@ -906,7 +949,7 @@ mod sys {
         let names: Vec<String> = svcs.iter().map(|s| js(s)).collect();
 
         format!(
-            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"power_plan\": {},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
+            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"power_plan\": {},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"top_cpu\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
             env!("CARGO_PKG_VERSION"),
             js(env),
             js(label),
@@ -923,6 +966,7 @@ mod sys {
             js(&power_plan()),
             unsafe { GetTickCount64() } / 1000,
             top.join(",\n"),
+            top_cpu.join(",\n"),
             names.join(", "),
         )
     }
