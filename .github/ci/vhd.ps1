@@ -59,7 +59,7 @@ $wsha0 = (Get-FileHash $wim -Algorithm SHA256).Hash.ToLower()
 Set-Content like.txt "rs-vhd 0`ncommit 0000000000000000000000000000000000000000`nimage vhd-tiny.wim index 1`nsource $((Get-Item $wim).Length) $wsha0`ntrim yes`ntool rs-vhd.exe 1 00`n" -Encoding ascii -NoNewline
 $code = V @('create', '--wim', $wim, '--on', $on, '--size', '2', '--like', 'like.txt') vhd-like-dry.txt
 if ($code -ne 2 -or -not (Select-String -Quiet 'as in like.txt: --tools --index 1 --trim' vhd-like-dry.txt) -or -not (Select-String -Quiet "note: that build's programs came from commit 0000000000000000000000000000000000000000; this rs-vhd is commit $env:GITHUB_SHA" vhd-like-dry.txt) -or -not (Select-String -Quiet 'same image as that build' vhd-like-dry.txt) -or -not (Select-String -Quiet '2b\. remove preinstalled apps' vhd-like-dry.txt)) { throw "create --like dry run exited with $code or did not take the options" }
-Set-Content like-groups.txt "image vhd-tiny.wim index 1`\nsource $((Get-Item $wim).Length) $wsha0`\ntrim no`\ngroups printing,fax-phone`\n" -Encoding ascii -NoNewline
+Set-Content like-groups.txt "image vhd-tiny.wim index 1`nsource $((Get-Item $wim).Length) $wsha0`ntrim no`ngroups printing,fax-phone`n" -Encoding ascii -NoNewline
 $code = V @('create', '--wim', $wim, '--on', $on, '--size', '2', '--like', 'like-groups.txt') vhd-like-groups.txt
 if ($code -ne 2 -or -not (Select-String -Quiet 'as in like-groups.txt: --index 1 --groups printing,fax-phone' vhd-like-groups.txt) -or -not (Select-String -Quiet '2g\. turn off these service groups' vhd-like-groups.txt)) { throw "create --like did not repeat the groups (exit $code)" }
 Set-Content like-other.txt "image x index 1`nsource 1 00`n" -Encoding ascii
