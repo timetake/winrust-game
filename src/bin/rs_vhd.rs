@@ -26,6 +26,9 @@
 //!     the restart after that comes back to the usual default. --restart restarts right away.
 //! `rs-vhd remove [--yes]`                        deletes that boot entry and that file, nothing else
 //! `rs-vhd status`                                what rs-vhd made (read-only)
+//! `rs-vhd inventory [<image dir>] [--out file]`   (M1) what a Windows image (a mounted one, or this Windows) is made of:
+//!     DISM packages, features, capabilities and provisioned apps, every service and driver with its start type, what
+//!     it depends on and what needs it, and the dependencies that point at nothing. Read-only; needs an administrator.
 //!
 //! It never turns BitLocker off: an encrypted volume is refused (native VHD boot cannot use one).
 
@@ -341,6 +344,32 @@ mod win {
         } else {
             Err(format!("reg {} failed: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim()))
         }
+    }
+
+    /// M1 (alpha.109): what the Windows image at `dir` (or this Windows, with None) is made of, as inventory JSON.
+    /// Read-only: DISM lists, and the Services key (an offline image's SYSTEM hive is loaded under HKLM\WRG_INV and unloaded).
+    fn inventory(dir: Option<&str>) -> Result<String, String> {
+        use winrust_game::inventory::*;
+        let image = dir.map_or("/Online".to_string(), |d| format!("/Image:{d}\\"));
+        let packages = dism_items(&dism_out(&image, "/Get-Packages")?, "Package Identity");
+        let features = dism_items(&dism_out(&image, "/Get-Features")?, "Feature Name");
+        let caps = dism_items(&dism_out(&image, "/Get-Capabilities")?, "Capability Identity");
+        let appx = appx_names(&dism_out(&image, "/Get-ProvisionedAppxPackages")?);
+        let svcs = match dir {
+            None => parse_services(&reg(&["query", r"HKLM\SYSTEM\CurrentControlSet\Services", "/s"])?),
+            Some(d) => {
+                reg(&["load", r"HKLM\WRG_INV", &format!(r"{d}\Windows\System32\config\SYSTEM")])?;
+                // the control set Windows starts with (Select\Current), 1 when it cannot be read
+                let cur = reg(&["query", r"HKLM\WRG_INV\Select", "/v", "Current"])
+                    .ok()
+                    .and_then(|o| winrust_game::vhd::reg_query_dword(&o, "Current"))
+                    .unwrap_or(1);
+                let r = reg(&["query", &format!(r"HKLM\WRG_INV\ControlSet{cur:03}\Services"), "/s"]);
+                reg(&["unload", r"HKLM\WRG_INV"])?;
+                parse_services(&r?)
+            }
+        };
+        Ok(inventory_json(dir.unwrap_or("this Windows"), &packages, &features, &caps, &appx, &svcs, env!("CARGO_PKG_VERSION")))
     }
 
     /// v1.2: rs-tune's services and policies, offline, in the image at `dir`. Returns what it changed.
@@ -887,13 +916,47 @@ mod win {
                 done.iter().for_each(|t| println!("  {t}"));
                 println!("{} change(s) written into the image", done.len());
             }
+            // M1 (alpha.109): packages, features, capabilities, apps, services and drivers with their dependencies
+            Some("inventory") => {
+                admin()?;
+                let dir = args.get(1).filter(|d| !d.starts_with("--")).map(|d| d.trim_end_matches('\\'));
+                if let Some(d) = dir.filter(|d| !Path::new(&format!(r"{d}\Windows\System32\config\SYSTEM")).is_file()) {
+                    return Err(format!(r"{d}\Windows\System32\config\SYSTEM not found: not a Windows image"));
+                }
+                let j = inventory(dir)?;
+                let n: std::collections::HashMap<String, f64> = winrust_game::bench::json_numbers(&j).into_iter().collect();
+                let g = |k: &str| n.get(k).copied().unwrap_or(0.0);
+                match opt(args, "--out") {
+                    Some(f) => std::fs::write(f, format!("{j}\n")).map_err(|e| format!("{f}: {e}"))?,
+                    None => println!("{j}"),
+                }
+                eprintln!(
+                    "{} packages ({} installed), {} features ({} on), {} capabilities ({} installed), {} provisioned apps",
+                    g("packages"),
+                    g("packages_installed"),
+                    g("features"),
+                    g("features_enabled"),
+                    g("capabilities"),
+                    g("capabilities_installed"),
+                    g("provisioned_apps")
+                );
+                eprintln!(
+                    "{} services ({} automatic), {} drivers ({} start at boot or with the system, {} automatic); {} dependencies point at nothing",
+                    g("services"),
+                    g("services_automatic"),
+                    g("drivers"),
+                    g("drivers_boot_or_system"),
+                    g("drivers_automatic"),
+                    g("missing_dependencies")
+                );
+            }
             Some("remove") => return remove(yes),
             Some("capture") => return capture(args, yes),
             Some("verify") => return verify(args),
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file]"
                 );
                 return Ok(2);
             }

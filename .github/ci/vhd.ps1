@@ -239,6 +239,20 @@ if (Test-Path HKLM:\WRG_SYSTEM) { throw 'rs-vhd left the image hive loaded' }
 $tuned = @(Get-Content vhd-tune.txt | Select-String '^\s+(service|policy) ').Count
 Write-Host "tune-image: $tuned change(s) in the offline image, running system unchanged"
 
+# alpha.109 (M1): the inventory of this VM's Windows: DISM lists and every service and driver with its dependencies
+$code = V @('inventory', '--out', 'vhd-inventory.json') vhd-inventory.txt
+if ($code) { throw "rs-vhd inventory exited with $code" }
+$inv = Get-Content vhd-inventory.json -Raw | ConvertFrom-Json
+if ($inv.packages -lt 50 -or $inv.features -lt 50 -or $inv.services -lt 100 -or $inv.drivers -lt 100 -or $inv.drivers_boot_or_system -lt 10) { $inv | Select-Object packages, features, capabilities, services, drivers, drivers_boot_or_system | Format-List | Out-String | Write-Host; throw 'rs-vhd inventory: counts too low' }
+# against Windows' own view: the service count, and RpcSs depends on RpcEptMapper and DcomLaunch
+$own = @(Get-CimInstance Win32_Service).Count
+if ([math]::Abs($own - $inv.services) -gt 0.1 * $own) { throw "rs-vhd inventory: $($inv.services) services, Windows lists $own" }
+$rpc = $inv.service_list | Where-Object name -eq 'RpcSs'
+if (-not $rpc -or $rpc.depends -notcontains 'RpcEptMapper' -or $rpc.depends -notcontains 'DcomLaunch') { $rpc | ConvertTo-Json; throw 'rs-vhd inventory: RpcSs dependencies' }
+if (-not (($inv.service_list | Where-Object name -eq 'RpcEptMapper').needed_by -contains 'RpcSs')) { throw 'rs-vhd inventory: RpcEptMapper needed_by' }
+$invLine = "inventory of this VM: $($inv.packages) packages, $($inv.features) features ($($inv.features_enabled) on), $($inv.capabilities) capabilities, $($inv.services) services, $($inv.drivers) drivers ($($inv.drivers_boot_or_system) at boot/system); $($inv.missing_dependencies) dependencies point at nothing"
+Write-Host $invLine
+
 @"
 
 ### rs-vhd on the CI VM (mode B, without the reboot)
@@ -247,4 +261,5 @@ check, dry runs (with --trim listing the apps), a create that fails halfway clea
 default boot entry unchanged, capture into a WIM in $capSecs s (refused once a profile exists), a second create refused, remove in $removeSecs s: boot configuration identical to before,
 VHDX and record gone. tune-image (v1.2) wrote $tuned service/policy change(s) into an offline copy of this VM's hives
 and left the running system unchanged. Booting into it and Vanguard need a real PC.
+$invLine (alpha.109, M1).
 "@ | Add-Content $env:GITHUB_STEP_SUMMARY

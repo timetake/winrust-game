@@ -7,6 +7,7 @@ pub const BUILD: &str = concat!(env!("CARGO_PKG_VERSION"), " (commit ", env!("WI
 pub mod bench;
 pub mod display;
 pub mod env;
+pub mod inventory;
 pub mod library;
 pub mod menu;
 pub mod nav;
