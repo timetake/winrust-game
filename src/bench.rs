@@ -166,6 +166,13 @@ pub fn targets(base: &str, new: &str, boot: Option<(&str, &str)>) -> Vec<String>
     out.push(format!(
         "{met} of {all} idle targets met (METRICS.md section 1); one pair of snapshots is a hint, repeat 3 times before calling it a result"
     ));
+    // alpha.102: a different power plan alone moves CPU and idle numbers, so say so before anyone reads the rows
+    if let Some(p) = power_diff(base, new).filter(|p| p.contains(" -> ")) {
+        out.insert(
+            0,
+            format!("{p}: the two snapshots ran on different power plans, so they are not comparable; set the same plan and measure again"),
+        );
+    }
     out
 }
 
@@ -784,6 +791,9 @@ mod tests {
         assert_eq!(power_diff(&j("Balanced"), &j("Balanced")).unwrap(), "power plan: Balanced on both");
         assert_eq!(power_diff(&j("Balanced"), &j("High performance")).unwrap(), "power plan: Balanced -> High performance");
         assert_eq!(power_diff("{}", &j("Balanced")), None);
+        let t = targets(&j("Balanced"), &j("High performance"), None);
+        assert!(t[0].starts_with("power plan: Balanced -> High performance: the two snapshots ran on different power plans"), "{t:?}");
+        assert!(!targets(&j("Balanced"), &j("Balanced"), None)[0].starts_with("power plan"));
     }
 
     #[test]
