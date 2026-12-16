@@ -1,5 +1,8 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.135
+- Fix: rs-tune no longer turns off ProgramDataUpdater, UsbCeip, the two Feedback Siuf tasks or MapsUpdateTask. They are not in the scheduled-task table of Microsoft's VDI optimization guide (the 2004 page docs/trim2.md cites, nor the current one), so they had no source. The 10 tasks left are all in it. `rs-tune restore` undoes earlier runs. Implemented; CI only.
+
 ## 2.0.0-alpha.134
 - Fix: rs-tune no longer touches dmwappushservice or TroubleshootingSvc ("No guidance" in Microsoft's IoT Enterprise services guidance) or InventorySvc (not on that page). Every service rs-tune still changes is "OK to disable" there (`OK_TO_DISABLE`, checked by a test), apart from WerSvc, which only goes back to Manual, its default. `rs-tune restore` undoes earlier runs. Implemented; CI only.
 

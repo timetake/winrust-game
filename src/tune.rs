@@ -96,6 +96,10 @@ const fn t(path: &'static str, tier: Tier, why: &'static str, cost: &'static str
 
 /// Sources for every line: docs/trim2.md. Telemetry and data collection first; nothing that maintains the disk, the TPM,
 /// updates, security, restore points or game saves (`KEEP_TASKS`).
+// alpha.135: every task here is in the scheduled-task table of Microsoft's "Optimizing Windows configuration for VDI
+// desktops" (learn.microsoft.com/windows-server/remote/remote-desktop-services/remote-desktop-services-vdi-optimize-configuration,
+// applies to Windows 10 and 11 too). ProgramDataUpdater, UsbCeip, the two Feedback Siuf tasks and MapsUpdateTask are not
+// in that table and left.
 pub const TASKS: &[Task] = &[
     t(
         r"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser",
@@ -103,15 +107,10 @@ pub const TASKS: &[Task] = &[
         "兼容性遥测（CompatTelRunner），空闲时大量读盘和占 CPU",
         "无",
     ),
-    t(r"\Microsoft\Windows\Application Experience\ProgramDataUpdater", Safe, "程序清单遥测", "无"),
     t(r"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator", Safe, "客户体验改善计划：汇总并上传使用数据", "无"),
-    t(r"\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip", Safe, "客户体验改善计划：USB 数据", "无"),
     t(r"\Microsoft\Windows\Autochk\Proxy", Safe, "上传 autochk 统计数据", "无"),
     t(r"\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector", Safe, "把磁盘和系统信息报告给微软", "无"),
-    t(r"\Microsoft\Windows\Feedback\Siuf\DmClient", Safe, "反馈中心数据上传", "无"),
-    t(r"\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload", Safe, "反馈中心场景下载", "无"),
     t(r"\Microsoft\Windows\Maps\MapsToastTask", Safe, "地图通知", "无"),
-    t(r"\Microsoft\Windows\Maps\MapsUpdateTask", Safe, "离线地图更新", "离线地图不自动更新"),
     t(r"\Microsoft\Windows\Windows Error Reporting\QueueReporting", Recommended, "处理排队的错误报告并上传", "崩溃报告不再自动发给微软"),
     t(r"\Microsoft\Windows\Diagnosis\RecommendedTroubleshootingScanner", Recommended, "后台检查推荐的疑难解答", "不再自动推荐疑难解答"),
     t(

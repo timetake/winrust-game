@@ -16,15 +16,17 @@ rs-tune startup                  列出开机自启项和开/关状态（只读�
 的计划任务表，以及各任务在任务计划程序里的说明。那份表是给虚拟桌面的，里面有些任务在游戏电脑上必须保留
 （下面“不碰”一栏），所以只挑了收集和上传数据的、和维护上没有用处的。
 
+alpha.135 起每一项都必须在那张表里：ProgramDataUpdater、UsbCeip、反馈中心的 DmClient 和 DmClientOnScenarioDownload、
+MapsUpdateTask 不在表里（2004 版和现行的《Optimizing Windows configuration for VDI desktops》都没有），已删掉；之前关过的用
+`rs-tune restore` 放回。
+
 | 档位 | 任务 | 做什么 | 代价 |
 |---|---|---|---|
 | safe | Application Experience\Microsoft Compatibility Appraiser | 兼容性遥测（CompatTelRunner），空闲时读盘、占 CPU | 无 |
-| safe | Application Experience\ProgramDataUpdater | 程序清单遥测（新版系统可能没有） | 无 |
-| safe | Customer Experience Improvement Program\Consolidator、UsbCeip | 客户体验改善计划的数据汇总上传 | 无 |
+| safe | Customer Experience Improvement Program\Consolidator | 客户体验改善计划的数据汇总上传 | 无 |
 | safe | Autochk\Proxy | 上传 autochk 统计 | 无 |
 | safe | DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector | 磁盘信息报告给微软 | 无 |
-| safe | Feedback\Siuf\DmClient、DmClientOnScenarioDownload | 反馈中心数据 | 无 |
-| safe | Maps\MapsToastTask、MapsUpdateTask | 地图通知、离线地图更新 | 离线地图不自动更新 |
+| safe | Maps\MapsToastTask | 地图通知 | 无 |
 | recommended | Windows Error Reporting\QueueReporting | 处理并上传排队的错误报告 | 崩溃报告不再自动发给微软 |
 | recommended | Diagnosis\RecommendedTroubleshootingScanner | 后台检查推荐的疑难解答 | 不再自动推荐 |
 | recommended | Application Experience\StartupAppTask | 扫描开机自启项，太多就弹通知 | 没有这个提示 |
