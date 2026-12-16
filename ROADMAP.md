@@ -87,10 +87,10 @@
 
 | 项目 | 做法和边界 |
 |---|---|
-| 13900K 大小核调度 | 只动后台：把后台进程放到能效核（微软文档的 CPU Sets API）和电源计划里有文档的异构调度设置；不打开、不调整游戏进程。alpha.113 `rs-session --ecores`（CI 验证）；alpha.119 记下电源计划的长/短线程调度策略，两边不同就说不可比（只读，待 CI） |
+| 13900K 大小核调度 | 只动后台：把后台进程放到能效核（微软文档的 CPU Sets API）和电源计划里有文档的异构调度设置；不打开、不调整游戏进程。alpha.113 `rs-session --ecores`（CI 验证）；alpha.119 记下电源计划的长/短线程调度策略，两边不同就说不可比（只读，CI 验证） |
 | DPC/ISR 来源 | alpha.106 `rs-bench dpc` 找出最慢的驱动；改善靠换驱动或驱动设置，由你决定 |
 | 内存和换页 | 测游戏中的硬缺页和待机内存，判断精简有没有让游戏少换页。alpha.112 `rs-bench memory`，abtest 报告第 6 段（CI 验证） |
-| DWM 合成开销 | 测游戏中 DWM 的 CPU/GPU；独占全屏或独立翻转时 DWM 不参与，`composed_pct` 已能看出。alpha.116 `rs-bench dwm`，abtest 报告第 7 段（CI 验证）；alpha.118 报告第 8 段按目标写达没达到（待 CI） |
+| DWM 合成开销 | 测游戏中 DWM 的 CPU/GPU；独占全屏或独立翻转时 DWM 不参与，`composed_pct` 已能看出。alpha.116 `rs-bench dwm`，abtest 报告第 7 段（CI 验证）；alpha.118 报告第 8 段按目标写达没达到（CI 验证） |
 | 输入延迟 | PresentMon 2.x 的输入到画面延迟（已在 frames 里） |
 | 显示切换 | 桌面 16:9、游戏 4:3、独占全屏、副屏不黑；拉伸和保持比例两种（alpha.107 `switchtest`），以你的录屏为准 |
 

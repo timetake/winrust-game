@@ -10,25 +10,25 @@
 
 - M5 排名更好用：已经有办法去掉的程序直接写怎么去（Edge 用 rs-tune 推荐档的策略、打印后台用 `rs-vhd group off printing`、
   OneDrive 和 Teams 用启动应用开关），不再算作要写替代品的 candidate；sihost、ctfmon、RuntimeBroker、taskhostw、WmiPrvSE、
-  Windows 安全中心标为不换并写原因。剩下的 candidate 才是真正要考虑用 Rust 替换的。类型：**已实现，待 CI**。
+  Windows 安全中心标为不换并写原因。剩下的 candidate 才是真正要考虑用 Rust 替换的。类型：**已实现，CI 验证**。
 
 ## v2.0.0-alpha.119（2026-12-16）
 
 - 13900K 大小核研究：`rs-bench idle`（`all`、abtest、baseline 都用它）记下当前电源计划里“异构线程调度策略”的两项：长时间运行的线程
   （SCHEDPOLICY）和短线程（SHORTSCHEDPOLICY），取值按微软 “Configuration for hetero power scheduling” 页面
   （全部核心、性能核、优先性能核、能效核、优先能效核、自动）。两边不同时，`targets` 和 A/B 报告第 1 段开头直接说两边的帧时间不可比。
-  只读，不改这两项。类型：**已实现，待 CI**（CI 同时用 `powercfg /qh` 核对 GUID 和读出的值）。
+  只读，不改这两项。类型：**已实现，CI 验证**（CI 同时用 `powercfg /qh` 核对 GUID 和读出的值）。
 
 ## v2.0.0-alpha.118（2026-12-16）
 
 - A/B 报告第 8 段“游戏中目标”：新命令 `rs-bench game-targets <A 边> <B 边>`，读两边游戏中的 memory 和 dwm 记录，
   按 METRICS 第 2 节写每项 met / not met：硬缺页读盘秒数、读入 MB、DWM CPU、DWM 显卡 3D 占用（两边显卡都报时）不高于原版。
-  类型：**已实现，待 CI**；结论只能来自实体机，且要重复几次。
+  类型：**已实现，CI 验证**；结论只能来自实体机，且要重复几次。
 
 ## v2.0.0-alpha.117（2026-12-16）
 
 - M3 实机流程：`rs-vhd group vhd ...` 直接作用在 `rs-vhd create` 做的那个 VHDX 上：这一条命令里挂上、改完、卸下，只列出或只看计划时
-  只读挂载。实机测试清单加第 9 项：一次关一组、进镜像验证、有问题再逐个放回。类型：**已实现，待 CI**；每组关掉后正不正常只能实机。
+  只读挂载。实机测试清单加第 9 项：一次关一组、进镜像验证、有问题再逐个放回。类型：**已实现，CI 验证**；每组关掉后正不正常只能实机。
 - CI：会话报告检查不再要求测试用的占 CPU 程序排第一，排前三、占一个核一半以上即可（虚拟机上 Windows 自己的 svchost 有时更忙，
   alpha.116 那次就是因此失败，与新代码无关）。
 
