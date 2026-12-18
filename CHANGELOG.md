@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.138
+
+- M5：`rs-bench rank` 再认出 Windows 11 空闲时常见的 10 个程序：用户态驱动、Defender 的两个、System Guard、Vanguard 托盘、WMI 回调、锁屏标为保留；Store 应用的窗口框架标为宿主；Windows 搜索的两个索引进程标为已有办法（rs-tune 关 WSearch）。这样你机器上的 idle.json 排出来的“剩下的候选”更短，只剩真正要看的。CI 验证；实体机名单仍要你的 idle.json。
+- docs/minimal.md：M4 的两个微软来源（弃用功能表、预装应用移除策略表）里能去掉的都已收进 --trim，剩下的写明为什么留下。
+
 ## 2.0.0-alpha.137
 
 - M3：加 bluetooth、wifi-direct 两组（共 18 组），出自同一指南的 OK to disable 一栏，只给全用有线外设的机器；默认不关。CI 验证列表；实体机未验证。

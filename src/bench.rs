@@ -928,6 +928,14 @@ pub const STAYS: &[(&str, &str)] = &[
     ("smartscreen.exe", "Microsoft Defender SmartScreen"),
     ("MoUsoCoreWorker.exe", "Windows Update, which brings security fixes"),
     ("NVDisplay.Container.exe", "installed with the NVIDIA display driver"),
+    // alpha.138: the rest of what a Windows 11 desktop runs at idle that is security, anti-cheat or the driver model
+    ("WUDFHost.exe", "user-mode drivers (touch, sensors, some USB devices)"),
+    ("MpDefenderCoreService.exe", "Microsoft Defender core service (MDCoreSvc, kept on purpose)"),
+    ("NisSrv.exe", "Microsoft Defender network inspection"),
+    ("SgrmBroker.exe", "System Guard runtime monitor (Microsoft: Don't disable)"),
+    ("vgtray.exe", "Vanguard's notification icon"),
+    ("unsecapp.exe", "WMI callbacks to programs that asked for them"),
+    ("LockApp.exe", "lock screen; suspended after sign-in"),
 ];
 
 /// alpha.130: programs that only host something else; what runs inside decides, so the class is that of their parent
@@ -937,6 +945,7 @@ pub const HOSTS: &[(&str, &str)] = &[
     ("conhost.exe", "console window of a command-line program"),
     ("backgroundTaskHost.exe", "a Store app's background task"),
     ("msedgewebview2.exe", "web view inside another app (Widgets, Teams, launchers); goes when that app goes"),
+    ("ApplicationFrameHost.exe", "window frames of open Store apps (Settings, Calculator); goes when they close"),
 ];
 
 /// alpha.120: programs that are not part of NT but already have a way to go that WinRust offers, so they need no
@@ -952,6 +961,8 @@ pub const M5_HANDLED: &[(&str, &str)] = &[
         "Store app in the background (Phone Link): Settings, Apps, Installed apps, its Advanced options, Background app permissions: Never",
     ),
     ("GameBar.exe", "Xbox Game Bar: runs when opened with Win+G; rs-replay records without it"),
+    ("SearchProtocolHost.exe", "Windows Search indexer worker: rs-tune turns the WSearch service off"),
+    ("SearchFilterHost.exe", "Windows Search indexer worker: rs-tune turns the WSearch service off"),
 ];
 
 /// alpha.129: programs that are not Windows and not on a game PC unless something else put them there; on the CI VM
@@ -1382,6 +1393,9 @@ mod tests {
         assert!(m5_class("smartscreen.exe").starts_with("stays: "));
         assert!(m5_class("msedgewebview2.exe").starts_with("host: web view"));
         assert!(m5_class("PhoneExperienceHost.exe").starts_with("Store app in the background"));
+        assert!(m5_class("vgtray.exe").starts_with("stays: Vanguard"));
+        assert!(m5_class("ApplicationFrameHost.exe").starts_with("host: "));
+        assert!(m5_class("SearchProtocolHost.exe").contains("WSearch"));
         assert_eq!(rank("{\n  \"seconds\": 5\n}").last().unwrap(), "candidates left: none");
     }
 
