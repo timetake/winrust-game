@@ -48,6 +48,7 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
   代价：别的电脑打不开本机共享的文件夹；本机去访问别人的共享照常。名单上的 IP Helper 也是 OK to disable，但它提供 Teredo，
   Xbox 联机组队的 NAT 穿透要用，所以不收；剪贴板历史（cbdhsvc）、设备互联（CDPSvc）关了会少掉 Win+V 和手机连接，先不收。
 - alpha.131：第 12 组 `autoplay`（Shell Hardware Detection，指南里 OK to disable）。代价：插入 U 盘、光盘不再弹“自动播放”框，设备照常能用。
+- alpha.136：第 13–16 组，都在指南的 OK to disable 一栏：`mixed-reality`（perceptionsimulation、spectrum、VacSvc；代价：WMR 头显不能用）、`mobile-broadband`（WwanSvc、wlpasvc、autotimesvc、IpxlatCfgSvc；代价：SIM 卡蜂窝上网和 eSIM 不能用）、`hotspot-media`（icssvc、WMPNetworkSvc；代价：不能开移动热点、不能向局域网共享媒体库）、`backup-sync`（SDRSVC、workfolderssvc；代价：旧版备份和还原、工作文件夹不能用）。SharedAccess（Internet 连接共享）虽然也在这一栏，没放进来：Hyper-V 默认交换机和 WSL 的网络可能用到它，要先实测。新加常量 `OK_TO_DISABLE_ALL` 是这一栏的全文，测试要求每个组和 rs-tune 关的服务都在里面，而且不和 Don't disable 一栏重叠。
   alpha.127 时 CI 名单还剩 31 个，其余的这样处理：
   - 同一份指南也是 OK to disable、但不收：AppXSvc（商店应用的安装和更新，Xbox 应用、Game Bar 都靠它）、camsvc（应用用摄像头和麦克风前的权限检查，
     语音聊天要用）、Wcmsvc（决定连哪个网络、Wi‑Fi 自动连接）；

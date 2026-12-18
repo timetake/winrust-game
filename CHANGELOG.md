@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.136
+
+- M3：加 4 组服务（共 16 组）：mixed-reality、mobile-broadband、hotspot-media、backup-sync，全部出自微软 IoT Enterprise 服务指南的 OK to disable 一栏，每组写明代价。CI 验证列表和开关；实体机未验证。
+- 新常量 `OK_TO_DISABLE_ALL`（这一栏全文）；测试：每个组和 rs-tune 关的服务都要在这一栏里，两栏不重叠。
+
 ## 2.0.0-alpha.135
 - Fix: rs-tune no longer turns off ProgramDataUpdater, UsbCeip, the two Feedback Siuf tasks or MapsUpdateTask. They are not in the scheduled-task table of Microsoft's VDI optimization guide (the 2004 page docs/trim2.md cites, nor the current one), so they had no source. The 10 tasks left are all in it. `rs-tune restore` undoes earlier runs. Implemented; CI only.
 

@@ -338,6 +338,157 @@ pub const GROUPS: &[Group] = &[
         "插入设备不再弹出自动播放框，要自己打开文件资源管理器去找；设备本身照常能用",
         &["ShellHWDetection"],
     ),
+    // alpha.136: four more groups, all "OK to disable" in the same guidance (OK_TO_DISABLE_ALL below)
+    g(
+        "mixed-reality",
+        "Windows 混合现实（头显）：感知模拟、空间数据、空间音效",
+        "Windows Mixed Reality 头显和混合现实门户不能用（拿这类头显玩 SteamVR 也不行）",
+        &["perceptionsimulation", "spectrum", "VacSvc"],
+    ),
+    g(
+        "mobile-broadband",
+        "插 SIM 卡的蜂窝网络（4G/5G 网卡、eSIM）",
+        "带 SIM 卡的笔记本不能用蜂窝上网和 eSIM，也不能按蜂窝网络对时；有线和 Wi-Fi 不受影响",
+        &["WwanSvc", "wlpasvc", "autotimesvc", "IpxlatCfgSvc"],
+    ),
+    g(
+        "hotspot-media",
+        "把本机开成移动热点，以及 Windows Media Player 向局域网共享媒体库",
+        "不能把电脑开成 Wi-Fi 热点；媒体库不能共享给局域网里的电视和音箱",
+        &["icssvc", "WMPNetworkSvc"],
+    ),
+    g(
+        "backup-sync",
+        "Windows 备份和还原（Windows 7 版）、工作文件夹同步",
+        "旧版“备份和还原”做不了备份；公司的工作文件夹不同步；文件历史记录、OneDrive、系统还原点不受影响",
+        &["SDRSVC", "workfolderssvc"],
+    ),
+];
+
+/// The whole "OK to disable" column of Microsoft's "Guidance on configuring system services" (Windows IoT
+/// Enterprise, learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services). Every service a group or
+/// rs-tune turns off has to be in it; being in it is not a reason to turn something off (games, audio, network,
+/// sign-in and updates stay, see the keep lists).
+pub const OK_TO_DISABLE_ALL: &[&str] = &[
+    "AxInstSV",
+    "AJRouter",
+    "ALG",
+    "AppMgmt",
+    "AppXSVC",
+    "BthAvctpSvc",
+    "BITS",
+    "BTAGService",
+    "bthserv",
+    "PeerDistSvc",
+    "camsvc",
+    "autotimesvc",
+    "ClipSVC",
+    "CDPSvc",
+    "DiagTrack",
+    "DeviceAssociationService",
+    "TrkWks",
+    "MSDTC",
+    "MapsBroker",
+    "EntAppSvc",
+    "EapHost",
+    "Fax",
+    "fdPHost",
+    "FDResPub",
+    "lfsvc",
+    "HvHost",
+    "vmickvpexchange",
+    "vmicguestinterface",
+    "vmicshutdown",
+    "vmicheartbeat",
+    "vmicvmsession",
+    "vmicrdv",
+    "vmictimesync",
+    "vmicvss",
+    "SharedAccess",
+    "iphlpsvc",
+    "IpxlatCfgSvc",
+    "lltdsvc",
+    "wlpasvc",
+    "wlidsvc",
+    "MSiSCSI",
+    "NgcSvc",
+    "NgcCtnrSvc",
+    "swprv",
+    "smphost",
+    "InstallService",
+    "SmsRouter",
+    "NaturalAuthentication",
+    "Netlogon",
+    "NcdAutoSetup",
+    "NcbService",
+    "NcaSvc",
+    "NlaSvc",
+    "CscService",
+    "defragsvc",
+    "WpcMonSvc",
+    "SEMgrSvc",
+    "PNRPsvc",
+    "p2psvc",
+    "p2pimsvc",
+    "PhoneSvc",
+    "PNRPAutoReg",
+    "WPDBusEnum",
+    "Spooler",
+    "PrintNotify",
+    "PcaSvc",
+    "QWAVE",
+    "RmSvc",
+    "RasAuto",
+    "RasMan",
+    "RpcLocator",
+    "RetailDemo",
+    "SstpSvc",
+    "shpamsvc",
+    "ShellHWDetection",
+    "SCardSvr",
+    "ScDeviceEnum",
+    "SCPolicySvc",
+    "SNMPTRAP",
+    "SSDPSRV",
+    "WiaRpc",
+    "LanmanServer",
+    "SensorDataService",
+    "SensrSvc",
+    "SensorService",
+    "Themes",
+    "lmhosts",
+    "TapiSrv",
+    "TabletInputService",
+    "upnphost",
+    "VSS",
+    "VacSvc",
+    "WalletService",
+    "WarpJITSvc",
+    "TokenBroker",
+    "WebClient",
+    "WFDSConMgrSvc",
+    "Audiosrv",
+    "AudioEndpointBuilder",
+    "SDRSVC",
+    "WbioSrvc",
+    "FrameServer",
+    "Wcncsvc",
+    "Wcmsvc",
+    "WEPHOSTSVC",
+    "stisvc",
+    "wisvc",
+    "LicenseManager",
+    "WMPNetworkSvc",
+    "icssvc",
+    "spectrum",
+    "perceptionsimulation",
+    "PushToInstall",
+    "WSearch",
+    "wuauserv",
+    "dot3svc",
+    "WLANSVC",
+    "workfolderssvc",
+    "WwanSvc",
 ];
 
 /// One line of an image's record of what M3 turned off (`Windows\WinRust\groups.txt`): group, service, Start before.
@@ -621,8 +772,20 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
             for s in g.services {
                 assert!(!crate::tune::KEEP.iter().any(|k| k.0.eq_ignore_ascii_case(s)), "{s} in {} is on KEEP", g.name);
                 assert!(!DONT_DISABLE.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in {} is Don't disable", g.name);
+                assert!(OK_TO_DISABLE_ALL.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in {} has no source", g.name);
             }
         }
+    }
+
+    #[test]
+    fn sources() {
+        for s in crate::tune::OK_TO_DISABLE {
+            assert!(OK_TO_DISABLE_ALL.iter().any(|k| k.eq_ignore_ascii_case(s)), "rs-tune's {s} is not in the column");
+        }
+        for s in OK_TO_DISABLE_ALL {
+            assert!(!DONT_DISABLE.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in both columns");
+        }
+        assert_eq!(GROUPS.len(), 16);
     }
 
     #[test]
