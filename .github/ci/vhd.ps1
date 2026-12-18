@@ -268,7 +268,7 @@ Write-Host "tune-image: $tuned change(s) in the offline image, running system un
 $live = (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\vmicheartbeat -Name Start).Start
 $code = V @('group', "$PWD\img") vhd-group-list.txt
 if ($code -or -not (Select-String -Quiet '^hyperv-guest\s+on ' vhd-group-list.txt)) { throw "group list exited with $code or lacks hyperv-guest" }
-foreach ($n in 'mixed-reality', 'mobile-broadband', 'hotspot-media', 'backup-sync') { if (-not (Select-String -Quiet "^$n\s" vhd-group-list.txt)) { throw "group list lacks $n (alpha.136)" } }
+foreach ($n in 'mixed-reality', 'mobile-broadband', 'hotspot-media', 'backup-sync', 'bluetooth', 'wifi-direct') { if (-not (Select-String -Quiet "^$n\s" vhd-group-list.txt)) { throw "group list lacks $n (alpha.136)" } }
 $code = V @('group', "$PWD\img", 'off', 'hyperv-guest') vhd-group-dry.txt
 if ($code -ne 2 -or (Test-Path img\Windows\WinRust\groups.txt)) { throw "group off without --yes exited with $code or wrote a record" }
 $code = V @('group', "$PWD\img", 'off', 'hyperv-guest', '--yes') vhd-group-off.txt

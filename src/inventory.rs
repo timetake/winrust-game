@@ -363,6 +363,19 @@ pub const GROUPS: &[Group] = &[
         "旧版“备份和还原”做不了备份；公司的工作文件夹不同步；文件历史记录、OneDrive、系统还原点不受影响",
         &["SDRSVC", "workfolderssvc"],
     ),
+    // alpha.137: for wired-only machines; both "OK to disable" in the same guidance
+    g(
+        "bluetooth",
+        "蓝牙：配对、音频（耳机、免提）、遥控",
+        "蓝牙手柄、蓝牙耳机和音箱、蓝牙鼠标键盘都不能用；只给全用有线或 2.4G 接收器的机器",
+        &["bthserv", "BTAGService", "BthAvctpSvc"],
+    ),
+    g(
+        "wifi-direct",
+        "Wi-Fi 直连和 WPS 一键连接",
+        "无线投屏（Miracast）和 Wi-Fi 直连设备可能连不上，路由器的 WPS 按钮连不上；普通 Wi-Fi 照常",
+        &["WFDSConMgrSvc", "Wcncsvc"],
+    ),
 ];
 
 /// The whole "OK to disable" column of Microsoft's "Guidance on configuring system services" (Windows IoT
@@ -785,7 +798,7 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         for s in OK_TO_DISABLE_ALL {
             assert!(!DONT_DISABLE.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in both columns");
         }
-        assert_eq!(GROUPS.len(), 16);
+        assert_eq!(GROUPS.len(), 18);
     }
 
     #[test]

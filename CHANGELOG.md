@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.137
+
+- M3：加 bluetooth、wifi-direct 两组（共 18 组），出自同一指南的 OK to disable 一栏，只给全用有线外设的机器；默认不关。CI 验证列表；实体机未验证。
+
 ## 2.0.0-alpha.136
 
 - M3：加 4 组服务（共 16 组）：mixed-reality、mobile-broadband、hotspot-media、backup-sync，全部出自微软 IoT Enterprise 服务指南的 OK to disable 一栏，每组写明代价。CI 验证列表和开关；实体机未验证。
