@@ -84,7 +84,9 @@ Alt+Tab 5 次，最后自动还原，写 `switch-report.zip`。详细说明见 [
 3. `rs-vhd next --yes --restart` 进镜像：登录、进一局 Valorant（Vanguard 正常）、睡眠再唤醒、检查一次更新、`rs-bench idle 60 --env physical`。
 4. 回原系统。都正常就关下一组；有问题就 `rs-vhd group vhd on <组名> --yes` 整组放回，再一个服务一个服务地关，找出是哪一个，告诉我。
 
-还原：`rs-vhd group vhd on <组名> --yes`，或者直接 `rs-vhd remove --yes`。
+另一种做法（alpha.141，“先从最小开始，需要什么再加”）：`rs-vhd group vhd off all --yes` 一次全关，进镜像用一段时间，缺什么就 `rs-vhd group vhd on <组名或服务名> --yes` 加回来。
+
+还原：`rs-vhd group vhd on <组名> --yes`（全部放回：`on all`），或者直接 `rs-vhd remove --yes`。
 
 验证过的组可以在下次做镜像时直接带上：`rs-vhd create ... --groups <组名,组名>`（换电脑或删掉重做时，`--like build.txt` 会自动带上）。
 

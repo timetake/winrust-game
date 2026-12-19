@@ -274,7 +274,7 @@ if ($code -ne 2 -or (Test-Path img\Windows\WinRust\groups.txt)) { throw "group o
 # alpha.140: every group's plan on this image, with what else would stop (services that need one in the group)
 foreach ($g in (Get-Content vhd-group-list.txt | ForEach-Object { ($_ -split '\s+')[0] } | Where-Object { $_ })) {
   $code = V @('group', "$PWD\img", 'off', $g) "vhd-group-plan-$g.txt"
-  if ($code -ne 2) { throw "group off $g (plan only) exited with $code" }
+  if ($code -ne 2 -and $code -ne 0) { throw "group off $g (plan only) exited with $code" }  # 0: nothing to change here
   Select-String -SimpleMatch 'also stops:' "vhd-group-plan-$g.txt" | ForEach-Object { Write-Host "$g -> $($_.Line.Trim())" }
 }
 if (Test-Path img\Windows\WinRust\groups.txt) { throw 'a plan-only group off wrote a record' }
@@ -299,6 +299,23 @@ $code = V @('group', "$PWD\img", 'on', 'hyperv-guest', '--yes') vhd-group-on.txt
 if ($code -or (Get-Content img\Windows\WinRust\groups.txt -Raw)) { throw "group on exited with $code or left the record non-empty" }
 $code = V @('group', "$PWD\img", 'off', 'no-such-group', '--yes') vhd-group-bad.txt
 if ($code -ne 1) { throw "group off with an unknown name exited with $code" }
+# alpha.141: the minimal start, every group at once, then all of it back; each Start must be what it was
+reg load HKLM\CHK_ALL "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
+$before = @{}; Get-ChildItem HKLM:\CHK_ALL\ControlSet001\Services | ForEach-Object { $before[$_.PSChildName] = $_.GetValue('Start') }
+[gc]::Collect(); reg unload HKLM\CHK_ALL | Out-Null
+$code = V @('group', "$PWD\img", 'off', 'all') vhd-group-all-dry.txt
+if ($code -ne 2 -or -not (Select-String -Quiet '^\s+backup-sync: ' vhd-group-all-dry.txt) -or -not (Select-String -Quiet '^\s+printing: ' vhd-group-all-dry.txt)) { throw "group off all (plan) exited with $code or did not list every group" }
+$code = V @('group', "$PWD\img", 'off', 'all', '--yes') vhd-group-all.txt
+if ($code) { throw "group off all exited with $code" }
+$nAll = @(Get-Content img\Windows\WinRust\groups.txt).Count
+if ($nAll -lt 10) { throw "group off all: only $nAll in the record" }
+$code = V @('group', "$PWD\img", 'on', 'all', '--yes') vhd-group-all-on.txt
+if ($code -or (Get-Content img\Windows\WinRust\groups.txt -Raw)) { throw "group on all exited with $code or left the record non-empty" }
+reg load HKLM\CHK_ALL "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
+$diff = @(Get-ChildItem HKLM:\CHK_ALL\ControlSet001\Services | Where-Object { $before[$_.PSChildName] -ne $_.GetValue('Start') } | ForEach-Object PSChildName)
+[gc]::Collect(); reg unload HKLM\CHK_ALL | Out-Null
+if ($diff) { throw "group on all left Start changed: $($diff -join ', ')" }
+Write-Host "group off all / on all: $nAll service(s) off, every Start back as it was: ok"
 if ((Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\vmicheartbeat -Name Start).Start -ne $live -or (Test-Path HKLM:\WRG_GRP)) { throw 'group changed the running system or left the hive loaded' }
 $grpLine = "group (M3): hyperv-guest $($rec.Count) service(s) off in the offline copy, one put back alone, then the rest; running system unchanged"
 Write-Host $grpLine

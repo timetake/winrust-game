@@ -31,7 +31,7 @@
 //! `rs-vhd inventory [<image dir>] [--out file]`   (M1) what a Windows image (a mounted one, or this Windows) is made of:
 //!     DISM packages, features, capabilities and provisioned apps, every service and driver with its start type, what
 //!     it depends on and what needs it, and the dependencies that point at nothing. Read-only; needs an administrator.
-//! `rs-vhd group <image dir | vhd> [off|on <group or service>] [--yes]`   (M3) a group of services (winrust_game::inventory::GROUPS,
+//! `rs-vhd group <image dir | vhd> [off|on <group, service or all>] [--yes]`   (M3) a group of services (winrust_game::inventory::GROUPS,
 //!     each from Microsoft's "OK to disable" list) set to Disabled in an offline image, or put back as they were, so one
 //!     group at a time can be tried on the machine; `on <service>` puts back one to find which of a group breaks
 //!     something. Without off/on lists the groups. Never touches the minimum set. Record: <dir>\Windows\WinRust\groups.txt.
@@ -415,7 +415,7 @@ mod win {
                 }
                 Ok(0)
             }
-            _ => Err("group <dir or vhd> [off|on <group or service>] [--yes]".into()),
+            _ => Err("group <dir or vhd> [off|on <group, service or all>] [--yes]".into()),
         }
     }
 
@@ -435,22 +435,32 @@ mod win {
             let mut lines = vec![];
             let mut off = off.clone();
             let (todo, verb): (Vec<(String, String, u32, u32)>, &str) = if act == "off" {
-                let gr = GROUPS
-                    .iter()
-                    .find(|g| g.name.eq_ignore_ascii_case(what))
-                    .ok_or_else(|| format!("no group {what} (rs-vhd group <dir> lists them)"))?;
+                // alpha.141: `all` is the minimal start ("from NT, add what is needed"): every group at once, then
+                // `on <group or service>` adds back what turns out to be needed
+                let grs: Vec<&Group> = if what.eq_ignore_ascii_case("all") {
+                    GROUPS.iter().collect()
+                } else {
+                    vec![
+                        GROUPS
+                            .iter()
+                            .find(|g| g.name.eq_ignore_ascii_case(what))
+                            .ok_or_else(|| format!("no group {what} (rs-vhd group <dir> lists them)"))?,
+                    ]
+                };
                 let svcs = parse_services(&reg(&["query", &format!(r"HKLM\WRG_GRP\ControlSet{cur:03}\Services"), "/s"])?);
                 let (kept, _) = min_set(&svcs, winrust_game::tune::KEEP);
-                let (todo, left) = plan_off(gr, &svcs, &kept, &off);
-                lines.extend(left.iter().map(|l| format!("  left alone: {l}")));
-                lines.push(format!("  {}: {}; what stops working: {}", gr.name, gr.why, gr.cost));
-                let names: Vec<&str> = todo.iter().map(|t| t.0).collect();
-                lines.extend(
-                    winrust_game::inventory::stops_too(&names, &svcs).iter().map(|(n, root)| format!("  also stops: {n} (needs {root})")),
-                );
-                (todo.iter().map(|&(n, was)| (gr.name.to_string(), n.to_string(), was, 4)).collect(), "Disabled")
+                let mut all = vec![];
+                for gr in grs {
+                    let (todo, left) = plan_off(gr, &svcs, &kept, &off);
+                    lines.extend(left.iter().map(|l| format!("  left alone: {l}")));
+                    lines.push(format!("  {}: {}; what stops working: {}", gr.name, gr.why, gr.cost));
+                    all.extend(todo.iter().map(|&(n, was)| (gr.name.to_string(), n.to_string(), was, 4)));
+                }
+                let names: Vec<&str> = all.iter().map(|t| t.1.as_str()).collect();
+                lines.extend(stops_too(&names, &svcs).iter().map(|(n, root)| format!("  also stops: {n} (needs {root})")));
+                (all, "Disabled")
             } else {
-                let back = plan_on(what, &off);
+                let back = if what.eq_ignore_ascii_case("all") { off.clone() } else { plan_on(what, &off) };
                 if back.is_empty() {
                     return Err(format!("{what}: nothing turned off under that name in this image"));
                 }
