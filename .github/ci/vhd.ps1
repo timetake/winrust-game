@@ -271,7 +271,7 @@ Write-Host "tune-image: $tuned change(s) in the offline image, running system un
 $live = (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\vmicheartbeat -Name Start).Start
 $code = V @('group', "$PWD\img") vhd-group-list.txt
 if ($code -or -not (Select-String -Quiet '^hyperv-guest\s+on ' vhd-group-list.txt)) { throw "group list exited with $code or lacks hyperv-guest" }
-foreach ($n in 'mixed-reality', 'mobile-broadband', 'hotspot-media', 'backup-sync', 'bluetooth', 'wifi-direct') { if (-not (Select-String -Quiet "^$n\s" vhd-group-list.txt)) { throw "group list lacks $n (alpha.136)" } }
+foreach ($n in 'mixed-reality', 'mobile-broadband', 'hotspot-media', 'backup-sync', 'bluetooth', 'wifi-direct', 'family-safety') { if (-not (Select-String -Quiet "^$n\s" vhd-group-list.txt)) { throw "group list lacks $n (alpha.136)" } }
 $code = V @('group', "$PWD\img", 'off', 'hyperv-guest') vhd-group-dry.txt
 if ($code -ne 2 -or (Test-Path img\Windows\WinRust\groups.txt)) { throw "group off without --yes exited with $code or wrote a record" }
 # alpha.140: every group's plan on this image, with what else would stop (services that need one in the group)
@@ -288,6 +288,7 @@ foreach ($n in 'SharedAccess', 'DeviceAssociationService', 'RpcSs') {
   if ($code -or -not (Select-String -Quiet 'minimum set: ' "vhd-why-$n.txt")) { throw "group why $n exited with $code" }
 }
 if (-not (Select-String -Quiet 'minimum set: kept' vhd-why-RpcSs.txt)) { throw 'group why RpcSs: not shown as kept' }
+if (-not (Select-String -Quiet 'WinRust keeps it: Hyper-V' vhd-why-SharedAccess.txt)) { throw 'group why SharedAccess: no reason from NOT_TAKEN (alpha.145)' }
 Write-Host 'group why: ok'
 $code = V @('group', "$PWD\img", 'off', 'hyperv-guest', '--yes') vhd-group-off.txt
 if ($code) { throw "group off exited with $code" }

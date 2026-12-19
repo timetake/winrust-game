@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.145
+
+- 微软服务指南“可以关”一栏的 119 个服务现在每一个都有归宿：进了哪一组、rs-tune 关掉、故意保留（KEPT_ON_PURPOSE），或者不收（新常量 NOT_TAKEN，38 个，逐个写原因：网络、声音、登录、Store、更新、存储，以及 SharedAccess、DeviceAssociationService 等要实体机确认的）。测试要求每一项恰好有一个归宿。
+- 新组 family-safety（WpcMonSvc，家长控制；Family 应用本身已在 --trim 里）；enterprise 组加 AxInstSV（ActiveX 安装，公司网络用）。共 19 组。
+- `group why` 多一行 WinRust 为什么保留它；不收的服务也不再出现在“未测”名单里。CI 验证；实体机未验证。
+
 ## 2.0.0-alpha.144
 
 - 每个用户各一份的服务（per-user services）跟着它所属的系统服务一起关：bluetooth 组加 BluetoothUserService，printing 组加 PrintWorkflowUserSvc，fax-phone 组加 MessagingService。依据是微软“Per-user services in Windows”：关模板服务的方法是把 Start 改成 4，登录时仍会创建但处于停用状态。测试要求这类模板只能和它所属的系统服务在同一组。CI 验证；实体机未验证。

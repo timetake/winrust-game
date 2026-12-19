@@ -321,6 +321,7 @@ pub const GROUPS: &[Group] = &[
             "RpcLocator",
             "MSDTC",
             "WebClient",
+            "AxInstSV",
         ],
     ),
     g(
@@ -368,6 +369,13 @@ pub const GROUPS: &[Group] = &[
         "旧版“备份和还原”做不了备份；公司的工作文件夹不同步；文件历史记录、OneDrive、系统还原点不受影响",
         &["SDRSVC", "workfolderssvc"],
     ),
+    // alpha.145: Microsoft Family's limits; the Family app itself is already in --trim
+    g(
+        "family-safety",
+        "Microsoft 家庭安全（家长控制）在本机执行的限制",
+        "这台电脑上 Microsoft Family 的使用时间、内容过滤和活动报告不起作用",
+        &["WpcMonSvc"],
+    ),
     // alpha.137: for wired-only machines; both "OK to disable" in the same guidance
     g(
         "bluetooth",
@@ -381,6 +389,50 @@ pub const GROUPS: &[Group] = &[
         "无线投屏（Miracast）和 Wi-Fi 直连设备可能连不上，路由器的 WPS 按钮连不上；普通 Wi-Fi 照常",
         &["WFDSConMgrSvc", "Wcncsvc"],
     ),
+];
+
+/// alpha.145: the rest of Microsoft's "OK to disable" column, each with why WinRust does not take it. With GROUPS,
+/// rs-tune's OK_TO_DISABLE and KEPT_ON_PURPOSE this accounts for every service in the column (tested), so nothing in it
+/// is left undecided. Most are what a game PC needs: network, audio, sign-in, the Store, updates, storage.
+pub const NOT_TAKEN: &[(&str, &str)] = &[
+    ("ALG", "Internet Connection Sharing's helper; stays with SharedAccess until a physical check"),
+    ("SharedAccess", "Hyper-V's default switch and WSL may use it; needs a physical check"),
+    ("DeviceAssociationService", "pairing devices (controllers, headsets); needs a physical check"),
+    ("BITS", "background downloads for Windows Update, the Store and game launchers"),
+    ("ClipSVC", "Store app licenses (Xbox app, Game Pass games)"),
+    ("LicenseManager", "Store app licenses"),
+    ("InstallService", "Store installs and updates"),
+    ("PushToInstall", "Store installs started from another device"),
+    ("wlidsvc", "Microsoft account sign-in (Xbox app, Store)"),
+    ("TokenBroker", "web sign-in for apps that use a Microsoft account"),
+    ("NgcSvc", "Windows Hello PIN"),
+    ("NgcCtnrSvc", "Windows Hello PIN"),
+    ("NaturalAuthentication", "Dynamic Lock and other sign-in signals"),
+    ("HvHost", "Hyper-V host interface, used with VBS that Vanguard needs"),
+    ("WEPHOSTSVC", "encryption provider host; BitLocker is never touched"),
+    ("EapHost", "802.1X sign-in for wired and Wi-Fi networks"),
+    ("dot3svc", "wired network 802.1X"),
+    ("WLANSVC", "Wi-Fi"),
+    ("NlaSvc", "network location awareness: which network this is, and whether it reaches the internet"),
+    ("NcbService", "network connection broker for apps"),
+    ("NcaSvc", "network connectivity assistant"),
+    ("NcdAutoSetup", "sets up devices found on private networks"),
+    ("lmhosts", "NetBIOS name lookup on the local network"),
+    ("QWAVE", "network quality of service for audio and video"),
+    ("RmSvc", "radio switches and airplane mode"),
+    ("Audiosrv", "audio"),
+    ("AudioEndpointBuilder", "audio"),
+    ("FrameServer", "webcam (streaming, video calls)"),
+    ("WarpJITSvc", "Direct3D's WARP software renderer"),
+    ("Themes", "desktop themes and visual styles"),
+    ("TabletInputService", "touch keyboard and handwriting, also used by input methods"),
+    ("WPDBusEnum", "phones, cameras and players over USB (MTP)"),
+    ("WiaRpc", "still-image device events; rs-tune turns the scanner service (stisvc) off"),
+    ("defragsvc", "drive optimization, including TRIM for SSDs"),
+    ("swprv", "restore points and backups (shadow copies)"),
+    ("VSS", "restore points and backups (shadow copies)"),
+    ("smphost", "Storage Spaces"),
+    ("wuauserv", "Windows Update, which brings security fixes"),
 ];
 
 /// alpha.144: per-user service templates that go with a group's system service. Microsoft's "Per-user services in
@@ -595,6 +647,9 @@ pub fn why_lines(name: &str, svcs: &[Svc], kept: &[(String, String)]) -> Vec<Str
         "not in either column"
     };
     out.push(format!("  Microsoft's service guidance: {col}"));
+    if let Some((_, why)) = KEPT_ON_PURPOSE.iter().chain(NOT_TAKEN).find(|k| eq(k.0)) {
+        out.push(format!("  WinRust keeps it: {why}"));
+    }
     out.push(format!("  needs: {}", if s.depends.is_empty() { "nothing".into() } else { s.depends.join(", ") }));
     let st = stops_too(&[s.name.as_str()], svcs);
     out.push(format!(
@@ -612,6 +667,7 @@ pub fn plan_on(what: &str, off: &[(String, String, u32)]) -> Vec<(String, String
 /// The next places to look (alpha.123): candidates (not in the minimum set) that are services, start automatically at
 /// every boot, and are in no M3 group yet, so no one has tested turning them off. Sorted by name.
 /// alpha.132: services the same guidance allows turning off that WinRust keeps on purpose, with why (docs/minimal.md).
+/// alpha.145: NOT_TAKEN leaves the untested list too.
 /// They leave the untested list, which then holds only services nobody has decided about.
 pub const KEPT_ON_PURPOSE: &[(&str, &str)] = &[
     ("AppXSvc", "installs and updates Store apps, the Xbox app and Game Bar among them"),
@@ -629,7 +685,7 @@ pub fn untested_automatic(svcs: &[Svc], keep: &[(&str, &str)]) -> Vec<String> {
         .iter()
         .filter(|s| !s.driver() && s.start == 2 && rest.contains(&s.name))
         .filter(|s| !GROUPS.iter().any(|g| g.services.iter().any(|n| is(&s.name, n))))
-        .filter(|s| !KEPT_ON_PURPOSE.iter().any(|k| is(&s.name, k.0)))
+        .filter(|s| !KEPT_ON_PURPOSE.iter().chain(NOT_TAKEN).any(|k| is(&s.name, k.0)))
         .map(|s| s.name.clone())
         .collect();
     v.sort_by_key(|n| n.to_ascii_lowercase());
@@ -873,13 +929,25 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
 
     #[test]
     fn sources() {
+        // every service in the column is decided: a group, rs-tune, kept on purpose or not taken, and only one of these
+        for s in OK_TO_DISABLE_ALL {
+            let is = |n: &&str| n.eq_ignore_ascii_case(s);
+            let n = [
+                GROUPS.iter().any(|g| g.services.iter().any(is)),
+                crate::tune::OK_TO_DISABLE.iter().any(is),
+                KEPT_ON_PURPOSE.iter().any(|k| is(&k.0)),
+                NOT_TAKEN.iter().any(|k| is(&k.0)),
+            ];
+            assert!(n.iter().any(|x| *x), "{s} is undecided");
+            assert!(!(n[2] && n[3]) && !(n[0] && (n[2] || n[3])), "{s} is decided twice");
+        }
         for s in crate::tune::OK_TO_DISABLE {
             assert!(OK_TO_DISABLE_ALL.iter().any(|k| k.eq_ignore_ascii_case(s)), "rs-tune's {s} is not in the column");
         }
         for s in OK_TO_DISABLE_ALL {
             assert!(!DONT_DISABLE.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in both columns");
         }
-        assert_eq!(GROUPS.len(), 18);
+        assert_eq!(GROUPS.len(), 19);
     }
 
     #[test]

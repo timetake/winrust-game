@@ -55,6 +55,7 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
 - alpha.141–142：最小起步。`off all` 一次关掉全部组（CI 镜像上是 43 个服务），用一段时间，缺什么用 `on <组或服务>` 加回；`create --groups all` 在做镜像时就这样做。CI 验证 `on all` 之后镜像里每个服务的启动方式都和原来一样。
 - alpha.143 `why`：CI 镜像上 SharedAccess 需要 BFE、没有服务需要它；DeviceAssociationService 什么都不需要、也没有服务需要它。注册表里看不出 Hyper-V 默认交换机、WSL、设备配对在运行时用不用它们，所以这两个仍要实体机确认后才放进组。
 - alpha.144：per-user 服务（每个用户登录时各生成一份，名字后面带一串字母数字）跟着系统服务进组：BluetoothUserService（蓝牙）、PrintWorkflowUserSvc（打印）、MessagingService（短信）。微软的 [Per-user services in Windows](https://learn.microsoft.com/windows/application-management/per-user-services-in-windows) 写明关模板就是 Start=4。其他 per-user 服务（剪贴板 cbdhsvc、通知 WpnUserService、屏幕捕获 CaptureService、游戏录制 BcastDVRUserService 等）不动。
+- alpha.145：这一栏的 119 个服务每个都有归宿。没收的 38 个写在 src/inventory.rs 的 `NOT_TAKEN`，每个一句原因（网络、声音、Wi‑Fi、登录、Windows Hello、Store、更新、还原点、SSD TRIM 等玩游戏或日常要用的，以及 SharedAccess、ALG、DeviceAssociationService 三个要实体机确认的）。`rs-vhd group V: why <服务>` 会写出这句原因。新加 family-safety 组（WpcMonSvc）；enterprise 组加 AxInstSV。
   alpha.127 时 CI 名单还剩 31 个，其余的这样处理：
   - 同一份指南也是 OK to disable、但不收：AppXSvc（商店应用的安装和更新，Xbox 应用、Game Bar 都靠它）、camsvc（应用用摄像头和麦克风前的权限检查，
     语音聊天要用）、Wcmsvc（决定连哪个网络、Wi‑Fi 自动连接）；
@@ -80,7 +81,7 @@ rs-vhd group V: off printing             只显示会改什么
 rs-vhd group V: off printing --yes       在镜像里关掉这一组（管理员）
 rs-vhd group V: on Spooler --yes         只放回一个服务
 rs-vhd group V: on printing --yes        整组放回
-rs-vhd group V: off all --yes            最小起步：18 组一次全关（alpha.141）
+rs-vhd group V: off all --yes            最小起步：所有组一次全关（alpha.141）
 rs-vhd group V: on all --yes             全部放回
 rs-vhd create ... --groups all           做镜像时就从最小起步（alpha.142）
 rs-vhd group V: why SharedAccess         只读：留不留、为什么、需要什么、关了还会停掉什么（alpha.143）
