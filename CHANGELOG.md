@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.139
+
+- 套件加 FIRST-TEST.txt：第一次实体机测试，约 30 分钟，只测量、不安装：空闲读数和 M5 排序、双屏 4:3 拉伸 Alt+Tab、回放 30 秒和 5 分钟，写明要发回的文件和怎么还原。START-HERE.txt 和 physical-tests.md 指向它。
+
 ## 2.0.0-alpha.138
 
 - M5：`rs-bench rank` 再认出 Windows 11 空闲时常见的 10 个程序：用户态驱动、Defender 的两个、System Guard、Vanguard 托盘、WMI 回调、锁屏标为保留；Store 应用的窗口框架标为宿主；Windows 搜索的两个索引进程标为已有办法（rs-tune 关 WSearch）。这样你机器上的 idle.json 排出来的“剩下的候选”更短，只剩真正要看的。CI 验证；实体机名单仍要你的 idle.json。

@@ -1,0 +1,48 @@
+WinRust Game：第一次实体机测试（约 30 分钟，不安装、不改系统）
+
+这一次只测量，不装 WinRust、不关服务。唯一会改的是桌面分辨率，第 3 步结束时自动改回来（重启或重新插拔显示器也会改回）。
+不碰 Vanguard、VBS、内存完整性、安全启动、TPM、BitLocker，不打开游戏进程。
+
+要准备
+- 这个文件夹（套件解压后的文件夹，例如 D:\WinRustGame），里面有 rs-bench.exe、rs-display.exe、rs-replay.exe 等和 KIT.txt。
+- 手机，能录 120 帧或 240 帧，两块屏都能拍进去。
+- Valorant 已装好，设置里先改成 1280x960、全屏（不是无边框）、刷新率和桌面一样。
+- 关掉不用的程序（浏览器、聊天软件），这样空闲数字才干净。
+
+1. 空闲读数（约 2 分钟，别动电脑）
+   在这个文件夹里右键 baseline.cmd，选“以管理员身份运行”。
+   屏幕上应出现：kit: all ... programs match KIT.txt
+   完成后打开终端（不用管理员），在这个文件夹里运行：
+     rs-bench rank baseline\idle.json > baseline\rank.txt
+   rank.txt 末尾的 “candidates left” 就是这台电脑上值得换掉的程序。
+
+2. 4:3 拉伸 + Alt+Tab（约 15 分钟）
+   手机开始录，两块屏都在画面里，一直录到这一步结束。
+   在这个文件夹里打开终端，运行：
+     switchtest
+   按屏幕提示做三段：A 原样、B 拉伸、C 保持比例。每段进游戏，Alt+Tab 切出切回 5 次，每次间隔约 3 秒。
+   结束时它自动把桌面改回原样，写出 switch-report.txt 和 switch-report.zip。
+   要看的：B 段画面是否拉满没有黑边；切换时副屏有没有黑、闪或卡。
+
+3. 回放录制（约 10 分钟）
+   终端里运行：
+     rs-replay run --len 5m
+   进游戏打 5 分钟以上（训练场即可），然后切回终端：
+     rs-replay save 30s
+     rs-replay save
+     rs-replay stop
+   stop 打印的几行要看：编码器是不是 (hardware)、CPU 和内存两项目标达到没有。
+   视频在 %USERPROFILE%\Videos\Replays，看一下声音和画面对不对得上。
+
+4. 打包发我（1 分钟）
+   打开“终端（管理员）”，进到这个文件夹，运行：
+     baseline.cmd 改后
+   它再读一次空闲数字，并把第 2、3 步留下的记录一起打包（叫“改后”只是名字，这次什么都没改）。
+   发我：baseline.zip、改后.zip、switch-report.zip、baseline\rank.txt 和手机录像。
+
+还原
+- 显示：switchtest 结束时已经改回；万一中途关了终端，运行 rs-display restore。
+- 回放：rs-replay stop（没在录就什么都不做）。
+- 别的什么都没改。测完可以直接删掉这个文件夹；回放视频在 Videos\Replays，删不删由你。
+
+下一次（这次没问题再做）：physical-tests.md 的第 6、7、8 项，真正装上 WinRust 再比一次，START-HERE.txt 第 3、4 步。

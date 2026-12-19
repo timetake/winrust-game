@@ -2,6 +2,7 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
 
 所有命令在这个文件夹里打开“终端（管理员）”运行。每一步都能用一条命令撤销；不加 --yes 的命令只打印计划，不改任何东西。
 不会关闭 VBS、内存完整性、安全启动、TPM 或 BitLocker，不碰反作弊，不打开游戏进程。
+第一次请先做 FIRST-TEST.txt：约 30 分钟，只测量，不安装、不改系统。
 
 1. 下载
    从 GitHub Releases 下载 WinRust-Game-<版本>.zip，解压到任意文件夹（例如 D:\WinRustGame）。

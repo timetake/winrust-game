@@ -758,7 +758,7 @@ jobs:
           # the artifact keeps target/release/ (its files have different roots): flatten it
           mv kit/target/release/*.exe kit/ && rm -rf kit/target
           rm -f kit/frame-*.bmp kit/ci-idle.json
-          cp docs/physical-tests.md tools/baseline.cmd tools/frames.cmd tools/abtest.cmd tools/switchtest.cmd release/START-HERE.txt kit/
+          cp docs/physical-tests.md tools/baseline.cmd tools/frames.cmd tools/abtest.cmd tools/switchtest.cmd release/START-HERE.txt release/FIRST-TEST.txt kit/
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           {
             echo "WinRust Game $v ($GITHUB_SHA)"
@@ -776,7 +776,7 @@ jobs:
           cat kit/KIT.txt
           ls -l kit
           for f in rs-bench rs-tune rs-display rs-session rs-replay rs-env rs-vhd plugin-launcher; do test -s kit/$f.exe || { echo "missing $f.exe"; exit 1; }; done
-          test -s kit/baseline.cmd && test -s kit/frames.cmd && test -s kit/abtest.cmd && test -s kit/switchtest.cmd && test -s kit/START-HERE.txt
+          test -s kit/baseline.cmd && test -s kit/frames.cmd && test -s kit/abtest.cmd && test -s kit/switchtest.cmd && test -s kit/START-HERE.txt && test -s kit/FIRST-TEST.txt
       - uses: actions/upload-artifact@v4
         with:
           name: winrust-game-kit
