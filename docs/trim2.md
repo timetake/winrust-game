@@ -60,3 +60,7 @@ UWP 应用的“后台运行”按应用设置，微软的策略需要多字符�
 1. 不改；2. `apply recommended --yes` 后重启；3. `restore` 后重启。比较 1 和 2 的差，3 应回到 1。
 计划任务的效果主要是**空闲时不再突然读盘、占 CPU**（比如 Compatibility Appraiser），平时进程数变化不大；
 Edge 和小组件两条在没开 Edge 时应能少掉几个 msedge.exe、Widgets.exe、WidgetService.exe 进程。
+
+## alpha.146：VDI 指南计划任务表逐项交代
+
+表里 29 个任务：10 个由 rs-tune 关（上面的列表），其余 19 个不动，原因写在 src/tune.rs 的 `NOT_TAKEN_TASKS`，例如 ScheduledDefrag（SSD TRIM）、SR（还原点）、Sqm-Tasks（读取 TPM 和安全启动状态，WinRust 不碰启动安全）、XblGameSaveTask（Xbox 云存档）、FamilySafety 两个（在 rs-tune 从不碰的 Shell 文件夹里，family-safety 服务组管它）。

@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.146
+
+- rs-tune 计划任务：微软 VDI 优化指南计划任务表里的 29 个任务每个都有交代：10 个 rs-tune 关（不变），19 个不动，各写一句原因（新常量 `NOT_TAKEN_TASKS`：磁盘维护、还原点、内存诊断、TPM/安全启动、Xbox 存档、语音模型等）。测试要求表里每个任务恰好有一个归宿。没有改动任何行为。
+
 ## 2.0.0-alpha.145
 
 - 微软服务指南“可以关”一栏的 119 个服务现在每一个都有归宿：进了哪一组、rs-tune 关掉、故意保留（KEPT_ON_PURPOSE），或者不收（新常量 NOT_TAKEN，38 个，逐个写原因：网络、声音、登录、Store、更新、存储，以及 SharedAccess、DeviceAssociationService 等要实体机确认的）。测试要求每一项恰好有一个归宿。

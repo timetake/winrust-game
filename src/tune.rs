@@ -128,6 +128,62 @@ pub const TASKS: &[Task] = &[
     t(r"\Microsoft\Windows\Maintenance\WinSAT", Aggressive, "空闲维护时跑一遍显卡和磁盘评分", "Windows 体验指数不再更新"),
 ];
 
+/// alpha.146: the scheduled-task table of the VDI guide (same page as TASKS' source), every name as written there.
+pub const VDI_TASK_TABLE: [&str; 29] = [
+    "MNO",
+    "AnalyzeSystem",
+    "Cellular",
+    "Compatibility",
+    "Consolidator",
+    "Diagnostics",
+    "FamilySafetyMonitor",
+    "FamilySafetyRefreshTask",
+    "MapsToastTask",
+    "Microsoft-Windows-DiskDiagnosticDataCollector",
+    "NotificationTask",
+    "ProcessMemoryDiagnosticEvents",
+    "Proxy",
+    "QueueReporting",
+    "RecommendedTroubleshootingScanner",
+    "RegIdleBackup",
+    "RunFullMemoryDiagnostic",
+    "Scheduled",
+    "ScheduledDefrag",
+    "SilentCleanup",
+    "SpeechModelDownloadTask",
+    "Sqm-Tasks",
+    "SR",
+    "StartComponentCleanup",
+    "StartupAppTask",
+    "SyspartRepair",
+    "WindowsActionDialog",
+    "WinSAT",
+    "XblGameSaveTask",
+];
+
+/// alpha.146: the names in that table rs-tune leaves, each with why; with TASKS this covers the whole table (tested).
+pub const NOT_TAKEN_TASKS: &[(&str, &str)] = &[
+    ("MNO", "mobile broadband account data; only does anything with a SIM modem"),
+    ("Cellular", "cellular devices; only does anything with a SIM modem"),
+    ("Diagnostics", "disk usage data for the storage page in Settings"),
+    ("FamilySafetyMonitor", "Microsoft Family; in the Shell folder rs-tune never touches, the family-safety service group covers it"),
+    ("FamilySafetyRefreshTask", "Microsoft Family; in the Shell folder rs-tune never touches, the family-safety service group covers it"),
+    ("NotificationTask", "per-user web interactions; Microsoft gives no effect for turning it off"),
+    ("ProcessMemoryDiagnosticEvents", "memory diagnostics after a crash"),
+    ("RunFullMemoryDiagnostic", "memory diagnostics after a crash"),
+    ("RegIdleBackup", "registry backup"),
+    ("Scheduled", "Windows' own maintenance checks"),
+    ("ScheduledDefrag", "SSD TRIM and defrag"),
+    ("SilentCleanup", "disk cleanup when space runs low"),
+    ("SpeechModelDownloadTask", "speech models for voice typing and voice access"),
+    ("Sqm-Tasks", "reads TPM, Secure Boot and Measured Boot state; WinRust leaves boot security alone"),
+    ("SR", "restore points"),
+    ("StartComponentCleanup", "cleans up after Windows updates"),
+    ("SyspartRepair", "repairs the system partition"),
+    ("WindowsActionDialog", "location notification; location is in the sensors service group"),
+    ("XblGameSaveTask", "Xbox cloud game saves"),
+];
+
 /// Task folders `rs-tune` never touches, with the reason. A task under one of them in `TASKS` is a bug.
 pub const KEEP_TASKS: &[(&str, &str)] = &[
     (r"\Microsoft\Windows\Defrag\", "SSD TRIM / defrag"),
@@ -361,6 +417,17 @@ pub fn plan(tier: Tier, current: impl Fn(&str) -> Option<String>) -> Vec<(&'stat
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn vdi_table_decided() {
+        use super::*;
+        for n in VDI_TASK_TABLE {
+            let taken = TASKS.iter().any(|t| t.path.rsplit('\\').next().unwrap().contains(n));
+            let left = NOT_TAKEN_TASKS.iter().any(|t| t.0 == n);
+            assert!(taken != left, "{n}: taken {taken}, left {left}");
+        }
+        assert!(NOT_TAKEN_TASKS.iter().all(|t| VDI_TASK_TABLE.contains(&t.0)));
+    }
+
     use super::*;
 
     #[test]
