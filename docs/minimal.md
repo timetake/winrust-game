@@ -79,6 +79,7 @@ rs-vhd group V: on Spooler --yes         只放回一个服务
 rs-vhd group V: on printing --yes        整组放回
 rs-vhd group V: off all --yes            最小起步：18 组一次全关（alpha.141）
 rs-vhd group V: on all --yes             全部放回
+rs-vhd create ... --groups all           做镜像时就从最小起步（alpha.142）
 ```
 
 - 每组的服务都在微软 [Guidance on disabling system services on Windows IoT Enterprise](https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services)

@@ -52,6 +52,9 @@ if ($code -ne 2 -or -not (Select-String -Quiet '2g\. turn off these service grou
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--groups', 'printing,nosuch') vhd-groups-bad.txt
 if ($code -eq 0 -or $code -eq 2 -or -not (Select-String -Quiet 'no group nosuch' vhd-groups-bad.txt)) { throw "create --groups with an unknown group exited with $code" }
 if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'create --groups dry run changed something' }
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--groups', 'all') vhd-groups-all-dry.txt
+if ($code -ne 2 -or -not (Select-String -Quiet '^\s+wifi-direct: ' vhd-groups-all-dry.txt) -or -not (Select-String -Quiet '^\s+hyperv-guest: ' vhd-groups-all-dry.txt)) { throw "create --groups all dry run exited with $code or did not list every group" }
+if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'create --groups all dry run changed something' }
 Write-Host 'create --groups: plan lists the groups, an unknown group refused: ok'
 # v2.0 --like: the options of an earlier build.txt, only from the same official image
 $wsha0 = (Get-FileHash $wim -Algorithm SHA256).Hash.ToLower()

@@ -333,11 +333,20 @@ pub fn like_args(t: &str, given: &[String], me: (&str, &str)) -> (Vec<String>, V
     (add, notes)
 }
 
-/// M3 at build time: `--groups a,b` checked against inventory::GROUPS before anything changes; the names as the table
+/// M3 at build time: `--groups a,b` (or `all`) checked against inventory::GROUPS before anything changes; the names as the table
 /// spells them, each once, in the order given.
 pub fn groups_opt(v: &str) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = vec![];
     for w in v.split(',').map(str::trim).filter(|w| !w.is_empty()) {
+        // alpha.142: `all` is every group, the minimal start; build.txt then names each, so --like repeats the same set
+        if w.eq_ignore_ascii_case("all") {
+            for g in crate::inventory::GROUPS {
+                if !out.iter().any(|o| o == g.name) {
+                    out.push(g.name.to_owned());
+                }
+            }
+            continue;
+        }
         let g = crate::inventory::GROUPS
             .iter()
             .find(|g| g.name.eq_ignore_ascii_case(w))
@@ -508,6 +517,8 @@ mod tests {
         assert_eq!(groups_opt("Printing, fax-phone,printing").unwrap(), s(&["printing", "fax-phone"]));
         assert_eq!(groups_opt("printing,nosuch").unwrap_err(), "no group nosuch (rs-vhd group <dir> lists them)");
         assert!(groups_opt(" , ").is_err());
+        let all = groups_opt("printing,ALL").unwrap();
+        assert_eq!((all.len(), all[0].as_str()), (crate::inventory::GROUPS.len(), "printing"));
         assert_eq!(groups_report("trim no\n", ""), None);
         assert_eq!(
             groups_report("groups printing,fax-phone\n", "printing Spooler 2\nprinting PrintNotify 3\n").unwrap(),
