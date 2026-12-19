@@ -404,6 +404,10 @@ mod win {
                 lines.iter().for_each(|l| println!("{l}"));
                 Ok(code)
             }
+            (Some("why"), Some(what)) => {
+                admin()?;
+                why(dir, what).map(|l| l.iter().for_each(|l| println!("{l}"))).map(|_| 0)
+            }
             (None | Some("--yes"), _) => {
                 let off = winrust_game::inventory::parse_off(
                     &fs::read_to_string(format!(r"{dir}\Windows\WinRust\groups.txt")).unwrap_or_default(),
@@ -415,8 +419,29 @@ mod win {
                 }
                 Ok(0)
             }
-            _ => Err("group <dir or vhd> [off|on <group, service or all>] [--yes]".into()),
+            _ => Err("group <dir or vhd> [off|on <group, service or all>] [--yes] | why <service>".into()),
         }
+    }
+
+    /// alpha.143: read-only, one service and what decides whether it can go (inventory::why_lines).
+    fn why(dir: &str, what: &str) -> Result<Vec<String>, String> {
+        use winrust_game::inventory::*;
+        let hive = r"HKLM\WRG_GRP";
+        restore_privileges()?;
+        reg(&["load", hive, &format!(r"{dir}\Windows\System32\config\SYSTEM")])?;
+        let r: Result<Vec<String>, String> = (|| {
+            let cur = reg(&["query", r"HKLM\WRG_GRP\Select", "/v", "Current"])
+                .ok()
+                .and_then(|o| winrust_game::vhd::reg_query_dword(&o, "Current"))
+                .unwrap_or(1);
+            let svcs = parse_services(&reg(&["query", &format!(r"HKLM\WRG_GRP\ControlSet{cur:03}\Services"), "/s"])?);
+            let (kept, _) = min_set(&svcs, winrust_game::tune::KEEP);
+            Ok(why_lines(what, &svcs, &kept))
+        })();
+        let u = reg(&["unload", hive]);
+        let r = r?;
+        u?;
+        Ok(r)
     }
 
     fn group(dir: &str, act: &str, what: &str, yes: bool) -> Result<(Vec<String>, i32), String> {

@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.143
+
+- 依赖分析：`rs-vhd group <镜像> why <服务>`（只读）：一个服务的启动方式、最小启动集合留不留它和原因、在哪一组、微软指南的哪一栏、它需要什么、关掉它还会连带停掉什么。按需加回之前先查。CI 对 SharedAccess、DeviceAssociationService（这两个因为要实测没放进组）和 RpcSs 各跑一次。
+
 ## 2.0.0-alpha.142
 
 - 做镜像时也能最小起步：`rs-vhd create ... --groups all` 在第一次开机前关掉全部 18 组，build.txt 逐个记下组名，`--like` 照样重做。CI 验证计划；实体机未验证。

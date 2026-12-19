@@ -560,6 +560,38 @@ pub fn stops_too(off: &[&str], svcs: &[Svc]) -> Vec<(String, String)> {
     out
 }
 
+/// alpha.143 `group <dir> why <service>`: one service (or driver) in the image and everything that decides whether it
+/// can go: its start, whether the minimum set keeps it and why, its group, Microsoft's column, what it needs and what
+/// would stop with it.
+pub fn why_lines(name: &str, svcs: &[Svc], kept: &[(String, String)]) -> Vec<String> {
+    let eq = |x: &str| x.eq_ignore_ascii_case(name);
+    let Some(s) = svcs.iter().find(|s| eq(&s.name)) else { return vec![format!("{name}: not in this image")] };
+    let mut out = vec![format!("{}: {}, start {}", s.name, if s.driver() { "driver" } else { "service" }, s.start)];
+    out.push(match kept.iter().find(|k| eq(&k.0)) {
+        Some((_, why)) => format!("  minimum set: kept ({why})"),
+        None => "  minimum set: not in it".into(),
+    });
+    out.push(match GROUPS.iter().find(|g| g.services.iter().any(|n| eq(n))) {
+        Some(g) => format!("  group: {} ({})", g.name, g.cost),
+        None => "  group: none".into(),
+    });
+    let col = if DONT_DISABLE.iter().any(|n| eq(n)) {
+        "Don't disable"
+    } else if OK_TO_DISABLE_ALL.iter().any(|n| eq(n)) {
+        "OK to disable"
+    } else {
+        "not in either column"
+    };
+    out.push(format!("  Microsoft's service guidance: {col}"));
+    out.push(format!("  needs: {}", if s.depends.is_empty() { "nothing".into() } else { s.depends.join(", ") }));
+    let st = stops_too(&[s.name.as_str()], svcs);
+    out.push(format!(
+        "  would also stop: {}",
+        if st.is_empty() { "nothing".into() } else { st.iter().map(|x| x.0.as_str()).collect::<Vec<_>>().join(", ") }
+    ));
+    out
+}
+
 /// The record lines `on <what>` puts back: a whole group by name, or one service (to find which of a group breaks something).
 pub fn plan_on(what: &str, off: &[(String, String, u32)]) -> Vec<(String, String, u32)> {
     off.iter().filter(|o| o.0.eq_ignore_ascii_case(what) || o.1.eq_ignore_ascii_case(what)).cloned().collect()
@@ -809,6 +841,13 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
             [("Fax".to_string(), "Spooler".to_string()), ("PrintNotify".to_string(), "Spooler".to_string())]
         );
         assert!(stops_too(&["Spooler", "PrintNotify", "Fax"], &d).is_empty());
+        let w = why_lines("spooler", &d, &[]);
+        assert_eq!(w[0], "Spooler: service, start 2");
+        assert_eq!(w[2], "  group: printing (不能打印，看不到打印机)");
+        assert_eq!(w[3], "  Microsoft's service guidance: OK to disable");
+        assert_eq!(w[5], "  would also stop: Fax, PrintNotify");
+        assert_eq!(why_lines("Nope", &d, &[]), ["Nope: not in this image"]);
+        assert_eq!(why_lines("Fax", &d, &[("fax".into(), "test".into())])[1], "  minimum set: kept (test)");
         // nothing a group turns off may be on rs-tune's keep list (anti-cheat, audio, network, security, update)
         for g in GROUPS {
             for s in g.services {

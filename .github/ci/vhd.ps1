@@ -282,6 +282,13 @@ foreach ($g in (Get-Content vhd-group-list.txt | ForEach-Object { ($_ -split '\s
 }
 if (Test-Path img\Windows\WinRust\groups.txt) { throw 'a plan-only group off wrote a record' }
 Write-Host 'group plans for all groups: ok'
+# alpha.143: why, read-only, for the two services left out of the groups until a physical check, and one kept one
+foreach ($n in 'SharedAccess', 'DeviceAssociationService', 'RpcSs') {
+  $code = V @('group', "$PWD\img", 'why', $n) "vhd-why-$n.txt"
+  if ($code -or -not (Select-String -Quiet 'minimum set: ' "vhd-why-$n.txt")) { throw "group why $n exited with $code" }
+}
+if (-not (Select-String -Quiet 'minimum set: kept' vhd-why-RpcSs.txt)) { throw 'group why RpcSs: not shown as kept' }
+Write-Host 'group why: ok'
 $code = V @('group', "$PWD\img", 'off', 'hyperv-guest', '--yes') vhd-group-off.txt
 if ($code) { throw "group off exited with $code" }
 $rec = @(Get-Content img\Windows\WinRust\groups.txt)

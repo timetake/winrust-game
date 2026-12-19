@@ -81,6 +81,7 @@ rs-vhd group V: on printing --yes        整组放回
 rs-vhd group V: off all --yes            最小起步：18 组一次全关（alpha.141）
 rs-vhd group V: on all --yes             全部放回
 rs-vhd create ... --groups all           做镜像时就从最小起步（alpha.142）
+rs-vhd group V: why SharedAccess         只读：留不留、为什么、需要什么、关了还会停掉什么（alpha.143）
 ```
 
 - 每组的服务都在微软 [Guidance on disabling system services on Windows IoT Enterprise](https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services)
