@@ -714,6 +714,10 @@ mod win {
 
     /// alpha.126: what the worker is doing, with the time it started (seconds since 1970), so a save that gets no answer
     /// can say where the recorder is stuck (CI saw a save wait 120 s about once in seven runs).
+    /// alpha.147: the longest a save waits for the newest segment to close. A hardware encoder closes in well under a
+    /// second and the CI VM's software encoder in about 4 s; past this the save goes without it.
+    const NEWEST_WAIT: Duration = Duration::from_secs(15);
+
     fn doing(what: &str) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let _ = std::fs::write(ring_dir().join("worker.txt"), format!("{now} {what}"));
@@ -734,12 +738,21 @@ mod win {
             rates.extend(c.rate);
             if c.ok {
                 ring.push((c.seg, c.path));
+                // a segment that closed late (alpha.147) goes back in its place, so the oldest is still first
+                ring.sort_by_key(|r| r.0.index);
                 while ring.len() > keep(len) {
                     let _ = std::fs::remove_file(ring.remove(0).1);
                 }
             }
         };
+        // alpha.147: newest segments a save stopped waiting for; kept here until they close, then put in the ring
+        let mut late: Vec<std::thread::JoinHandle<Closed>> = vec![];
         for job in rx {
+            for h in late.extract_if(.., |h| h.is_finished()) {
+                if let Ok(c) = h.join() {
+                    keep_closed(c, &mut ring);
+                }
+            }
             match job {
                 Job::Done(enc) => {
                     doing(&format!("closing segment {}", enc.seg.index));
@@ -782,7 +795,20 @@ mod win {
                         if let Some(h) = closing.take() {
                             doing("saving: older segments joined, waiting for the newest to close");
                             let w = Instant::now();
-                            closed = h.join().ok();
+                            // alpha.147: a writer that does not finish (CI saw one hang for minutes) no longer holds the
+                            // save; after NEWEST_WAIT the save goes without the newest segment, which joins the ring later
+                            while !h.is_finished() && w.elapsed() < NEWEST_WAIT {
+                                std::thread::sleep(Duration::from_millis(20));
+                            }
+                            if h.is_finished() {
+                                closed = h.join().ok();
+                            } else {
+                                eprintln!(
+                                    "rs-replay: save: the newest segment did not close within {} s; saved without its last seconds",
+                                    NEWEST_WAIT.as_secs()
+                                );
+                                late.push(h);
+                            }
                             waited += w.elapsed();
                         }
                         closed.as_ref().is_some_and(|c| c.ok)
@@ -793,7 +819,8 @@ mod win {
                     if let Some(h) = closing.take() {
                         closed = h.join().ok();
                     }
-                    let close_ms = closed.as_ref().map_or(0, |c| c.ms);
+                    // without the newest segment (alpha.147) the time spent waiting for it stands in for its closing time
+                    let close_ms = closed.as_ref().map_or(waited.as_millis(), |c| c.ms);
                     if let Some(c) = closed {
                         fin_save.push(c.desc.clone());
                         keep_closed(c, &mut ring);
@@ -813,6 +840,11 @@ mod win {
                     unsafe { SetEvent(saved as HANDLE) };
                     doing("waiting for a segment");
                 }
+            }
+        }
+        for h in late {
+            if let Ok(c) = h.join() {
+                keep_closed(c, &mut ring);
             }
         }
         for (_, p) in ring {
