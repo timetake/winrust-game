@@ -278,8 +278,13 @@ pub const GROUPS: &[Group] = &[
         "本机装进 Hyper-V 虚拟机运行时，关机、对时、心跳不能用",
         &["vmickvpexchange", "vmicguestinterface", "vmicshutdown", "vmicheartbeat", "vmicvmsession", "vmicrdv", "vmictimesync", "vmicvss"],
     ),
-    g("printing", "打印", "不能打印，看不到打印机", &["Spooler", "PrintNotify"]),
-    g("fax-phone", "传真、电话、短信路由", "不能收发传真；手机连接里的通话和短信不能用", &["Fax", "TapiSrv", "PhoneSvc", "SmsRouter"]),
+    g("printing", "打印", "不能打印，看不到打印机", &["Spooler", "PrintNotify", "PrintWorkflowUserSvc"]),
+    g(
+        "fax-phone",
+        "传真、电话、短信路由",
+        "不能收发传真；手机连接里的通话和短信不能用",
+        &["Fax", "TapiSrv", "PhoneSvc", "SmsRouter", "MessagingService"],
+    ),
     g(
         "dial-up-vpn",
         "拨号和系统自带 VPN",
@@ -368,7 +373,7 @@ pub const GROUPS: &[Group] = &[
         "bluetooth",
         "蓝牙：配对、音频（耳机、免提）、遥控",
         "蓝牙手柄、蓝牙耳机和音箱、蓝牙鼠标键盘都不能用；只给全用有线或 2.4G 接收器的机器",
-        &["bthserv", "BTAGService", "BthAvctpSvc"],
+        &["bthserv", "BTAGService", "BthAvctpSvc", "BluetoothUserService"],
     ),
     g(
         "wifi-direct",
@@ -377,6 +382,13 @@ pub const GROUPS: &[Group] = &[
         &["WFDSConMgrSvc", "Wcncsvc"],
     ),
 ];
+
+/// alpha.144: per-user service templates that go with a group's system service. Microsoft's "Per-user services in
+/// Windows" (learn.microsoft.com/windows/application-management/per-user-services-in-windows) describes each one and
+/// says a template is disabled by setting its Start to 4, after which Windows still creates the per-user copy at sign-in
+/// but stopped and disabled. Each is in the same group as the service it goes with, so it is never off alone.
+pub const PER_USER: &[(&str, &str)] =
+    &[("BluetoothUserService", "bthserv"), ("PrintWorkflowUserSvc", "Spooler"), ("MessagingService", "SmsRouter")];
 
 /// The whole "OK to disable" column of Microsoft's "Guidance on configuring system services" (Windows IoT
 /// Enterprise, learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services). Every service a group or
@@ -820,7 +832,7 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         let printing = GROUPS.iter().find(|g| g.name == "printing").unwrap();
         let (todo, left) = plan_off(printing, &svcs, &[], &[]);
         assert_eq!(todo, vec![("Spooler", 2)]);
-        assert_eq!(left, vec!["PrintNotify: already disabled in the image"]);
+        assert_eq!(left, vec!["PrintNotify: already disabled in the image", "PrintWorkflowUserSvc: not in this image"]);
         let kept = vec![("spooler".to_string(), "test".to_string())];
         assert_eq!(plan_off(printing, &svcs, &kept, &[]).1[0], "Spooler: in the minimum set (test)");
         let fax = GROUPS.iter().find(|g| g.name == "fax-phone").unwrap();
@@ -853,7 +865,8 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
             for s in g.services {
                 assert!(!crate::tune::KEEP.iter().any(|k| k.0.eq_ignore_ascii_case(s)), "{s} in {} is on KEEP", g.name);
                 assert!(!DONT_DISABLE.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in {} is Don't disable", g.name);
-                assert!(OK_TO_DISABLE_ALL.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in {} has no source", g.name);
+                let per_user = PER_USER.iter().any(|p| p.0 == *s && g.services.contains(&p.1));
+                assert!(per_user || OK_TO_DISABLE_ALL.iter().any(|k| k.eq_ignore_ascii_case(s)), "{s} in {} has no source", g.name);
             }
         }
     }

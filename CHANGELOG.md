@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.144
+
+- 每个用户各一份的服务（per-user services）跟着它所属的系统服务一起关：bluetooth 组加 BluetoothUserService，printing 组加 PrintWorkflowUserSvc，fax-phone 组加 MessagingService。依据是微软“Per-user services in Windows”：关模板服务的方法是把 Start 改成 4，登录时仍会创建但处于停用状态。测试要求这类模板只能和它所属的系统服务在同一组。CI 验证；实体机未验证。
+
 ## 2.0.0-alpha.143
 
 - 依赖分析：`rs-vhd group <镜像> why <服务>`（只读）：一个服务的启动方式、最小启动集合留不留它和原因、在哪一组、微软指南的哪一栏、它需要什么、关掉它还会连带停掉什么。按需加回之前先查。CI 对 SharedAccess、DeviceAssociationService（这两个因为要实测没放进组）和 RpcSs 各跑一次。
