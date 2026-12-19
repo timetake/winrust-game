@@ -271,6 +271,14 @@ if ($code -or -not (Select-String -Quiet '^hyperv-guest\s+on ' vhd-group-list.tx
 foreach ($n in 'mixed-reality', 'mobile-broadband', 'hotspot-media', 'backup-sync', 'bluetooth', 'wifi-direct') { if (-not (Select-String -Quiet "^$n\s" vhd-group-list.txt)) { throw "group list lacks $n (alpha.136)" } }
 $code = V @('group', "$PWD\img", 'off', 'hyperv-guest') vhd-group-dry.txt
 if ($code -ne 2 -or (Test-Path img\Windows\WinRust\groups.txt)) { throw "group off without --yes exited with $code or wrote a record" }
+# alpha.140: every group's plan on this image, with what else would stop (services that need one in the group)
+foreach ($g in (Get-Content vhd-group-list.txt | ForEach-Object { ($_ -split '\s+')[0] } | Where-Object { $_ })) {
+  $code = V @('group', "$PWD\img", 'off', $g) "vhd-group-plan-$g.txt"
+  if ($code -ne 2) { throw "group off $g (plan only) exited with $code" }
+  Select-String -SimpleMatch 'also stops:' "vhd-group-plan-$g.txt" | ForEach-Object { Write-Host "$g -> $($_.Line.Trim())" }
+}
+if (Test-Path img\Windows\WinRust\groups.txt) { throw 'a plan-only group off wrote a record' }
+Write-Host 'group plans for all groups: ok'
 $code = V @('group', "$PWD\img", 'off', 'hyperv-guest', '--yes') vhd-group-off.txt
 if ($code) { throw "group off exited with $code" }
 $rec = @(Get-Content img\Windows\WinRust\groups.txt)

@@ -51,6 +51,7 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
 - alpha.136：第 13–16 组，都在指南的 OK to disable 一栏：`mixed-reality`（perceptionsimulation、spectrum、VacSvc；代价：WMR 头显不能用）、`mobile-broadband`（WwanSvc、wlpasvc、autotimesvc、IpxlatCfgSvc；代价：SIM 卡蜂窝上网和 eSIM 不能用）、`hotspot-media`（icssvc、WMPNetworkSvc；代价：不能开移动热点、不能向局域网共享媒体库）、`backup-sync`（SDRSVC、workfolderssvc；代价：旧版备份和还原、工作文件夹不能用）。SharedAccess（Internet 连接共享）虽然也在这一栏，没放进来：Hyper-V 默认交换机和 WSL 的网络可能用到它，要先实测。新加常量 `OK_TO_DISABLE_ALL` 是这一栏的全文，测试要求每个组和 rs-tune 关的服务都在里面，而且不和 Don't disable 一栏重叠。
 - alpha.137：第 17、18 组，也在 OK to disable 一栏，只给全用有线外设的机器：`bluetooth`（bthserv、BTAGService、BthAvctpSvc；代价：蓝牙手柄、耳机、鼠标键盘都不能用）、`wifi-direct`（WFDSConMgrSvc、Wcncsvc；代价：Miracast 投屏、Wi-Fi 直连、WPS 可能不能用）。DeviceAssociationService 也在这一栏，没放进来：配对其他设备也走它，要先实测。
 - 12-18 复查 M4 的两个来源：微软弃用功能表里还在 Windows 11 镜像里的应用、可选功能和按需功能都已在 `--trim` 里（VBScript 不收，原因见上）；“Policy-Based Removal of Pre-installed Microsoft Store Apps”的 25 个应用里，没收的是照片、画图、截图工具、计算器、相机、媒体播放器、记事本、终端和 4 个 Xbox 组件，因为玩游戏或日常要用。M4 下一步要等新的来源，不另找理由删。
+- alpha.140：`group ... off` 的计划先算依赖：镜像里还开着、又直接或间接需要这一组某个服务的，写成 `also stops: X (needs Y)`。最小启动集合里的不会出现在这里（它需要的服务本身就在集合里，整组计划会跳过）。
   alpha.127 时 CI 名单还剩 31 个，其余的这样处理：
   - 同一份指南也是 OK to disable、但不收：AppXSvc（商店应用的安装和更新，Xbox 应用、Game Bar 都靠它）、camsvc（应用用摄像头和麦克风前的权限检查，
     语音聊天要用）、Wcmsvc（决定连哪个网络、Wi‑Fi 自动连接）；

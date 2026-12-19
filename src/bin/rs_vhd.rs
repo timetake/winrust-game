@@ -444,6 +444,10 @@ mod win {
                 let (todo, left) = plan_off(gr, &svcs, &kept, &off);
                 lines.extend(left.iter().map(|l| format!("  left alone: {l}")));
                 lines.push(format!("  {}: {}; what stops working: {}", gr.name, gr.why, gr.cost));
+                let names: Vec<&str> = todo.iter().map(|t| t.0).collect();
+                lines.extend(
+                    winrust_game::inventory::stops_too(&names, &svcs).iter().map(|(n, root)| format!("  also stops: {n} (needs {root})")),
+                );
                 (todo.iter().map(|&(n, was)| (gr.name.to_string(), n.to_string(), was, 4)).collect(), "Disabled")
             } else {
                 let back = plan_on(what, &off);

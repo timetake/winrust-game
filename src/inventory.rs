@@ -540,6 +540,26 @@ pub fn plan_off<'a>(
     (todo, left)
 }
 
+/// What else stops when these services are disabled (alpha.140): services and drivers in the image that are not
+/// disabled and need one of them, directly or through another, so the plan can say so before anything changes. A
+/// dependent in the minimum set never shows up here, because then the service it needs is in the minimum set too and
+/// plan_off leaves it alone. Sorted by name, each with the turned-off service it leads back to.
+pub fn stops_too(off: &[&str], svcs: &[Svc]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    let mut todo: Vec<(String, String)> = off.iter().map(|n| (n.to_string(), n.to_string())).collect();
+    while let Some((name, root)) = todo.pop() {
+        for s in svcs.iter().filter(|s| s.start != 4 && s.depends.iter().any(|d| d.eq_ignore_ascii_case(&name))) {
+            let seen = off.iter().any(|o| o.eq_ignore_ascii_case(&s.name)) || out.iter().any(|o| o.0.eq_ignore_ascii_case(&s.name));
+            if !seen {
+                out.push((s.name.clone(), root.clone()));
+                todo.push((s.name.clone(), root.clone()));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// The record lines `on <what>` puts back: a whole group by name, or one service (to find which of a group breaks something).
 pub fn plan_on(what: &str, off: &[(String, String, u32)]) -> Vec<(String, String, u32)> {
     off.iter().filter(|o| o.0.eq_ignore_ascii_case(what) || o.1.eq_ignore_ascii_case(what)).cloned().collect()
@@ -780,6 +800,15 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         assert_eq!(plan_on("fax", &off).len(), 1);
         assert_eq!(plan_on("FAX-PHONE", &off).len(), 1);
         assert_eq!(plan_on("spooler", &off)[0].2, 2);
+        let mut d = vec![svc("Spooler", 2), svc("PrintNotify", 3), svc("Fax", 3), svc("Old", 4), svc("Far", 3)];
+        d[1].depends = vec!["spooler".into()];
+        d[2].depends = vec!["PrintNotify".into()];
+        d[3].depends = vec!["Spooler".into()];
+        assert_eq!(
+            stops_too(&["Spooler"], &d),
+            [("Fax".to_string(), "Spooler".to_string()), ("PrintNotify".to_string(), "Spooler".to_string())]
+        );
+        assert!(stops_too(&["Spooler", "PrintNotify", "Fax"], &d).is_empty());
         // nothing a group turns off may be on rs-tune's keep list (anti-cheat, audio, network, security, update)
         for g in GROUPS {
             for s in g.services {
