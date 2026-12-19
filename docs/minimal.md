@@ -53,6 +53,7 @@ dism /Unmount-Image /MountDir:C:\wr-mount /Discard
 - 12-18 复查 M4 的两个来源：微软弃用功能表里还在 Windows 11 镜像里的应用、可选功能和按需功能都已在 `--trim` 里（VBScript 不收，原因见上）；“Policy-Based Removal of Pre-installed Microsoft Store Apps”的 25 个应用里，没收的是照片、画图、截图工具、计算器、相机、媒体播放器、记事本、终端和 4 个 Xbox 组件，因为玩游戏或日常要用。M4 下一步要等新的来源，不另找理由删。
 - alpha.140：`group ... off` 的计划先算依赖：镜像里还开着、又直接或间接需要这一组某个服务的，写成 `also stops: X (needs Y)`。最小启动集合里的不会出现在这里（它需要的服务本身就在集合里，整组计划会跳过）。 CI 镜像上 18 组里只有 bluetooth 有连带项：每个用户的 BluetoothUserService 需要 bthserv。
 - alpha.141–142：最小起步。`off all` 一次关掉全部组（CI 镜像上是 43 个服务），用一段时间，缺什么用 `on <组或服务>` 加回；`create --groups all` 在做镜像时就这样做。CI 验证 `on all` 之后镜像里每个服务的启动方式都和原来一样。
+- alpha.143 `why`：CI 镜像上 SharedAccess 需要 BFE、没有服务需要它；DeviceAssociationService 什么都不需要、也没有服务需要它。注册表里看不出 Hyper-V 默认交换机、WSL、设备配对在运行时用不用它们，所以这两个仍要实体机确认后才放进组。
   alpha.127 时 CI 名单还剩 31 个，其余的这样处理：
   - 同一份指南也是 OK to disable、但不收：AppXSvc（商店应用的安装和更新，Xbox 应用、Game Bar 都靠它）、camsvc（应用用摄像头和麦克风前的权限检查，
     语音聊天要用）、Wcmsvc（决定连哪个网络、Wi‑Fi 自动连接）；
