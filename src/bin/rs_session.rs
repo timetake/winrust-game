@@ -563,7 +563,9 @@ mod win {
                 snap = Some(idle_snapshot(idle_secs));
             }
             // a game with a --display size is caught when it starts, so its desktop is ready before it goes fullscreen
-            let listed = o.displays.iter().map(|d| d.0.clone()).find(|g| running(g));
+            // alpha.193: Valorant is caught by name too, so a game in windowed fullscreen (which Windows does not report as
+            // a fullscreen game) still gets its session
+            let listed = o.displays.iter().map(|d| d.0.clone()).chain(KNOWN_GAMES.iter().map(|g| g.to_string())).find(|g| running(g));
             if let Some(game) = listed.or_else(|| fullscreen_game(borderless)) {
                 worst = worst.max(session(&game, o));
             }
@@ -571,6 +573,9 @@ mod win {
         }
         worst
     }
+
+    /// Games `auto` starts a session for by name, whatever their window mode (Valorant's game process).
+    const KNOWN_GAMES: &[&str] = &["VALORANT-Win64-Shipping.exe"];
 
     fn run(game: &str, o: &Opts) -> i32 {
         start();

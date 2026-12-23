@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.193
+
+- `rs-session auto` 按名字认出 Valorant（VALORANT-Win64-Shipping.exe）：窗口化全屏时 Windows 不把它报成“全屏游戏”，以前不加 `--display` 就记不到这一局；现在每局都有数据。标注：已实现，编译和单元测试；实机待用。
+
 ## 2.0.0-alpha.192
 
 - 第二系统第一次登录时的自动安装不做“装前”测量：镜像在第一次开机前已经离线精简过，测出来不是原版 Windows，拿来比会误导。START-HERE 和 ROADMAP 同步。
