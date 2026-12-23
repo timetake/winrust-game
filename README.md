@@ -48,9 +48,20 @@ rs-tune startup                    开机自启项和开/关状态（只读，�
 rs-display set 1280x960            主屏桌面改成 1280x960 由显卡拉满，显示器信号和副屏都不变
 rs-display restore                 回到原来的显示配置（重启也会自动回到原样）
 rs-display watch                   Alt+Tab 时记录每块屏的模式变化，结束时写明副屏黑没黑过
+rs-display game                    Valorant 自己的设置和拉伸后的桌面对不对得上（分辨率、全屏方式、黑边；只读）
+rs-display status                  每块屏的桌面、信号、缩放、HDR，以及硬件加速 GPU 计划开没开
 ```
 
 实体机测法（开机 5 分钟后、不开其他程序、同一电源计划，每种配置测 3 次）见 [METRICS.md](METRICS.md)。
+
+## 第二系统和最小起步：rs-vhd、rs-env
+
+```
+rs-env install --session "--display VALORANT-Win64-Shipping.exe=game --replay 2m" --yes
+                                   装在现在的系统上，登录后自动测量；rs-env restore --yes 按反顺序撤销
+rs-vhd create --wim <install.wim> --on D: --index <n> --minimal --tools --setup recommended --yes
+                                   第二个系统：最小起步（删预装应用、关全部 19 组服务），现在的 Windows 不动
+```
 
 ## 外壳替换：WinRust 部件
 
@@ -65,7 +76,10 @@ WinRust.exe rollback --yes                          全部还原
 
 ```
 rs-session run VALORANT-Win64-Shipping.exe --all    游戏期间收起外壳、后台降速、内存紧张时清备用列表，退出就改回
-rs-session history                                  最近 20 局里常在后台占 CPU 的程序和建议的 --eco-list（只读）
+rs-session auto --display VALORANT-Win64-Shipping.exe=game --replay 2m
+                                                    后台等全屏游戏：开局按游戏设置拉伸桌面、开回放，每局记帧时间和切屏
+rs-session history                                  每个游戏按选项分组的帧时间和对比结论、Alt+Tab、副屏、后台程序、
+                                                    空闲时的替换候选、被关掉但有程序要用的服务（只读）
 rs-session restore                                  上次会话没正常结束时改回
 ```
 
