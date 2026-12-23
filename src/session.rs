@@ -127,6 +127,28 @@ pub fn since_install(before: &str, now: &str) -> Vec<String> {
             out.push(format!("  {label}: {x:.0}{unit} -> {y:.0}{unit} ({:+.0}%)", (y - x) / x.max(1.0) * 100.0));
         }
     }
+    // alpha.195: which services stopped running and which are new, by name, so the change can be traced to a group
+    // (or to something installed since)
+    let svcs = |j: &str| -> Vec<String> {
+        j.split("\"services\": [")
+            .nth(1)
+            .and_then(|r| r.split(']').next())
+            .map(|r| r.split(',').map(|x| x.trim().trim_matches('"').to_string()).filter(|x| !x.is_empty()).collect())
+            .unwrap_or_default()
+    };
+    let (sb, sn) = (svcs(before), svcs(now));
+    let list = |v: Vec<&String>| {
+        let n = v.len();
+        let mut l: Vec<&str> = v.into_iter().take(12).map(String::as_str).collect();
+        l.sort_unstable();
+        format!("{n}{}{}", if n > 0 { ": " } else { "" }, l.join(", ") + if n > 12 { ", …" } else { "" })
+    };
+    if !sb.is_empty() && !sn.is_empty() {
+        let gone: Vec<&String> = sb.iter().filter(|x| !sn.iter().any(|y| y.eq_ignore_ascii_case(x))).collect();
+        let new: Vec<&String> = sn.iter().filter(|x| !sb.iter().any(|y| y.eq_ignore_ascii_case(x))).collect();
+        out.push(format!("  services no longer running {}", list(gone)));
+        out.push(format!("  services running now that were not {}", list(new)));
+    }
     if !out.is_empty() {
         out.insert(0, "since rs-env install (at rest before it, against the latest idle snapshot; one measurement each):".into());
     }
@@ -821,6 +843,11 @@ mod tests {
         assert_eq!(l[1], "  processes: 160 -> 120 (-25%)");
         assert_eq!(l[3], "  memory committed: 4000 MB -> 3000 MB (-25%)");
         assert!(since_install("{}", n).is_empty());
+        let b = "{\n  \"processes\": 10,\n  \"services\": [\"SysMain\", \"WSearch\", \"Dhcp\"]\n}";
+        let n = "{\n  \"processes\": 9,\n  \"services\": [\"Dhcp\", \"vgc\"]\n}";
+        let l = since_install(b, n);
+        assert_eq!(l[2], "  services no longer running 2: SysMain, WSearch");
+        assert_eq!(l[3], "  services running now that were not 1: vgc");
     }
 
     #[test]
