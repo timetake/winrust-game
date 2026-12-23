@@ -559,7 +559,8 @@ jobs:
           $d = (Resolve-Path target\release\rs-display.exe).Path
           $d0 = "$(& $d status)"
           if ($d0 -notmatch 'hardware-accelerated GPU scheduling: (on|off|unsupported) \(') { $d0; throw 'rs-display status: no GPU scheduling line (alpha.163)' }
-          "GPU scheduling on the CI VM: $([regex]::Match($d0, 'hardware-accelerated GPU scheduling: [^)]*\)').Value)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          $gsl = [regex]::Match($d0, 'hardware-accelerated GPU scheduling: [^)]*[)]').Value
+          "GPU scheduling on the CI VM: $gsl" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           $size = if ($d0 -match 'desktop 800x600') { '1024x768' } else { '800x600' }
           $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--display', $size -PassThru -NoNewWindow -RedirectStandardOutput disp.txt -RedirectStandardError disp.err
           Start-Sleep 2
