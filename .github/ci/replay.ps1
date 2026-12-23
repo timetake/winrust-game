@@ -11,6 +11,16 @@ $ring = "$env:LOCALAPPDATA\WinRust\replay"
 
 & $exe save 2>$null
 if ($LASTEXITCODE -ne 1) { throw "save without rs-replay running: exit $LASTEXITCODE" }
+# alpha.174: a screenshot with no recorder running: one frame, a PNG, and the program is gone again
+$t = [Diagnostics.Stopwatch]::StartNew()
+$one = & $exe shot --dir $dir
+$oneMs = $t.ElapsedMilliseconds
+if ($LASTEXITCODE -or "$one" -notmatch '^screenshot: (.+\.png)$') { throw "shot with no recorder: $one" }
+$ob = [IO.File]::ReadAllBytes($Matches[1])
+$ow = [int64]$ob[16] * 16777216 + $ob[17] * 65536 + $ob[18] * 256 + $ob[19]; $oh = [int64]$ob[20] * 16777216 + $ob[21] * 65536 + $ob[22] * 256 + $ob[23]
+if ((($ob[0..7] | ForEach-Object { $_.ToString('x2') }) -join '') -ne '89504e470d0a1a0a' -or $ow -lt 640 -or $oh -lt 480) { throw "one-off screenshot is not a screen-sized PNG (${ow}x${oh})" }
+if (Get-Process rs-replay -ErrorAction SilentlyContinue) { throw 'rs-replay shot left a process running' }
+Add-Content $env:GITHUB_STEP_SUMMARY "rs-replay shot with no recorder (alpha.174): ${ow}x${oh} PNG, $([math]::Round($ob.Length / 1KB)) KB, $oneMs ms from start to exit, no process left"
 
 # something that moves: a console window writing a line about every 16 ms
 $anim = Start-Process pwsh -ArgumentList '-NoProfile', '-Command', 'while ($true) { Write-Host (Get-Random) (Get-Date -Format o); Start-Sleep -Milliseconds 16 }' -PassThru

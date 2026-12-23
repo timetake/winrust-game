@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.174
+
+- 没在录的时候 `rs-replay shot` 也能用：自己截一帧主屏、存 PNG、马上退出，代替截图工具的全屏截图，不常驻。标注：已实现，CI 验证 PNG 和没有残留进程；实机待测。
+
 ## 2.0.0-alpha.173
 
 - Rust 替换：截图不再需要 Xbox Game Bar。`rs-replay` 录着的时候，`rs-replay shot` 或 Ctrl+Alt+F11（`--shot-hotkey` 可改）直接从已经采集到的那一帧存 PNG（Windows 自带的 WIC 编码器，在单独的线程里写，不打断录制），不多开进程。为什么挑这个：CI 镜像空闲时排前面的是外壳（WinRust 外壳已替换）、安全、显示合成和输入法，都不该换；游戏时会被叫起来的就是 Game Bar（Win+G、Win+Alt+PrtScn）。标注：已实现，CI 验证 PNG 文件头、尺寸和录制进程内存；排名和省多少要实机。

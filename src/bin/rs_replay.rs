@@ -128,10 +128,8 @@ mod win {
                     println!("screenshot asked for; it goes to the replay folder as shot-<time>.png");
                     0
                 }
-                None => {
-                    eprintln!("rs-replay is not running (`rs-replay run` first)");
-                    1
-                }
+                // alpha.174: not recording: one frame of its own, then out (the full-screen shot of the Snipping Tool)
+                None => one_shot(&args[1..]),
             },
             Some("probe") if args.len() == 2 => match probe(Path::new(&args[1])) {
                 Ok(p) => {
@@ -892,6 +890,53 @@ mod win {
             }
             for f in &fin_save {
                 println!("closed for a save: {f}");
+            }
+        }
+    }
+
+    /// alpha.174: `rs-replay shot` with no recorder running: capture the main screen once, write the PNG, exit.
+    fn one_shot(args: &[String]) -> i32 {
+        let dir = match opts(args) {
+            Ok(o) => o.dir,
+            Err(e) => {
+                eprintln!("rs-replay: {e}");
+                return 2;
+            }
+        };
+        let run = || -> Result<PathBuf> {
+            let c = open()?;
+            // the first frame can be empty until something is drawn: wait up to 2 s for one with content
+            let t = Instant::now();
+            loop {
+                let (mut info, mut res) = (DXGI_OUTDUPL_FRAME_INFO::default(), None);
+                match unsafe { c.dup.AcquireNextFrame(200, &mut info, &mut res) } {
+                    Ok(()) => {
+                        let r = res.as_ref().and_then(|r| r.cast::<ID3D11Texture2D>().ok());
+                        if let Some(r) = r.filter(|_| info.LastPresentTime != 0 || t.elapsed() > Duration::from_secs(2)) {
+                            unsafe { c.ctx.CopyResource(&c.pool[0], &r) };
+                            let _ = unsafe { c.dup.ReleaseFrame() };
+                            break;
+                        }
+                        let _ = unsafe { c.dup.ReleaseFrame() };
+                    }
+                    Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT && t.elapsed() < Duration::from_secs(3) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            let px = shot_pixels(&c, &c.pool[0])?;
+            let _ = std::fs::create_dir_all(&dir);
+            let path = dir.join(file_name().replace("replay-", "shot-").replace(".mp4", ".png"));
+            write_png(&path, c.size, &px)?;
+            Ok(path)
+        };
+        match run() {
+            Ok(p) => {
+                println!("screenshot: {}", p.display());
+                0
+            }
+            Err(e) => {
+                eprintln!("rs-replay: screenshot: {e}");
+                1
             }
         }
     }
