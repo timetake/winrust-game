@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.197
+
+- `rs-bench asked` 和 `rs-vhd asked` 每一行都写出两种加回办法：这个 Windows 上是 rs-tune 关的，用 `rs-tune restore <服务>`；第二系统的，在原来的 Windows 里用 `rs-vhd group vhd on <服务> --yes`。标注：已实现，单元测试 + CI。
+
 ## 2.0.0-alpha.196
 
 - 按需加回在现在这个 Windows 上也能做了：`rs-tune restore <服务> ...` 只恢复这几个服务，日志里其余的改动照旧保留，`rs-tune restore` 不带参数仍然全部恢复。`rs-session history` 列出“被要过的已关服务”时，同时给出这个命令（第二系统仍用 `rs-vhd group vhd on`）。CI 在虚拟机上单独恢复一个服务，检查只有它回去、其余不变。标注：已实现，CI 验证。

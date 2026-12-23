@@ -398,7 +398,7 @@ New-Item -ItemType Directory -Force asked-img\Windows\System32\winevt\Logs | Out
 wevtutil epl System "$PWD\asked-img\Windows\System32\winevt\Logs\System.evtx" /ow:true
 $code = V @('asked', "$PWD\asked-img") vhd-asked.txt
 sc.exe delete WrgVhdAskB | Out-Null; sc.exe delete WrgVhdAskA | Out-Null
-if ($code -or -not (Select-String -Quiet '^WrgVhdAskA \(not in a WinRust group\): asked for \d+ time\(s\) while disabled, needed by WinRust vhd asked B; to add it back, from the other Windows: rs-vhd group vhd on WrgVhdAskA --yes$' vhd-asked.txt)) { throw "rs-vhd asked exited with $code or did not find the test service" }
+if ($code -or -not (Select-String -Quiet '^WrgVhdAskA \(not in a WinRust group\): asked for \d+ time\(s\) while disabled, needed by WinRust vhd asked B; to add it back: rs-tune restore WrgVhdAskA if rs-tune turned it off here, or from the other Windows: rs-vhd group vhd on WrgVhdAskA --yes$' vhd-asked.txt)) { throw "rs-vhd asked exited with $code or did not find the test service" }
 $code = V @('asked', "$PWD\no-such-img") vhd-asked-none.txt
 if ($code -ne 1 -or -not (Select-String -Quiet 'System.evtx not found' vhd-asked-none.txt)) { throw "rs-vhd asked without a log exited with $code" }
 $global:LASTEXITCODE = 0  # that refusal exits 1 on purpose; the script must not end on it

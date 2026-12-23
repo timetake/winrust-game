@@ -706,7 +706,7 @@ pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)], tri
             let back = if k.contains(' ') {
                 "no service of that name on this Windows now (removed since?)".to_string()
             } else {
-                format!("to add it back, from the other Windows: rs-vhd group vhd on {k} --yes")
+                format!("to add it back: rs-tune restore {k} if rs-tune turned it off here, or from the other Windows: rs-vhd group vhd on {k} --yes")
             };
             let trig = if triggered(k) { " (it has start triggers: Windows itself may be what asked, not a program)" } else { "" };
             format!("{k} ({}): asked for {n} time(s) while disabled{by}{trig}; {back}", group.map_or("not in a WinRust group", |g| g.name))
@@ -986,7 +986,7 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         assert_eq!(
             c,
             [
-                "BITS (not in a WinRust group): asked for 1 time(s) while disabled, by a program asking for COM class {4991D34B-80A1-4291-83B6-3328366B9097}; to add it back, from the other Windows: rs-vhd group vhd on BITS --yes"
+                "BITS (not in a WinRust group): asked for 1 time(s) while disabled, by a program asking for COM class {4991D34B-80A1-4291-83B6-3328366B9097}; to add it back: rs-tune restore BITS if rs-tune turned it off here, or from the other Windows: rs-vhd group vhd on BITS --yes"
             ]
         );
         assert!(a[0].ends_with("rs-vhd group vhd on Spooler --yes"));

@@ -358,9 +358,7 @@ mod win {
                     match l.first() {
                         Some(f) if f.starts_with("no turned-off service") => println!("turned-off services asked for: none"),
                         Some(_) => {
-                            println!(
-                                "turned-off services asked for (add back: rs-tune restore <service> on this Windows, rs-vhd group vhd on <service> --yes for the second system; or leave off):"
-                            );
+                            println!("turned-off services asked for (each line says how to add it back; or leave it off):");
                             l.iter().take(10).for_each(|x| println!("  {x}"));
                         }
                         None => {}
