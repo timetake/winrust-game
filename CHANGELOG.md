@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.161
+
+- `rs-session history` 直接下结论：同一个游戏里，每种选项组合（各至少 2 局）和局数最多的那种比，写出平均 FPS、1% Low 的变化百分比；两组的 1% Low 范围不重叠才写“outside the spread: a real difference”，重叠就写“还看不出差别”。避免把一两局的波动当成提升。标注：已实现，CI 验证计算；结论要实机数据。
+
 ## 2.0.0-alpha.160
 
 - 最小系统一条命令：`rs-vhd create ... --minimal` 等于 `--trim --groups all`：第一次开机前删掉有依据的预装应用、关掉全部 19 组服务（都出自微软指南，先关不删）。进去用一段时间后，`rs-bench asked` 列出被关掉、但有程序要用的服务，回原系统用 `rs-vhd group vhd on <服务> --yes` 加回。这就是“先从最小开始，需要什么再加”。CI 验证计划；实机要你用。

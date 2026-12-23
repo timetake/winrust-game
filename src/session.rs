@@ -516,9 +516,19 @@ pub fn frames_by_options(hist: &str) -> Vec<String> {
         let mut opts: Vec<&str> = rows.iter().filter(|r| r.0 == g).map(|r| r.1.as_str()).collect();
         opts.sort_unstable();
         opts.dedup();
+        // (options, sessions, median average, median 1% low, lowest 1% low, highest 1% low)
+        let mut groups: Vec<(&str, usize, f64, f64, f64, f64)> = vec![];
         for o in opts {
             let v: Vec<&(String, String, f64, f64, f64)> = rows.iter().filter(|r| r.0 == g && r.1 == o).collect();
             let l1: Vec<f64> = v.iter().map(|r| r.3).collect();
+            groups.push((
+                o,
+                v.len(),
+                median(v.iter().map(|r| r.2).collect()),
+                median(l1.clone()),
+                l1.iter().cloned().fold(f64::MAX, f64::min),
+                l1.iter().cloned().fold(0.0, f64::max),
+            ));
             out.push(format!(
                 "  {o}: {} session(s), average {:.1} fps, 1% low {:.1} fps ({:.1} to {:.1}), 0.1% low {:.1} fps",
                 v.len(),
@@ -528,6 +538,22 @@ pub fn frames_by_options(hist: &str) -> Vec<String> {
                 l1.iter().cloned().fold(0.0, f64::max),
                 median(v.iter().map(|r| r.4).collect())
             ));
+        }
+        // alpha.161: each option set against the one with the most sessions, when both have at least 2: a change of the
+        // median 1% low counts only when the two groups' 1% low ranges do not overlap
+        if let Some(base) = groups.iter().filter(|x| x.1 >= 2).max_by_key(|x| x.1).copied() {
+            for x in groups.iter().filter(|x| x.1 >= 2 && x.0 != base.0) {
+                let pct = |a: f64, b: f64| (a - b) / b.max(0.001) * 100.0;
+                let apart = x.4 > base.5 || x.5 < base.4;
+                out.push(format!(
+                    "  {} against {}: average {:+.1}%, 1% low {:+.1}% ({})",
+                    x.0,
+                    base.0,
+                    pct(x.2, base.2),
+                    pct(x.3, base.3),
+                    if apart { "outside the spread: a real difference" } else { "within the spread: not shown to differ yet" }
+                ));
+            }
         }
     }
     out
@@ -592,6 +618,11 @@ mod tests {
         assert_eq!(o[1], "  eco false: 1 session(s), average 230.0 fps, 1% low 120.0 fps (120.0 to 120.0), 0.1% low 50.0 fps");
         assert_eq!(o[2], "  eco true: 2 session(s), average 250.0 fps, 1% low 160.0 fps (150.0 to 160.0), 0.1% low 50.0 fps");
         assert_eq!(o.len(), 3);
+        // two sessions each way: ranges 120-125 and 150-160 do not overlap
+        let h2 = format!("{h}== 2026-12-19 20:00 val.exe\r\noptions: eco false\r\n{}\r\n", f(232.0, 125.0));
+        let o2 = frames_by_options(&h2);
+        assert_eq!(o2.len(), 4, "{o2:?}");
+        assert!(o2[3].contains("against") && o2[3].ends_with("(outside the spread: a real difference)"), "{}", o2[3]);
     }
 
     #[test]
