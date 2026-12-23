@@ -622,6 +622,9 @@ jobs:
           $vout = Get-Content vdisp.txt
           if ($s.ExitCode -or $v1 -notmatch "desktop $size" -or -not ($vout -match "desktop $size stretched") -or -not ($vout -match 'game setting resolution .*: same as the desktop, ok') -or "$(& $d status)" -ne $d0) { $vout; Get-Content vdisp.err; "during: $v1"; throw 'rs-session --display game' }
           "rs-session --display game (CI): desktop $size from the game's settings file, given back after; $(($vout -match 'game setting') -join ' | ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.184: the game's display mode goes into the options line, and DWM's own CPU into the report
+          $vrep = Get-Content "$env:LOCALAPPDATA\WinRust\session-report.txt"
+          if (-not ($vrep -match '^options: .*, game-mode exclusive, replay off$') -or -not ($vrep -match '^DWM during the game: [\d.]+% of one core$')) { $vrep; throw 'session report: no game-mode in the options line or no DWM line (alpha.184)' }
           $gsh = & $rs history | Out-String
           if ($gsh -notmatch 'game settings in \d+ stretched session\(s\): all matched the desktop in \d+') { $gsh; throw 'history: no game settings line (alpha.177)' }
           Remove-Item -Recurse -Force "$env:LOCALAPPDATA\VALORANT"

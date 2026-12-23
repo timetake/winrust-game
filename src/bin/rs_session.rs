@@ -766,11 +766,18 @@ mod win {
             tick += 1;
             std::thread::sleep(TICK);
         }
-        let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
+        let after = snapshot();
+        let mut lines = background(&before, &after, began, start.elapsed().as_secs_f64(), game);
+        lines.push(winrust_game::session::dwm_line(&before, &after, start.elapsed().as_secs_f64()));
         lines.extend(game_lines);
+        // alpha.184: the game's display mode, read from its settings file (Valorant), so history compares the modes
+        let mode = winrust_game::display::valorant_settings(game)
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .and_then(|t| winrust_game::display::game_mode(&t))
+            .map_or(String::new(), |m| format!(", game-mode {m}"));
         // alpha.151: what this session ran with, so `history` can compare frame times between option sets
         lines.push(format!(
-            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, gpu-scheduling {}, replay {}",
+            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, gpu-scheduling {}{mode}, replay {}",
             o.ecores,
             if o.listed.is_empty() { "none".to_string() } else { o.listed.join(",") },
             s.display,

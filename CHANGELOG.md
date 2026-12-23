@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.184
+
+- 独占全屏和窗口化全屏哪个更好，让数据说话：每局的选项行记下游戏自己的显示模式（读 Valorant 设置，`game-mode exclusive / windowed-fullscreen`），报告里加“DWM 这局用了多少 CPU”（显示合成，窗口化时可能更忙）。`rs-session history` 会按这个模式分开比 1% Low，并列出每种模式下 DWM 的典型开销。不改游戏、不碰游戏进程。标注：已实现，CI 验证；结论要实机数据。
+
 ## 2.0.0-alpha.183
 
 - DPC/ISR 的来源也从正常使用里攒：每 20 小时没人用电脑时做空闲快照，顺带跑最多 30 秒 `rs-bench dpc`（内核自己的跟踪，登录任务本来就有管理员权限），写进 dpc-auto.json；`rs-session history` 打印最长的 DPC/ISR、超没超微软的上限、是哪个驱动。标注：已实现，CI 验证；数字要实机。

@@ -110,6 +110,15 @@ pub fn hog(cpu_delta: u64, tick_ms: u64) -> bool {
 /// One process at a moment: (pid, exe, creation time, user + kernel time), times in 100 ns units.
 pub type Snap = (u32, String, u64, u64);
 
+/// alpha.184: desktop composition's own CPU over the game, from the two snapshots (100 ns units), as one report line.
+/// With the game in exclusive fullscreen or independent flip DWM has little to do; a composed window costs it more.
+pub fn dwm_line(before: &[Snap], after: &[Snap], secs: f64) -> String {
+    let used = |v: &[Snap]| v.iter().filter(|x| x.1.eq_ignore_ascii_case("dwm.exe")).map(|x| (x.0, x.2, x.3)).collect::<Vec<_>>();
+    let (b, a) = (used(before), used(after));
+    let d: u64 = a.iter().map(|x| x.2.saturating_sub(b.iter().find(|y| y.0 == x.0 && y.1 == x.1).map_or(0, |y| y.2))).sum();
+    format!("DWM during the game: {:.1}% of one core", d as f64 / 1e7 / secs.max(0.001) * 100.0)
+}
+
 /// v1.3: what ran next to the game. CPU time each program used between the session's two snapshots, summed per exe,
 /// busiest first, with how many of its processes started during the game. Programs that started and ended within the
 /// session are not seen (two snapshots only, so the session costs nothing extra while the game runs).
@@ -269,6 +278,23 @@ pub fn summary(hist: &str) -> Vec<String> {
             "second screen in {} stretched session(s) with two displays: went black in {black}, never in {kept} (the screen recording is still the acceptance test)",
             black + kept
         ));
+    }
+    // alpha.184: desktop composition's CPU during the games, by the game's display mode where the options line has it
+    let mut dwm: Vec<(String, f64)> = vec![];
+    for b in hist.split("== ").skip(1) {
+        let mode =
+            b.lines().find_map(|l| l.strip_prefix("options: ")).and_then(|o| o.split(", ").find_map(|p| p.strip_prefix("game-mode ")));
+        if let Some(v) = b.lines().find_map(|l| l.strip_prefix("DWM during the game: ")?.split('%').next()?.parse::<f64>().ok()) {
+            dwm.push((mode.unwrap_or("not recorded").to_owned(), v));
+        }
+    }
+    let mut modes: Vec<&str> = dwm.iter().map(|d| d.0.as_str()).collect();
+    modes.sort_unstable();
+    modes.dedup();
+    for m in modes {
+        let mut v: Vec<f64> = dwm.iter().filter(|d| d.0 == m).map(|d| d.1).collect();
+        v.sort_by(f64::total_cmp);
+        out.push(format!("DWM during {} game(s), game display mode {m}: {:.1}% of one core typical", v.len(), v[v.len() / 2]));
     }
     // alpha.177: the game's own settings in the stretched sessions: in how many something did not match the desktop
     let blocks: Vec<&str> = hist.split("== ").skip(1).filter(|b| b.contains("display: game setting ")).collect();
@@ -643,6 +669,17 @@ mod tests {
                 .iter()
                 .any(|l| l.starts_with("second screen in 2 stretched session(s) with two displays: went black in 1, never in 1"))
         );
+    }
+
+    #[test]
+    fn dwm_cost() {
+        let b = vec![(4, "dwm.exe".to_string(), 1, 1_000_000), (9, "x.exe".to_string(), 1, 0)];
+        let a = vec![(4, "dwm.exe".to_string(), 1, 21_000_000), (9, "x.exe".to_string(), 1, 50_000_000)];
+        assert_eq!(dwm_line(&b, &a, 20.0), "DWM during the game: 10.0% of one core");
+        let h = "== a\r\noptions: eco false, game-mode exclusive\r\nDWM during the game: 1.0% of one core\r\n== b\r\noptions: eco false, game-mode windowed-fullscreen\r\nDWM during the game: 6.5% of one core\r\n== c\r\nDWM during the game: 2.0% of one core\r\n";
+        let s = summary(h);
+        assert!(s.contains(&"DWM during 1 game(s), game display mode windowed-fullscreen: 6.5% of one core typical".to_string()), "{s:?}");
+        assert!(s.contains(&"DWM during 1 game(s), game display mode not recorded: 2.0% of one core typical".to_string()));
     }
 
     #[test]

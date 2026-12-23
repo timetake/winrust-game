@@ -206,6 +206,20 @@ pub fn game_size(ini: &str) -> Option<(u32, u32)> {
     Some((num("ResolutionSizeX")?, num("ResolutionSizeY")?)).filter(|&(w, h)| w > 0 && h > 0)
 }
 
+/// alpha.184: the game's display mode from its settings file, as one word for the options line.
+pub fn game_mode(ini: &str) -> Option<&'static str> {
+    let v = ini.lines().find_map(|l| {
+        let (a, b) = l.trim().split_once('=')?;
+        (a.trim() == "FullscreenMode").then(|| b.trim().parse::<u32>().ok())?
+    })?;
+    Some(match v {
+        0 => "exclusive",
+        1 => "windowed-fullscreen",
+        2 => "windowed",
+        _ => "unknown",
+    })
+}
+
 /// Where Valorant keeps its settings, when the game is Valorant (its launcher or the game itself).
 pub fn valorant_settings(game: &str) -> Option<std::path::PathBuf> {
     let g = game.to_ascii_lowercase();
@@ -323,6 +337,8 @@ mod tests {
         assert_eq!(game_size(ini), Some((1280, 960)));
         assert_eq!(game_size("ResolutionSizeX=0\nResolutionSizeY=0"), None);
         assert_eq!(game_size(&ini.replace("Mode=0", "Mode=1")), None);
+        assert_eq!(game_mode(ini), Some("exclusive"));
+        assert_eq!(game_mode(&ini.replace("Mode=0", "Mode=1")), Some("windowed-fullscreen"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
