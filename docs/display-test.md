@@ -86,6 +86,6 @@ alpha.103 起 `rs-display status` 最后一行写 `tearing allowed (variable ref
 
 ## alpha.159：游戏自己的设置要和桌面一致
 
-`rs-display set 1280x960` 之后运行 `rs-display game`：读 Valorant 的 GameUserSettings.ini，看分辨率是不是 1280x960、是不是独占全屏、黑边关没关。三项都 ok 时，Alt+Tab 不需要换显示模式，主屏和副屏都不该黑。哪一项不对，就在游戏设置里改那一项（不改文件）。
+`rs-display set 1280x960` 之后运行 `rs-display game`：读 Valorant 的 GameUserSettings.ini，看分辨率是不是 1280x960、是独占全屏还是窗口化全屏（两种都行：窗口化全屏直接用拉伸后的桌面，Alt+Tab 完全不换模式）、黑边关没关。都 ok 时，Alt+Tab 不需要换显示模式，主屏和副屏都不该黑。哪一项不对，就在游戏设置里改那一项（不改文件）。
 
 `--display game`（alpha.162）：不用自己写尺寸，取游戏设置里的分辨率，两边自然一致。

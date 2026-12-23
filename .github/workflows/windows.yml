@@ -584,7 +584,7 @@ jobs:
 
           # alpha.159: the game's own settings against the stretched desktop (a Valorant-style GameUserSettings.ini)
           Set-Content gus-ok.ini "[/Script/ShooterGame.ShooterGameUserSettings]`r`nResolutionSizeX=1280`r`nResolutionSizeY=960`r`nFullscreenMode=0`r`nbShouldLetterbox=False" -Encoding ascii
-          Set-Content gus-bad.ini "[/Script/ShooterGame.ShooterGameUserSettings]`r`nResolutionSizeX=1920`r`nResolutionSizeY=1080`r`nFullscreenMode=1`r`nbShouldLetterbox=True" -Encoding ascii
+          Set-Content gus-bad.ini "[/Script/ShooterGame.ShooterGameUserSettings]`r`nResolutionSizeX=1920`r`nResolutionSizeY=1080`r`nFullscreenMode=2`r`nbShouldLetterbox=True" -Encoding ascii
           $go = & $d game gus-ok.ini 1280x960 | Out-String; $ge = $LASTEXITCODE
           $gb = & $d game gus-bad.ini 1280x960 | Out-String; $gbe = $LASTEXITCODE
           $global:LASTEXITCODE = 0  # the mismatched file exits 1 on purpose; the step must not end on it

@@ -213,7 +213,8 @@ pub fn valorant_settings(game: &str) -> Option<std::path::PathBuf> {
 
 /// alpha.159: an Unreal Engine GameUserSettings.ini (Valorant keeps one per account under
 /// %LOCALAPPDATA%\VALORANT\Saved\Config) read against the stretched desktop `w`x`h`. The game stays out of a mode change
-/// on Alt+Tab only when it asks for the desktop's own size in exclusive fullscreen (FullscreenMode=0); letterboxing
+/// on Alt+Tab when it asks for the desktop's own size in exclusive fullscreen (FullscreenMode=0), or runs in windowed
+/// fullscreen (FullscreenMode=1, which always takes the desktop's size: stretched here, alpha.168); letterboxing
 /// (bShouldLetterbox=True) gives black bars instead of the stretch. Read-only: what to set in the game's own menu.
 pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     let get = |k: &str| {
@@ -224,7 +225,11 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     };
     let num = |k: &str| get(k).and_then(|v| v.parse::<u32>().ok());
     let mut out = vec![];
+    // alpha.168: windowed fullscreen (FullscreenMode=1) always takes the desktop's size, so on the stretched desktop it is
+    // stretched too, and Alt+Tab changes no mode at all; its own resolution setting is not used
+    let windowed_full = num("FullscreenMode") == Some(1);
     match (num("ResolutionSizeX"), num("ResolutionSizeY")) {
+        _ if windowed_full => out.push(format!("resolution: windowed fullscreen uses the desktop's {w}x{h}, ok")),
         (Some(x), Some(y)) if (x, y) == (w, h) => out.push(format!("resolution {x}x{y}: same as the desktop, ok")),
         (Some(x), Some(y)) => {
             out.push(format!("resolution {x}x{y}: not the desktop's {w}x{h}; set {w}x{h} in the game, or Alt+Tab changes the mode"))
@@ -236,12 +241,13 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     if let (Some(x), Some(y), Some(cx), Some(cy)) =
         (num("ResolutionSizeX"), num("ResolutionSizeY"), num("LastUserConfirmedResolutionSizeX"), num("LastUserConfirmedResolutionSizeY"))
         && (x, y) != (cx, cy)
+        && !windowed_full
     {
         out.push(format!("confirmed resolution {cx}x{cy}: not {x}x{y}; confirm the resolution in the game's menu, or it may go back"));
     }
     out.push(match num("FullscreenMode") {
         Some(0) => "display mode: fullscreen (exclusive), ok".into(),
-        Some(1) => "display mode: windowed fullscreen; the stretch works only in fullscreen, set Fullscreen in the game".into(),
+        Some(1) => "display mode: windowed fullscreen: the game takes the stretched desktop as it is, Alt+Tab changes no mode, ok".into(),
         Some(2) => "display mode: windowed; set Fullscreen in the game".into(),
         Some(m) => format!("display mode: FullscreenMode={m}, unknown"),
         None => "display mode: not in the file".into(),
@@ -295,10 +301,13 @@ mod tests {
         let ini = "[/Script/ShooterGame.ShooterGameUserSettings]\r\nResolutionSizeX=1280\r\nResolutionSizeY=960\r\nFullscreenMode=0\r\nbShouldLetterbox=False\r\n";
         let g = game_settings(ini, 1280, 960);
         assert!(g.iter().all(|l| l.ends_with("ok")), "{g:?}");
-        let bad = game_settings(&ini.replace("960", "1080").replace("Mode=0", "Mode=1").replace("=False", "=True"), 1280, 960);
+        let bad = game_settings(&ini.replace("960", "1080").replace("Mode=0", "Mode=2").replace("=False", "=True"), 1280, 960);
         assert!(bad[0].contains("not the desktop's 1280x960"));
-        assert!(bad[1].starts_with("display mode: windowed fullscreen"));
+        assert!(bad[1].starts_with("display mode: windowed; set Fullscreen"));
         assert!(bad[2].starts_with("letterbox: on"));
+        // windowed fullscreen: the desktop's size, whatever the file says
+        let wf = game_settings(&ini.replace("960", "1080").replace("Mode=0", "Mode=1"), 1280, 960);
+        assert!(wf.iter().all(|l| l.ends_with("ok")), "{wf:?}");
         assert_eq!(game_settings("", 1280, 960)[0], "resolution: not in the file (the game sets it on first start)");
         let unconfirmed = format!("{ini}LastUserConfirmedResolutionSizeX=1920\r\nLastUserConfirmedResolutionSizeY=1080\r\n");
         assert!(game_settings(&unconfirmed, 1280, 960)[1].starts_with("confirmed resolution 1920x1080: not 1280x960"));

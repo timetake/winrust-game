@@ -21,7 +21,7 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
      rs-env install --yes            按推荐档执行（服务、计划任务、后台策略、WinRust 外壳），之后重启
      想让每局自动 4:3 拉伸并带回放：
      rs-env install --session "--display VALORANT-Win64-Shipping.exe=game --replay 2m" --yes
-       （game = 用 Valorant 设置里的分辨率；游戏里设成 1280x960、全屏、关黑边，rs-display game 可以检查）
+       （game = 用 Valorant 设置里的分辨率；游戏里设成 1280x960、全屏或窗口化全屏、关黑边，rs-display game 可以检查）
    方式 B，第二个系统，现在的 Windows 不动（约 1 小时，需要 Windows 11 安装镜像，详见 physical-tests.md 第 8 节）：
      rs-vhd check --on D:
      rs-vhd create --wim <install.wim> --on D: --index <n> --trim --tools --setup recommended --yes
