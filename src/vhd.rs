@@ -378,7 +378,11 @@ pub fn groups_report(manifest: &str, off: &str) -> Option<String> {
             n => format!("{g} ({n} service(s) off)"),
         })
         .collect();
-    Some(format!("service groups turned off at build time: {}", parts.join(", ")))
+    // alpha.186: the services put back since (the `back` lines group on writes), which a rebuild with --like keeps on
+    let mut back: Vec<&str> = manifest.lines().filter_map(|l| l.strip_prefix("back ")).map(str::trim).collect();
+    back.dedup();
+    let tail = if back.is_empty() { String::new() } else { format!("; put back since: {} (--like keeps them on)", back.join(", ")) };
+    Some(format!("service groups turned off at build time: {}{tail}", parts.join(", ")))
 }
 
 /// Each promised program against what is in the image now (None: missing). Empty when all match.
@@ -527,6 +531,9 @@ mod tests {
         let all = groups_opt("printing,ALL").unwrap();
         assert_eq!((all.len(), all[0].as_str()), (crate::inventory::GROUPS.len(), "printing"));
         assert_eq!(groups_report("trim no\n", ""), None);
+        assert!(
+            groups_report("groups printing\nback Spooler\n", "").unwrap().ends_with("; put back since: Spooler (--like keeps them on)")
+        );
         assert_eq!(
             groups_report("groups printing,fax-phone\n", "printing Spooler 2\nprinting PrintNotify 3\n").unwrap(),
             "service groups turned off at build time: printing (2 service(s) off), fax-phone (none recorded off now: turned back on, or nothing in it to turn off)"
