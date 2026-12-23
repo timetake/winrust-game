@@ -270,6 +270,29 @@ pub fn summary(hist: &str) -> Vec<String> {
             black + kept
         ));
     }
+    // alpha.165: Alt+Tab across the stretched sessions: how fast the program came to the front, and in how many sessions
+    // an Alt+Tab changed a display mode (the cause of a screen going black or stuttering)
+    let tabs: Vec<(Option<f64>, bool)> = hist
+        .lines()
+        .filter_map(|l| l.strip_prefix("display: Alt+Tab: "))
+        .filter(|l| !l.starts_with("0 seen"))
+        .map(|l| {
+            let typ = l.split("front after ").nth(1).and_then(|r| r.split(" ms").next()?.parse().ok());
+            let changed = l.split("; ").find(|p| p.ends_with("changed a display") || p.contains("changed a display,"));
+            (typ, changed.is_some_and(|c| !c.starts_with("0 ")))
+        })
+        .collect();
+    if !tabs.is_empty() {
+        let mut typ: Vec<f64> = tabs.iter().filter_map(|t| t.0).collect();
+        typ.sort_by(f64::total_cmp);
+        out.push(format!(
+            "Alt+Tab in {} stretched session(s): program at the front after {} typical; a display mode changed in {} of them{}",
+            tabs.len(),
+            if typ.is_empty() { "-".into() } else { format!("{:.0} ms", typ[typ.len() / 2]) },
+            tabs.iter().filter(|t| t.1).count(),
+            if tabs.iter().any(|t| t.1) { " (check rs-display game: the game's resolution or mode is not the desktop's)" } else { "" }
+        ));
+    }
     // alpha.80: the DPC + interrupt line of each game (alpha.79 on), across the games that have one
     let v: Vec<(f64, f64)> = hist
         .lines()
@@ -586,6 +609,18 @@ mod tests {
             summary(h)
                 .iter()
                 .any(|l| l.starts_with("second screen in 2 stretched session(s) with two displays: went black in 1, never in 1"))
+        );
+    }
+
+    #[test]
+    fn alt_tab_summary() {
+        let h = "== a\r\ndisplay: Alt+Tab: 3 seen; program at the front after 40 ms typical, 60 ms at most; 0 changed a display\r\n== b\r\ndisplay: Alt+Tab: 2 seen; program at the front after 80 ms typical, 90 ms at most; 1 changed a display, the slowest settled after 900 ms\r\n== c\r\ndisplay: Alt+Tab: 0 seen; none brought a program to the front; 0 changed a display\r\n";
+        let s = summary(h);
+        assert!(
+            s.iter().any(|l| l.starts_with(
+                "Alt+Tab in 2 stretched session(s): program at the front after 80 ms typical; a display mode changed in 1 of them (check"
+            )),
+            "{s:?}"
         );
     }
 

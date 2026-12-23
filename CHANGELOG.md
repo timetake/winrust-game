@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.165
+
+- `rs-session history` 加一行 Alt+Tab 汇总：拉伸的局里，切回程序一般多少毫秒，有几局的 Alt+Tab 换了显示模式（换模式就是副屏黑、卡顿的原因，提示用 `rs-display game` 查游戏设置）。START-HERE 加上“不用专门测”的用法、`--minimal` 和 `--display game`。标注：已实现，CI 验证计算；数字要实机。
+
 ## 2.0.0-alpha.164
 
 - “需要什么再加”也从正常使用里自动来：`rs-session auto` 每 20 小时做空闲快照时，同时运行 `rs-bench asked`（只读系统日志），写进 asked.txt；`rs-session history` 列出被关掉、但有程序想启动的服务和加回命令。标注：已实现，CI 验证能写能读；名单要实机。

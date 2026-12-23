@@ -169,8 +169,6 @@ pub fn hdr_changes(names: &[String], was: &[String], now: &[String]) -> Vec<Stri
     names.iter().filter(|n| was.contains(n) != now.contains(n)).map(|n| format!("{n}: HDR {} -> {}", on(was, n), on(now, n))).collect()
 }
 
-/// His acceptance for v1.4 in one line: the displays other than the main one (the one at 0,0) never go black on Alt+Tab.
-/// The signal log can only show the black-out kind of flicker; a stutter without a signal change needs his recording.
 /// alpha.159: the most recently written GameUserSettings.ini under `root` (four folders deep at most), as Valorant
 /// keeps one per account under %LOCALAPPDATA%\VALORANT\Saved\Config\<account>\Windows.
 pub fn newest_settings(root: &std::path::Path) -> Option<std::path::PathBuf> {
@@ -193,10 +191,6 @@ pub fn newest_settings(root: &std::path::Path) -> Option<std::path::PathBuf> {
     best.map(|b| b.1)
 }
 
-/// alpha.159: an Unreal Engine GameUserSettings.ini (Valorant keeps one per account under
-/// %LOCALAPPDATA%\VALORANT\Saved\Config) read against the stretched desktop `w`x`h`. The game stays out of a mode change
-/// on Alt+Tab only when it asks for the desktop's own size in exclusive fullscreen (FullscreenMode=0); letterboxing
-/// (bShouldLetterbox=True) gives black bars instead of the stretch. Read-only: what to set in the game's own menu.
 /// alpha.162: the resolution the game is set to (ResolutionSizeX/Y), for `--display game`.
 pub fn game_size(ini: &str) -> Option<(u32, u32)> {
     let num = |k: &str| {
@@ -217,6 +211,10 @@ pub fn valorant_settings(game: &str) -> Option<std::path::PathBuf> {
     newest_settings(&std::path::PathBuf::from(std::env::var("LOCALAPPDATA").ok()?).join(r"VALORANT\Saved\Config"))
 }
 
+/// alpha.159: an Unreal Engine GameUserSettings.ini (Valorant keeps one per account under
+/// %LOCALAPPDATA%\VALORANT\Saved\Config) read against the stretched desktop `w`x`h`. The game stays out of a mode change
+/// on Alt+Tab only when it asks for the desktop's own size in exclusive fullscreen (FullscreenMode=0); letterboxing
+/// (bShouldLetterbox=True) gives black bars instead of the stretch. Read-only: what to set in the game's own menu.
 pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     let get = |k: &str| {
         ini.lines().find_map(|l| {
@@ -250,6 +248,8 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     out
 }
 
+/// His acceptance for v1.4 in one line: the displays other than the main one (the one at 0,0) never go black on Alt+Tab.
+/// The signal log can only show the black-out kind of flicker; a stutter without a signal change needs his recording.
 pub fn second_screens(d: &[Disp], log: &[(u128, Option<String>)]) -> String {
     let others: Vec<&Disp> = d.iter().filter(|x| (x.desk.x, x.desk.y) != (0, 0)).collect();
     if others.is_empty() {
