@@ -79,3 +79,7 @@ alpha.100 起 `rs-session history` 也按次数汇总多局开局时的电源计
 ## alpha.150：每局自动记帧时间
 
 会话开始时 rs-session 开一个只读的 ETW 跟踪，只收游戏进程的 DXGI Present 事件（和 PresentMon 的 MsBetweenPresents 同一个量）。会话结束时报告多一行 `frames (DXGI events): …`：帧数、平均 FPS、1% Low、0.1% Low、P99、卡顿次数。没有管理员权限时写 `not measured`；不走 DXGI 的程序（例如 OpenGL、Vulkan 直接出图）写 `fewer than 10 frames`。
+
+## alpha.151：按选项比较
+
+每局报告记一行 `options: lean-shell …, eco …, ecores …, standby …, eco-list …, display …`。`rs-session history` 末尾按游戏列出每种选项组合：几局、平均 FPS、1% Low（括号里是最低到最高）、0.1% Low，都是中位数。例如开 `--eco` 和不开各玩几局，就能直接看出有没有差别，不用专门测。

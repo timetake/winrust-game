@@ -256,6 +256,7 @@ pub fn history(old: &str, new: &str, keep: usize) -> String {
 /// least half of them, most often first: firmer ground for `--eco-list` than a single game.
 pub fn summary(hist: &str) -> Vec<String> {
     let mut out = busy(hist);
+    out.extend(frames_by_options(hist));
     // alpha.80: the DPC + interrupt line of each game (alpha.79 on), across the games that have one
     let v: Vec<(f64, f64)> = hist
         .lines()
@@ -466,6 +467,52 @@ pub fn cpu_sets(buf: &[u8]) -> (Vec<u32>, usize, usize) {
     (e, sets.len() - n, n)
 }
 
+/// alpha.151: the A/B that normal play gives. For each game in session-history.txt, its sessions grouped by the options
+/// they ran with (the `options:` line), each group with how many sessions and the median average FPS, 1% low and 0.1% low
+/// of their frames lines, and the 1% low's range so a difference smaller than the spread is not read as a gain.
+pub fn frames_by_options(hist: &str) -> Vec<String> {
+    // (game, options, avg, low1, low01)
+    let mut rows: Vec<(String, String, f64, f64, f64)> = vec![];
+    for block in hist.split("== ").skip(1) {
+        let game = block.lines().next().unwrap_or("").split(' ').nth(2).unwrap_or("").to_owned();
+        let opts = block.lines().find_map(|l| l.strip_prefix("options: ")).unwrap_or("(not recorded)").trim().to_owned();
+        let Some(f) = block.lines().find_map(|l| l.strip_prefix("frames (DXGI events): ")) else { continue };
+        let num = |key: &str| f.split(key).nth(1)?.split(" fps").next()?.trim().parse::<f64>().ok();
+        if let (Some(a), Some(l1), Some(l01)) = (num("average "), num("1% low "), num("0.1% low ")) {
+            rows.push((game, opts, a, l1, l01));
+        }
+    }
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let mut out = vec![];
+    let mut games: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    games.dedup();
+    games.sort_unstable();
+    games.dedup();
+    for g in games {
+        out.push(format!("frames of {g} by session options (DXGI events, median over sessions):"));
+        let mut opts: Vec<&str> = rows.iter().filter(|r| r.0 == g).map(|r| r.1.as_str()).collect();
+        opts.sort_unstable();
+        opts.dedup();
+        for o in opts {
+            let v: Vec<&(String, String, f64, f64, f64)> = rows.iter().filter(|r| r.0 == g && r.1 == o).collect();
+            let l1: Vec<f64> = v.iter().map(|r| r.3).collect();
+            out.push(format!(
+                "  {o}: {} session(s), average {:.1} fps, 1% low {:.1} fps ({:.1} to {:.1}), 0.1% low {:.1} fps",
+                v.len(),
+                median(v.iter().map(|r| r.2).collect()),
+                median(l1.clone()),
+                l1.iter().cloned().fold(f64::MAX, f64::min),
+                l1.iter().cloned().fold(0.0, f64::max),
+                median(v.iter().map(|r| r.4).collect())
+            ));
+        }
+    }
+    out
+}
+
 /// alpha.150: the game's frame times over the whole session, from DXGI's Present events (no PresentMon), as one report
 /// line; `None` with the reason when there are none. The same numbers as `rs-bench frames`, so sessions can be compared
 /// across the history without a separate test.
@@ -482,6 +529,25 @@ pub fn frames_line(ms: Result<Vec<f64>, String>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn frames_grouped_by_options() {
+        use super::*;
+        let f = |a: f64, l: f64| {
+            format!("frames (DXGI events): 500 frames, average {a:.1} fps, 1% low {l:.1} fps, 0.1% low 50.0 fps, p99 9.00 ms, 0 stutters")
+        };
+        let h = format!(
+            "== 2026-12-23 20:00 val.exe\r\noptions: eco true\r\n{}\r\n== 2026-12-22 20:00 val.exe\r\noptions: eco false\r\n{}\r\n== 2026-12-21 20:00 val.exe\r\noptions: eco true\r\n{}\r\n== 2026-12-20 20:00 val.exe\r\nbackground CPU over 5 s\r\n",
+            f(240.0, 150.0),
+            f(230.0, 120.0),
+            f(250.0, 160.0)
+        );
+        let o = frames_by_options(&h);
+        assert_eq!(o[0], "frames of val.exe by session options (DXGI events, median over sessions):");
+        assert_eq!(o[1], "  eco false: 1 session(s), average 230.0 fps, 1% low 120.0 fps (120.0 to 120.0), 0.1% low 50.0 fps");
+        assert_eq!(o[2], "  eco true: 2 session(s), average 250.0 fps, 1% low 160.0 fps (150.0 to 160.0), 0.1% low 50.0 fps");
+        assert_eq!(o.len(), 3);
+    }
+
     #[test]
     fn frames_report_line() {
         use super::*;

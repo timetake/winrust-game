@@ -593,6 +593,13 @@ mod win {
             std::thread::sleep(TICK);
         }
         let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
+        // alpha.151: what this session ran with, so `history` can compare frame times between option sets
+        lines.push(format!(
+            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}",
+            o.ecores,
+            if o.listed.is_empty() { "none".to_string() } else { o.listed.join(",") },
+            s.display
+        ));
         lines.extend(interrupts(&cores0, &cores()));
         lines.push(system_line(sys0, system()));
         lines.push(power_line(&plan0, &power_plan()));

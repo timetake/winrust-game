@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.151
+
+- 正常玩就是 A/B：每局报告多一行 `options:`（这局开了哪些选项），`rs-session history` 按游戏、按选项分组，给出每组几局、平均 FPS、1% Low（和最低到最高）、0.1% Low 的中位数。差别小于同一组里 1% Low 的波动就不算提升。标注：已实现，CI 验证分组和中位数；你电脑上的结论要实机数据。
+
 ## 2.0.0-alpha.150
 
 - 每局游戏自动记帧时间：`rs-session` 开着时（`rs-session auto` 也一样）顺便读游戏自己的 DXGI Present 事件，结束时在 session-report.txt 和 session-history.txt 里多一行：帧数、平均 FPS、1% Low、0.1% Low、P99、卡顿次数。你正常玩就会攒下数据，不用专门测；开不同选项的几局可以在 history 里直接比。需要管理员权限，没有时这一行写 not measured。只读事件，不碰游戏进程和反作弊。ETW 部分移进 src/present.rs，`rs-bench present` 共用。标注：已实现；你电脑上的数字要实机确认。
