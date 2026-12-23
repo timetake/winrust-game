@@ -676,6 +676,7 @@ pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)]) -> 
             _ => continue,
         };
         let (Some(wanted), Some("%%1058" | "1058")) = (wanted, err.map(str::trim)) else { continue };
+        // alpha.178: a display name with no service of that name here (deleted since): kept as it is, marked below
         let key = names.iter().find(|n| n.1 == wanted || n.0.eq_ignore_ascii_case(wanted)).map_or(wanted, |n| n.0.as_str());
         match seen.iter_mut().find(|s| s.0.eq_ignore_ascii_case(key)) {
             Some(s) => s.1 += 1,
@@ -693,10 +694,13 @@ pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)]) -> 
     seen.iter()
         .map(|(k, n, by)| {
             let group = GROUPS.iter().find(|g| g.services.iter().any(|x| x.eq_ignore_ascii_case(k)));
-            format!(
-                "{k} ({}): asked for {n} time(s) while disabled{by}; to add it back, from the other Windows: rs-vhd group vhd on {k} --yes",
-                group.map_or("not in a WinRust group", |g| g.name)
-            )
+            // a service key has no spaces; a name with spaces is a display name the log kept for a service gone since
+            let back = if k.contains(' ') {
+                "no service of that name on this Windows now (removed since?)".to_string()
+            } else {
+                format!("to add it back, from the other Windows: rs-vhd group vhd on {k} --yes")
+            };
+            format!("{k} ({}): asked for {n} time(s) while disabled{by}; {back}", group.map_or("not in a WinRust group", |g| g.name))
         })
         .collect()
 }
@@ -962,6 +966,10 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         );
         assert_eq!(a.len(), 1);
         assert!(a[0].starts_with("Spooler (printing): asked for 2 time(s) while disabled"), "{}", a[0]);
+        assert!(
+            asked_for(&[ev(7000, &["Gone Service", "%%1058"])], &[])[0]
+                .ends_with("no service of that name on this Windows now (removed since?)")
+        );
         let c = asked_for(&[ev(10005, &["1058", "BITS", "", "{4991D34B-80A1-4291-83B6-3328366B9097}"])], &[]);
         assert_eq!(
             c,
