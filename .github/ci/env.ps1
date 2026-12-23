@@ -99,6 +99,9 @@ if (-not $s1.settings) { throw 'rust-settings.exe missing after install' }
 if (($s1.policies -split ';' | Where-Object { $_ -notmatch '=0$' })) { throw "policies after install: $($s1.policies)" }
 $rec = Get-Content $record
 Write-Host "record: $($rec -join ' | ')"
+# alpha.156: the measuring task (rs-session auto at sign-in, highest rights) is registered, recorded and already running
+if (-not ($rec -contains 'measure') -or -not (Get-ScheduledTask -TaskPath '\WinRust Game\' -TaskName 'session auto' -ErrorAction SilentlyContinue)) { throw 'install: no measuring task' }
+Wait 'rs-session auto running' { (Count rs-session) -ge 1 } 30
 $b1 = Bench 'whole environment' env-installed.json
 
 $code = Env @('install', 'recommended', '--yes') env-again.txt
@@ -116,6 +119,8 @@ $t = [Diagnostics.Stopwatch]::StartNew()
 $code = Env @('restore', '--yes') env-restore.txt
 $restoreSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "rs-env restore exited with $code" }
+if (Get-ScheduledTask -TaskPath '\WinRust Game\' -TaskName 'session auto' -ErrorAction SilentlyContinue) { throw 'restore left the measuring task' }
+Wait 'rs-session auto ended' { (Count rs-session) -eq 0 } 30
 try { Wait 'Explorer back, WinRust shell gone' { (Count explorer) -ge 1 -and (Count topbar) -eq 0 -and (Count rs-shell) -eq 0 } 90 }
 catch {
   Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { Write-Host "explorer: $($_.CommandLine)" }

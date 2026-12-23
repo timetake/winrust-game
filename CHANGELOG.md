@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.156
+
+- 装上就开始攒数据：`rs-env install` 最后一步登记一个登录时运行的计划任务（`\WinRust Game\session auto`，最高权限），跑 `rs-session auto`，只测量、不改设置：每局的帧时间、拉伸时的切屏记录、没人用电脑时的空闲排序都自动记下，`rs-session history` 一条命令看结论。`rs-env restore` 第一步就删掉这个任务；不想要就加 `--no-measure`。CI 验证：装上后任务在、rs-session 在跑，还原后都没了，其他服务、任务、策略和装之前一样。标注：已实现；数据要你在自己电脑上正常用才会有。
+
 ## 2.0.0-alpha.155
 
 - `rs-session history` 一次给出正常玩攒下的全部结论：按选项分组的帧时间（alpha.151）、拉伸会话里副屏黑过几局（alpha.152）、最近一次空闲快照的 M5 候选（alpha.153）。M5 的“不是 Windows”名单加 dockerd、provjobd（CI 镜像才有）。标注：已实现，CI 验证汇总；结论要你电脑上的数据。

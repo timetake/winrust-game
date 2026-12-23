@@ -54,3 +54,7 @@ rs-env restore --yes               全部还原（只还原 rs-env 自己装的�
 3. `rs-bench idle 60 --env physical --label 整套 --out b.json`，`rs-bench diff a.json b.json`
 4. 正常用一会儿桌面：开始菜单、文件夹、Ctrl+Shift+Esc、Win+I；再进一局 Valorant 看 Vanguard
 5. `rs-env restore --yes`，重启，`rs-bench idle 60 --env physical --label 还原后 --out c.json`，应回到接近 a.json
+
+## alpha.156：装上就自动测量
+
+`rs-env install` 的最后一步是登记计划任务 `\WinRust Game\session auto`：每次登录以最高权限启动 `rs-session auto`，只测量（帧时间、切屏、空闲排序），不改任何设置。想看结论：`rs-session history`。`rs-env restore` 第一步删掉它；不要这一步：`rs-env install --no-measure`。

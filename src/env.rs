@@ -26,16 +26,26 @@ pub const TABLE: [&str; 5] = ["rust-search", "rtaskmgr-win32", "topbar", "rust-e
 pub enum Step {
     Tune(Tier),
     Plugin(&'static str),
+    /// alpha.156: a sign-in task that runs `rs-session auto` (measure only), so frame times, the display watch and the
+    /// idle ranking build up from normal play; undone first by restore
+    Measure,
 }
+
+/// alpha.156: the scheduled task of `Step::Measure`.
+pub const MEASURE_TASK: &str = r"\WinRust Game\session auto";
 
 impl Step {
     pub fn line(self) -> String {
         match self {
             Step::Tune(t) => format!("tune {}", t.name()),
             Step::Plugin(p) => format!("plugin {p}"),
+            Step::Measure => "measure".into(),
         }
     }
     fn parse(l: &str) -> Option<Step> {
+        if l.trim() == "measure" {
+            return Some(Step::Measure);
+        }
         match l.trim().split_once(' ')? {
             ("tune", t) => Tier::parse(t).map(Step::Tune),
             ("plugin", p) => TABLE.iter().find(|&&x| x == p).map(|&x| Step::Plugin(x)),
@@ -46,7 +56,7 @@ impl Step {
 
 /// What `install` does: rs-tune first (unless it already has changes of its own, which stay its own), then each plugin
 /// that is not installed yet. A plugin that was already there is left to whoever installed it.
-pub fn plan(tier: Option<Tier>, search: bool, installed: &[String], tune_in_use: bool) -> Vec<Step> {
+pub fn plan(tier: Option<Tier>, search: bool, installed: &[String], tune_in_use: bool, measure: bool) -> Vec<Step> {
     let mut v = vec![];
     if let Some(t) = tier.filter(|_| !tune_in_use) {
         v.push(Step::Tune(t));
@@ -55,6 +65,9 @@ pub fn plan(tier: Option<Tier>, search: bool, installed: &[String], tune_in_use:
         if (p != "rust-search" || search) && !installed.iter().any(|x| x == p) {
             v.push(Step::Plugin(p));
         }
+    }
+    if measure {
+        v.push(Step::Measure);
     }
     v
 }
@@ -67,7 +80,8 @@ pub fn parse_state(text: &str) -> Result<Vec<Step>, usize> {
 /// Reverse of install: plugins in reverse table order, then rs-tune (both may set PcaSvc and the like, and each journal
 /// holds the value from before its own change).
 pub fn undo_order(done: &[Step]) -> Vec<Step> {
-    let mut v: Vec<Step> = TABLE.iter().rev().filter(|&&p| done.contains(&Step::Plugin(p))).map(|&p| Step::Plugin(p)).collect();
+    let mut v: Vec<Step> = done.iter().filter(|s| **s == Step::Measure).copied().collect();
+    v.extend::<Vec<Step>>(TABLE.iter().rev().filter(|&&p| done.contains(&Step::Plugin(p))).map(|&p| Step::Plugin(p)).collect());
     v.extend(done.iter().filter(|s| matches!(s, Step::Tune(_))).copied());
     v
 }
@@ -93,7 +107,7 @@ mod tests {
 
     #[test]
     fn plan_skips_what_is_there() {
-        let all = plan(Some(Tier::Recommended), false, &[], false);
+        let all = plan(Some(Tier::Recommended), false, &[], false, false);
         assert_eq!(
             all,
             [
@@ -104,22 +118,24 @@ mod tests {
                 Step::Plugin("rust-settings")
             ]
         );
-        let some = plan(Some(Tier::Safe), true, &["topbar".into()], true);
+        let some = plan(Some(Tier::Safe), true, &["topbar".into()], true, false);
         assert_eq!(
             some,
             [Step::Plugin("rust-search"), Step::Plugin("rtaskmgr-win32"), Step::Plugin("rust-explorer"), Step::Plugin("rust-settings")]
         );
-        assert_eq!(plan(None, false, &[], false).len(), 4);
+        assert_eq!(plan(None, false, &[], false, false).len(), 4);
+        assert_eq!(plan(None, false, &[], false, true).last(), Some(&Step::Measure));
     }
 
     #[test]
     fn state_round_trip_and_undo() {
-        let p = plan(Some(Tier::Aggressive), true, &[], false);
+        let p = plan(Some(Tier::Aggressive), true, &[], false, true);
         let text: String = p.iter().map(|s| s.line() + "\n").collect();
         assert_eq!(parse_state(&text).unwrap(), p);
+        assert_eq!(undo_order(&p)[0], Step::Measure);
         assert_eq!(parse_state("tune recommended\nplugin notepad\n"), Err(2));
         let u = undo_order(&p);
-        assert_eq!(u.first(), Some(&Step::Plugin("rust-settings")));
+        assert_eq!(u.get(1), Some(&Step::Plugin("rust-settings")));
         assert_eq!(u.last(), Some(&Step::Tune(Tier::Aggressive)));
         let i = |s: &str| u.iter().position(|x| *x == Step::Plugin(TABLE.iter().find(|&&t| t == s).unwrap()));
         assert!(i("rust-explorer") < i("topbar"));

@@ -109,7 +109,7 @@ mod win {
             }
             Some("install") => {
                 let tier = match args.get(1).map(String::as_str) {
-                    None | Some("--yes" | "--search" | "--winrust") => Some(Tier::Recommended),
+                    None | Some("--yes" | "--search" | "--winrust" | "--no-measure") => Some(Tier::Recommended),
                     Some("none") => None,
                     Some(t) => Some(Tier::parse(t).ok_or("tier: safe, recommended, aggressive or none")?),
                 };
@@ -119,7 +119,7 @@ mod win {
                 }
                 let have = installed(&wr)?;
                 let in_use = tune_in_use();
-                let steps = plan(tier, args.iter().any(|a| a == "--search"), &have, in_use);
+                let steps = plan(tier, args.iter().any(|a| a == "--search"), &have, in_use, !args.iter().any(|a| a == "--no-measure"));
                 if in_use && tier.is_some() {
                     println!("rs-tune already has changes of its own: left as they are, not applied again, not undone by rs-env");
                 }
@@ -147,6 +147,18 @@ mod win {
                 if !plugins.is_empty() {
                     plugins.iter().try_for_each(|p| record(Step::Plugin(p)))?;
                     run(&wr, &[&["install"], &plugins[..], &["--yes"]].concat())?;
+                }
+                // alpha.156: the measuring task last, so nothing it starts can see a half-installed shell
+                if steps.contains(&Step::Measure) {
+                    record(Step::Measure)?;
+                    let exe = here("rs-session.exe");
+                    if !exe.exists() {
+                        return Err("rs-session.exe not found next to rs-env.exe".into());
+                    }
+                    let tr = format!("\"{}\" auto", exe.display());
+                    let task = winrust_game::env::MEASURE_TASK;
+                    run(&PathBuf::from("schtasks.exe"), &["/create", "/tn", task, "/tr", &tr, "/sc", "onlogon", "/rl", "highest", "/f"])?;
+                    let _ = run(&PathBuf::from("schtasks.exe"), &["/run", "/tn", task]);
                 }
                 let after = check(&tune);
                 println!("installed. Sign out and in once (the shell starts at sign-in); undo everything: rs-env restore --yes");
@@ -183,6 +195,13 @@ mod win {
                     let r = match s {
                         Step::Tune(_) => run(&tune_exe()?, &["restore"]),
                         Step::Plugin(p) => run(&winrust(args)?, &["uninstall", p]),
+                        Step::Measure => {
+                            let task = winrust_game::env::MEASURE_TASK;
+                            let _ = Command::new("schtasks.exe").args(["/end", "/tn", task]).output();
+                            let gone =
+                                Command::new("schtasks.exe").args(["/query", "/tn", task]).output().is_ok_and(|o| !o.status.success());
+                            if gone { Ok(()) } else { run(&PathBuf::from("schtasks.exe"), &["/delete", "/tn", task, "/f"]) }
+                        }
                     };
                     if let Err(e) = r {
                         failed.push(e);
@@ -201,7 +220,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-env status | install [safe|recommended|aggressive|none] [--search] [--winrust <exe>] [--yes] | restore [--yes] | firstlogon [tier] [--search] [--winrust <exe>]"
+                    "usage: rs-env status | install [safe|recommended|aggressive|none] [--search] [--no-measure] [--winrust <exe>] [--yes] | restore [--yes] | firstlogon [tier] [--search] [--winrust <exe>]"
                 );
                 return Ok(2);
             }
