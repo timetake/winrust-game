@@ -35,6 +35,8 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
      abtest compare stock winrust    写 ab-report.txt 和 ab-report.zip，把 zip、switch-report.zip 和手机录像发我
    帧时间、1% Low、0.1% Low、DPC/ISR、回放损耗、Alt+Tab 的数字只有在你的电脑上测出来才算数，CI 通过不代表性能变好。
 
+   截图：rs-replay shot（录着时也可按 Ctrl+Alt+F11），不用开 Game Bar
+
 5. 卸载
    方式 A：rs-env restore --yes      按安装的反顺序撤销，之后重启
    方式 B：rs-vhd remove --yes       删除启动菜单项和 VHDX 文件，别的不动
@@ -44,6 +46,7 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
 
 6. 平时看结果（不用专门测）
      rs-session history               每个游戏的帧时间、1% Low，按选项分组对比（范围不重叠才算真差别）；
-                                      副屏黑没黑、Alt+Tab 多久；空闲时哪些进程值得替换；被关掉但有程序要用的服务
+                                      副屏黑没黑、Alt+Tab 多久；独占全屏和窗口化全屏分开比；DWM 和最慢的驱动（DPC）；
+                                      空闲时哪些进程值得替换；被关掉但有程序要用的服务
 
 说明文档：physical-tests.md（实体机测试的完整顺序）。
