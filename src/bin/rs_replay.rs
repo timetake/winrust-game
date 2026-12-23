@@ -970,7 +970,7 @@ mod win {
                 px[y * w * 4..(y + 1) * w * 4].copy_from_slice(row);
             }
             c.ctx.Unmap(&st, 0);
-            px.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+            (3..px.len()).step_by(4).for_each(|i| px[i] = 255);
             Ok(px)
         }
     }
