@@ -298,6 +298,7 @@ pub fn history(old: &str, new: &str, keep: usize) -> String {
 pub fn summary(hist: &str) -> Vec<String> {
     let mut out = busy(hist);
     out.extend(frames_by_options(hist));
+    out.extend(frames_by_option_key(hist));
     // alpha.155: the second-screen verdicts of the stretched sessions (alpha.152 on)
     let screens: Vec<&str> = hist.lines().filter_map(|l| l.strip_prefix("display: second screen: ")).collect();
     let (black, kept) =
@@ -583,6 +584,75 @@ pub fn watch_lines(log: &str) -> Vec<String> {
     }
 }
 
+/// alpha.189: one option at a time, the other options mixed: a game's sessions split by the value of one key of the
+/// options line (replay, game-mode, eco, ...), each value against the most played one, when both have at least 3
+/// sessions. More sessions per side than whole option sets get, so a difference can show sooner; the other options are
+/// not held equal, and the line says so.
+/// (game, the options line as key/value pairs, 1% low)
+type KeyRow = (String, Vec<(String, String)>, f64);
+
+pub fn frames_by_option_key(hist: &str) -> Vec<String> {
+    let mut rows: Vec<KeyRow> = vec![];
+    for block in hist.split("== ").skip(1) {
+        let game = block.lines().next().unwrap_or("").split(' ').nth(2).unwrap_or("").to_owned();
+        let Some(opts) = block.lines().find_map(|l| l.strip_prefix("options: ")) else { continue };
+        let kv: Vec<(String, String)> =
+            opts.trim().split(", ").filter_map(|p| p.split_once(' ')).map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+        let Some(f) = block.lines().find_map(|l| l.strip_prefix("frames (DXGI events): ")) else { continue };
+        if let Some(l1) = f.split("1% low ").nth(1).and_then(|r| r.split(" fps").next()?.trim().parse::<f64>().ok()) {
+            rows.push((game, kv, l1));
+        }
+    }
+    let mut out = vec![];
+    let mut games: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    games.sort_unstable();
+    games.dedup();
+    for g in games {
+        let mine: Vec<&KeyRow> = rows.iter().filter(|r| r.0 == g).collect();
+        let mut keys: Vec<&str> = mine.iter().flat_map(|r| r.1.iter().map(|x| x.0.as_str())).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        for k in keys {
+            // value -> 1% lows of the sessions with it
+            let mut by: Vec<(&str, Vec<f64>)> = vec![];
+            for r in &mine {
+                if let Some(v) = r.1.iter().find(|x| x.0 == k).map(|x| x.1.as_str()) {
+                    match by.iter_mut().find(|b| b.0 == v) {
+                        Some(b) => b.1.push(r.2),
+                        None => by.push((v, vec![r.2])),
+                    }
+                }
+            }
+            by.retain(|b| b.1.len() >= 3);
+            if by.len() < 2 {
+                continue;
+            }
+            by.iter_mut().for_each(|b| b.1.sort_by(f64::total_cmp));
+            let base = by.iter().max_by_key(|b| b.1.len()).cloned().unwrap();
+            for x in by.iter().filter(|b| b.0 != base.0) {
+                let (mx, mb) = (x.1[x.1.len() / 2], base.1[base.1.len() / 2]);
+                let apart = x.1[0] > base.1[base.1.len() - 1] || x.1[x.1.len() - 1] < base.1[0];
+                let c = (1..=x.1.len()).fold(1.0, |c, i| c * (base.1.len() + i) as f64 / i as f64);
+                let chance = (c / 2.0).round();
+                out.push(format!(
+                    "{g}, {k} {} against {k} {} ({} vs {} sessions, other options mixed): 1% low {:+.1}% ({})",
+                    x.0,
+                    base.0,
+                    x.1.len(),
+                    base.1.len(),
+                    (mx - mb) / mb.max(0.001) * 100.0,
+                    match (apart, chance >= 20.0) {
+                        (true, true) => format!("outside the spread: a real difference, by chance only 1 in {chance}"),
+                        (true, false) => format!("outside the spread, but by chance 1 in {chance}: play more games each way"),
+                        _ => "within the spread: not shown to differ yet".into(),
+                    }
+                ));
+            }
+        }
+    }
+    out
+}
+
 /// alpha.151: the A/B that normal play gives. For each game in session-history.txt, its sessions grouped by the options
 /// they ran with (the `options:` line), each group with how many sessions and the median average FPS, 1% low and 0.1% low
 /// of their frames lines, and the 1% low's range so a difference smaller than the spread is not read as a gain.
@@ -711,6 +781,40 @@ mod tests {
             boot_line("{\n  \"boot_events\": 0,\n  \"recent_boot_ms\": []\n}"),
             "boot: Windows has no boot measurement in its log yet"
         );
+    }
+
+    #[test]
+    fn one_option_at_a_time() {
+        let f = |l: f64| {
+            format!("frames (DXGI events): 900 frames, average 200.0 fps, 1% low {l:.1} fps, 0.1% low 100.0 fps, p99 5.00 ms, 0 stutters")
+        };
+        let mut h = String::new();
+        for (i, (mode, eco, l)) in [
+            ("exclusive", "false", 150.0),
+            ("exclusive", "true", 152.0),
+            ("exclusive", "false", 151.0),
+            ("windowed-fullscreen", "true", 140.0),
+            ("windowed-fullscreen", "false", 141.0),
+            ("windowed-fullscreen", "true", 139.0),
+            ("exclusive", "true", 153.0),
+        ]
+        .iter()
+        .enumerate()
+        {
+            h += &format!("== 2026-12-{:02} 20:00 val.exe\r\noptions: eco {eco}, game-mode {mode}\r\n{}\r\n", 10 + i, f(*l));
+        }
+        let v = frames_by_option_key(&h);
+        let m: Vec<&String> = v.iter().filter(|l| l.contains("game-mode")).collect();
+        assert_eq!(m.len(), 1, "{v:?}");
+        assert!(
+            m[0].starts_with(
+                "val.exe, game-mode windowed-fullscreen against game-mode exclusive (3 vs 4 sessions, other options mixed): 1% low -"
+            ),
+            "{}",
+            m[0]
+        );
+        assert!(m[0].ends_with("(outside the spread, but by chance 1 in 18: play more games each way)"), "{}", m[0]);
+        assert!(v.iter().any(|l| l.contains(", eco ") && l.contains("within the spread")), "{v:?}");
     }
 
     #[test]
