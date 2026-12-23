@@ -329,6 +329,18 @@ $code = V @('group', "$PWD\img", 'off', 'all', '--yes') vhd-group-all.txt
 if ($code) { throw "group off all exited with $code" }
 $nAll = @(Get-Content img\Windows\WinRust\groups.txt).Count
 if ($nAll -lt 10) { throw "group off all: only $nAll in the record" }
+# alpha.175: what the minimal start leaves, on this copy of the VM's own Windows: services by start type before and
+# after, and the dependency check: an automatic service that needs a turned-off one would fail at every boot
+reg load HKLM\CHK_ALL "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
+$svcAfter = @{}; $deps = @{}
+Get-ChildItem HKLM:\CHK_ALL\ControlSet001\Services | Where-Object { $null -ne $_.GetValue('Type') -and ($_.GetValue('Type') -band 0x30) } | ForEach-Object { $svcAfter[$_.PSChildName] = $_.GetValue('Start'); $deps[$_.PSChildName] = @($_.GetValue('DependOnService')) }
+[gc]::Collect(); reg unload HKLM\CHK_ALL | Out-Null
+$count = { param($h, $v) @($h.Keys | Where-Object { $svcAfter.ContainsKey($_) -and $h[$_] -eq $v }).Count }
+$auto0 = & $count $before 2; $auto1 = & $count $svcAfter 2; $dis0 = & $count $before 4; $dis1 = & $count $svcAfter 4
+$broken = @($svcAfter.Keys | Where-Object { $svcAfter[$_] -eq 2 } | ForEach-Object { $n = $_; $deps[$n] | Where-Object { $_ -and $svcAfter[$_] -eq 4 } | ForEach-Object { "$n needs $_" } })
+$minLine = "minimal start on this VM's Windows (alpha.175, a copy of its hives): automatic services $auto0 -> $auto1, disabled $dis0 -> $dis1; automatic services that need a turned-off one: $(if ($broken) { $broken -join ', ' } else { 'none' })"
+Write-Host $minLine
+# first look: reported, not failed, until the list is known (alpha.175)
 $code = V @('group', "$PWD\img", 'on', 'all', '--yes') vhd-group-all-on.txt
 if ($code -or (Get-Content img\Windows\WinRust\groups.txt -Raw)) { throw "group on all exited with $code or left the record non-empty" }
 reg load HKLM\CHK_ALL "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
@@ -339,6 +351,7 @@ Write-Host "group off all / on all: $nAll service(s) off, every Start back as it
 if ((Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\vmicheartbeat -Name Start).Start -ne $live -or (Test-Path HKLM:\WRG_GRP)) { throw 'group changed the running system or left the hive loaded' }
 $grpLine = "group (M3): hyperv-guest $($rec.Count) service(s) off in the offline copy, one put back alone, then the rest; running system unchanged"
 Write-Host $grpLine
+Add-Content $env:GITHUB_STEP_SUMMARY $minLine
 
 # alpha.109 (M1): the inventory of this VM's Windows: DISM lists and every service and driver with its dependencies
 $code = V @('inventory', '--out', 'vhd-inventory.json') vhd-inventory.txt
