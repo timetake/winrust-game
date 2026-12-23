@@ -9,7 +9,7 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
    KIT.txt 里有每个程序的 SHA-256，可以用 certutil -hashfile rs-bench.exe SHA256 核对。
 
 2. 先测原版 Windows 11（只测量，不改系统）
-   PresentMon 命令行版放进同一个文件夹，Valorant 开着：
+   Valorant 开着（PresentMon 可以不放：alpha.154 起没有它就直接读 DXGI 事件）：
      abtest stock          空闲 1 分钟，然后 3 次不录、1 次只测 DPC、3 次开着回放录，每次到同一路线起点按任意键
      switchtest            双屏 4:3 切屏：对照、拉伸、保持比例三段，每段 Alt+Tab 5 次，手机同时拍两块屏
    只想要空闲对比：abtest stock 0

@@ -156,7 +156,7 @@ fn main() {
                 .unwrap_or_else(|| fail("no Direct3D program presented a frame during the trace"));
             let s = frame_stats(&ms).unwrap_or_else(|| fail("fewer than 10 frames"));
             let exe = winrust_common::proc::list().into_iter().find(|p| p.0 == pid).map_or(format!("pid {pid}"), |p| p.1);
-            let j = format!(
+            let mut j = format!(
                 "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"frames\",\n  \"source\": \"etw-dxgi\",\n  \"app\": {},\n  \"pid\": {pid},\n  \"seconds\": {secs},\n  \"events_lost\": {lost},\n  \"frames\": {},\n  \"avg_fps\": {:.1},\n  \"low1_fps\": {:.1},\n  \"low01_fps\": {:.1},\n  \"p50_ms\": {:.2},\n  \"p99_ms\": {:.2},\n  \"stdev_ms\": {:.2},\n  \"stutters\": {}\n}}",
                 env!("CARGO_PKG_VERSION"),
                 js(&exe),
@@ -169,6 +169,13 @@ fn main() {
                 s.stdev_ms,
                 s.stutters
             );
+            if args.iter().any(|a| a == "--plan-now") {
+                j = j.replacen(
+                    "\"kind\": \"frames\",\n",
+                    &format!("\"kind\": \"frames\",\n  \"power_plan\": {},\n", js(&sys::power_plan())),
+                    1,
+                );
+            }
             emit(&j, &args);
         }
         // alpha.148: add-on-demand on a minimal image; read-only

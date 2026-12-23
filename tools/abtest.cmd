@@ -7,7 +7,7 @@ rem One side: 1) the idle machine (rs-bench all: boot, idle use, DPC/interrupts,
 rem the anti-cheat prerequisites and the displays; 2) N PresentMon runs of the game without recording; 3) N runs while
 rem rs-replay records, plus one run that traces DPC/ISR run times and memory paging only. Every run: same route, same settings, about the same moment in the game.
 rem   abtest <side> [runs] [game.exe] [seconds]   defaults: 3 runs, VALORANT-Win64-Shipping.exe, 60 s; 0 runs = idle only
-rem Needs frames.cmd and PresentMon next to it (as in the kit). WINRUST_IDLE sets the idle seconds (default 60).
+rem Needs frames.cmd next to it (as in the kit); PresentMon is optional from alpha.154 (DXGI events otherwise). WINRUST_IDLE sets the idle seconds (default 60).
 setlocal
 cd /d "%~dp0"
 if /i "%~1"=="compare" goto compare
@@ -54,7 +54,7 @@ exit /b 0
 :play
 echo   run %1 (recording %2): get into the game on the same route, then press any key here
 pause > nul
-call frames.cmd "ab-%side%\%2%1" "%app%" %secs% > nul || (echo   frames.cmd failed: is PresentMon next to it and the game running?& exit /b 1)
+call frames.cmd "ab-%side%\%2%1" "%app%" %secs% > nul || (echo   frames.cmd failed: is the game running, and the prompt an administrator one?& exit /b 1)
 echo   run %1 (recording %2): saved frames\ab-%side%\%2%1.json
 exit /b 0
 

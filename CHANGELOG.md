@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.154
+
+- 测试包不再需要下载 PresentMon：frames.cmd（abtest 也经它）找不到 PresentMon 时改用 `rs-bench present`，结果是同样的 JSON，baseline.cmd 和 `rs-bench ab` 照常比较；`present` 也支持 `--plan-now`（把电源计划写进结果）。找得到 PresentMon 时仍用它（多显示模式和显示延迟两列）。标注：已实现；CI 验证 present 本身，脚本路径要实机跑。
+
 ## 2.0.0-alpha.153
 
 - Rust 替换要的数据也自动攒：`rs-session auto` 在等游戏时，如果 10 分钟没人碰电脑，每 20 小时测一次 60 秒空闲（rs-bench idle），写 idle-auto.json，并把 M5 排序写进 idle-rank.txt（就是 `rs-bench rank` 的结果，末尾“candidates left”就是值得换掉的程序）。只读。`--idle-after` 和 `--idle-secs` 可以改这两个时间。CI 验证：没人碰的虚拟机上 auto 自己测了一次并排了序。标注：已实现；你电脑上的名单要实机数据。
