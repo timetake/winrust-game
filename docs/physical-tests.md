@@ -7,6 +7,8 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 `KIT.txt` 里有版本和每个文件的 SHA-256。不用自己构建 WinRust。
 都不碰 Vanguard、VBS、内存完整性、安全启动。
 
+**alpha.149 起不装 PresentMon 也能测帧时间**：管理员终端 `rs-bench present 60 --app VALORANT-Win64-Shipping.exe --out frames\a1.json`，输出和 `frames` 一样，`rs-bench ab` 照样能比。
+
 **第一次先做套件里的 FIRST-TEST.txt**（alpha.139）：约 30 分钟，空闲读数和 rank、双屏 4:3 切屏、回放，只测量、不安装。下面是完整清单。
 
 ## 原版 Win11 对 WinRust：三条命令（alpha.105）

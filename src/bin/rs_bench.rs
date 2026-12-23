@@ -6,6 +6,8 @@
 //! `rs-bench targets <stock-dir> <new-dir>`                                   METRICS.md idle targets met or not, from two `all` folders
 //! `rs-bench ab a1.csv a2.csv .. vs b1.csv b2.csv .. [--app game.exe] [--replay]`  A/B over repeated PresentMon runs (or frames JSONs):
 //!     means, spread, and whether the change is bigger than the spread
+//! `rs-bench present [seconds] [--app game.exe] [--out file]`               (alpha.149) frame times from DXGI's own Present events,
+//!     no PresentMon needed (administrator): the same JSON as `frames`, for `ab`; without --app, the program that presented most
 //! `rs-bench asked [events.xml]`                                             (alpha.148) turned-off services something tried to start,
 //!     from the System log, each with its group and the command that adds it back (add-on-demand on a minimal image)
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
@@ -138,6 +140,35 @@ fn main() {
         }
         // M5 (alpha.114): programs by memory and idle CPU, each marked stays / shell / service host / candidate
         Some("rank") if args.len() >= 2 => rank(&read(&args[1])).iter().for_each(|l| println!("{l}")),
+        // alpha.149: frame times from DXGI's own events, no PresentMon; the same JSON as `frames`
+        #[cfg(windows)]
+        Some("present") => {
+            let secs = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(60u64);
+            let app = opt(&args, "--app");
+            let want: Vec<u32> = app.as_deref().map_or(vec![], winrust_common::proc::pids);
+            if app.is_some() && want.is_empty() {
+                fail(&format!("{} is not running", app.as_deref().unwrap_or("")));
+            }
+            let (ev, freq, lost) = sys::presents(secs).unwrap_or_else(|e| fail(&e));
+            let (pid, ms) = winrust_game::bench::present_intervals(&ev, freq, &want)
+                .unwrap_or_else(|| fail("no Direct3D program presented a frame during the trace"));
+            let s = frame_stats(&ms).unwrap_or_else(|| fail("fewer than 10 frames"));
+            let exe = winrust_common::proc::list().into_iter().find(|p| p.0 == pid).map_or(format!("pid {pid}"), |p| p.1);
+            let j = format!(
+                "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"frames\",\n  \"source\": \"etw-dxgi\",\n  \"app\": {},\n  \"pid\": {pid},\n  \"seconds\": {secs},\n  \"events_lost\": {lost},\n  \"frames\": {},\n  \"avg_fps\": {:.1},\n  \"low1_fps\": {:.1},\n  \"low01_fps\": {:.1},\n  \"p50_ms\": {:.2},\n  \"p99_ms\": {:.2},\n  \"stdev_ms\": {:.2},\n  \"stutters\": {}\n}}",
+                env!("CARGO_PKG_VERSION"),
+                js(&exe),
+                s.frames,
+                s.avg_fps,
+                s.low1_fps,
+                s.low01_fps,
+                s.p50_ms,
+                s.p99_ms,
+                s.stdev_ms,
+                s.stutters
+            );
+            emit(&j, &args);
+        }
         // alpha.148: add-on-demand on a minimal image; read-only
         #[cfg(windows)]
         Some("asked") => {
@@ -786,6 +817,78 @@ mod sys {
 
     // DPC and ISR events land here from the trace thread: (is ISR, run time in QPC ticks, routine address)
     static SEEN: std::sync::Mutex<Vec<(bool, u64, u64)>> = std::sync::Mutex::new(Vec::new());
+
+    /// alpha.149: (process id, QPC time stamp) of every DXGI Present call seen by `presents`.
+    static PRESENTS: std::sync::Mutex<Vec<(u32, i64)>> = std::sync::Mutex::new(Vec::new());
+
+    unsafe extern "system" fn on_present(r: *mut windows_sys::Win32::System::Diagnostics::Etw::EVENT_RECORD) {
+        let h = unsafe { &(*r).EventHeader };
+        // Microsoft-Windows-DXGI, event 42: Present_Start (what PresentMon's MsBetweenPresents is measured between)
+        let g = h.ProviderId;
+        if (g.data1, g.data2, g.data3) == (0xca11c036, 0x0102, 0x4a2d) && h.EventDescriptor.Id == 42 {
+            PRESENTS.lock().unwrap().push((h.ProcessId, h.TimeStamp));
+        }
+    }
+
+    /// alpha.149: a user-mode trace of Microsoft-Windows-DXGI for `secs` seconds (administrator): every Present call with
+    /// its process and time, the QPC frequency, and how many events the trace lost.
+    pub type Presents = (Vec<(u32, i64)>, i64, u32);
+
+    pub fn presents(secs: u64) -> Result<Presents, String> {
+        use windows_sys::Win32::System::Diagnostics::Etw::*;
+        use windows_sys::Win32::System::Performance::QueryPerformanceFrequency;
+        const DXGI: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0xca11c036_0102_4a2d_a6ad_f03cfed5d3c9);
+        let mut name: Vec<u16> = "WinRustPresent".encode_utf16().chain([0]).collect();
+        let size = size_of::<EVENT_TRACE_PROPERTIES>() + name.len() * 2;
+        let mut buf = vec![0u64; size.div_ceil(8)];
+        let p = buf.as_mut_ptr() as *mut EVENT_TRACE_PROPERTIES;
+        let fresh = |p: *mut EVENT_TRACE_PROPERTIES| unsafe {
+            std::ptr::write_bytes(p as *mut u8, 0, size);
+            (*p).Wnode.BufferSize = size as u32;
+            (*p).LoggerNameOffset = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
+        };
+        unsafe {
+            fresh(p);
+            ControlTraceW(CONTROLTRACE_HANDLE { Value: 0 }, name.as_ptr(), p, EVENT_TRACE_CONTROL_STOP);
+            fresh(p);
+            (*p).Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+            (*p).Wnode.ClientContext = 1; // QueryPerformanceCounter time stamps
+            (*p).LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
+            (*p).BufferSize = 256;
+            (*p).MinimumBuffers = 16;
+            (*p).MaximumBuffers = 128;
+            (*p).FlushTimer = 1;
+            let mut h = CONTROLTRACE_HANDLE { Value: 0 };
+            match StartTraceW(&mut h, name.as_ptr(), p) {
+                0 => {}
+                5 => return Err("starting the trace was refused: run rs-bench from an administrator prompt".into()),
+                e => return Err(format!("starting the trace failed (error {e})")),
+            }
+            let e = EnableTraceEx2(h, &DXGI, EVENT_CONTROL_CODE_ENABLE_PROVIDER, TRACE_LEVEL_VERBOSE as u8, 0, 0, 0, null());
+            if e != 0 {
+                fresh(p);
+                ControlTraceW(h, null(), p, EVENT_TRACE_CONTROL_STOP);
+                return Err(format!("enabling the DXGI provider failed (error {e})"));
+            }
+            PRESENTS.lock().unwrap().clear();
+            let mut log: EVENT_TRACE_LOGFILEW = std::mem::zeroed();
+            log.LoggerName = name.as_mut_ptr();
+            log.Anonymous1.ProcessTraceMode =
+                PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
+            log.Anonymous2.EventRecordCallback = Some(on_present);
+            let t = OpenTraceW(&mut log);
+            let reader = std::thread::spawn(move || ProcessTrace(&t, 1, null(), null()));
+            std::thread::sleep(std::time::Duration::from_secs(secs));
+            fresh(p);
+            ControlTraceW(h, null(), p, EVENT_TRACE_CONTROL_STOP);
+            let lost = (*p).EventsLost + (*p).RealTimeBuffersLost;
+            let _ = reader.join();
+            CloseTrace(t);
+            let mut f = 0i64;
+            QueryPerformanceFrequency(&mut f);
+            Ok((std::mem::take(&mut *PRESENTS.lock().unwrap()), f, lost))
+        }
+    }
 
     unsafe extern "system" fn on_event(r: *mut windows_sys::Win32::System::Diagnostics::Etw::EVENT_RECORD) {
         // PerfInfo events (DPC class: 66 thread DPC, 68 DPC, 69 timer DPC; ISR class: 67); payload starts with

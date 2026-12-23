@@ -91,6 +91,25 @@ pub fn presentmon_modes(csv: &str, app: Option<&str>) -> Present {
 
 /// Frame times (ms) from a PresentMon CSV: `MsBetweenPresents` (1.x) or `FrameTime` (2.x), optionally for one
 /// application (exe name, case-insensitive).
+/// alpha.149: frame intervals without PresentMon, from DXGI's own Present events (rs-bench present): `presents` holds
+/// (process id, time stamp in QPC ticks) for every Present call, `freq` the QPC frequency, `want` the processes to keep
+/// (empty: the one that presented most). Returns that process and the milliseconds between its presents, the same
+/// quantity as PresentMon's MsBetweenPresents.
+pub fn present_intervals(presents: &[(u32, i64)], freq: i64, want: &[u32]) -> Option<(u32, Vec<f64>)> {
+    let mut counts: Vec<(u32, usize)> = vec![];
+    for (pid, _) in presents.iter().filter(|p| want.is_empty() || want.contains(&p.0)) {
+        match counts.iter_mut().find(|c| c.0 == *pid) {
+            Some(c) => c.1 += 1,
+            None => counts.push((*pid, 1)),
+        }
+    }
+    let pid = counts.iter().max_by_key(|c| c.1)?.0;
+    let mut t: Vec<i64> = presents.iter().filter(|p| p.0 == pid).map(|p| p.1).collect();
+    t.sort_unstable();
+    let ms = t.windows(2).map(|w| (w[1] - w[0]) as f64 * 1000.0 / freq.max(1) as f64).collect();
+    Some((pid, ms))
+}
+
 pub fn presentmon_frames(csv: &str, app: Option<&str>) -> Result<Vec<f64>, String> {
     let mut lines = csv.lines();
     let head: Vec<&str> = lines.next().ok_or("empty file")?.split(',').map(str::trim).collect();
@@ -1061,6 +1080,20 @@ pub fn rank(idle: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn present_events() {
+        use super::*;
+        // pid 7 every 10 ms (one 40 ms hitch), pid 9 twice; QPC at 10 MHz
+        let mut p: Vec<(u32, i64)> = (0..20).map(|i| (7, i * 100_000)).collect();
+        p.push((7, 19 * 100_000 + 400_000));
+        p.extend([(9, 5), (9, 10)]);
+        let (pid, ms) = present_intervals(&p, 10_000_000, &[]).unwrap();
+        assert_eq!((pid, ms.len()), (7, 20));
+        assert!((ms[0] - 10.0).abs() < 1e-9 && (ms[19] - 40.0).abs() < 1e-9);
+        assert_eq!(present_intervals(&p, 10_000_000, &[9]).unwrap().1, [0.0005]);
+        assert!(present_intervals(&p, 10_000_000, &[3]).is_none());
+    }
+
     #[test]
     fn services() {
         assert_eq!(

@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.149
+
+- 不用 PresentMon 也能测帧时间：`rs-bench present [秒] [--app 游戏.exe]`（管理员）直接读 DXGI 自己的 Present 事件（ETW，Microsoft-Windows-DXGI 事件 42），算出和 PresentMon 的 MsBetweenPresents 同一个量：平均 FPS、1% Low、0.1% Low、P99、卡顿次数，输出和 `rs-bench frames` 一样的 JSON，可以直接给 `rs-bench ab` 比。只算 DXGI（Direct3D 10/11/12 经 DXGI 交换链）的程序；没有 PresentMon 的显示模式和显示延迟列。CI 验证：一个每约 10 ms 出一帧的替身程序，帧数和 FPS 落在合理范围。标注：已实现；在你电脑上的数字要实机确认，CI 上的不是性能结果。
+
 ## 2.0.0-alpha.148
 
 - 按需加回（最小起步的另一半）：`rs-bench asked`（只读）从系统日志里找出“有程序要用、但已被关掉”的服务（服务控制管理器事件 7000、7001，原因是“已禁用”），列出属于哪一组、被要了几次、谁要的，以及加回去的那条命令。在 `group off all` 之后的镜像里用一段时间再跑一次，就知道该加回什么。CI 验证：建一个禁用的测试服务和一个依赖它的服务，启动后者，`asked` 认出前者。标注：已实现；在你电脑上用的结果要实机确认。

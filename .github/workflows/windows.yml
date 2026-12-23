@@ -239,6 +239,17 @@ jobs:
           sc.exe delete WrgAskedB | Out-Null; sc.exe delete WrgAskedA | Out-Null
           if ($LASTEXITCODE -or $ak -notmatch '(?m)^WrgAskedA \(not in a WinRust group\): asked for \d+ time\(s\) while disabled, needed by WinRust asked test B') { $ak; throw 'rs-bench asked' }
           "add-on-demand check: $($ak.Trim())" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.149: frame times from DXGI's own Present events, no PresentMon; a stand-in game presents every ~10 ms
+          cargo build --release --example present_test
+          if ($LASTEXITCODE) { throw 'build present_test' }
+          $pt = Start-Process target\release\examples\present_test.exe -ArgumentList '20' -PassThru -NoNewWindow -RedirectStandardOutput present-test.txt
+          Start-Sleep 3
+          $po = & $b present 8 --app present_test.exe --out present.json | Out-String
+          if ($LASTEXITCODE) { $po; throw 'rs-bench present' }
+          $pj = Get-Content present.json -Raw | ConvertFrom-Json
+          $pt.WaitForExit()
+          if ($pj.kind -ne 'frames' -or $pj.source -ne 'etw-dxgi' -or $pj.app -ne 'present_test.exe' -or $pj.frames -lt 200 -or $pj.avg_fps -lt 20 -or $pj.avg_fps -gt 200 -or $pj.low1_fps -gt $pj.avg_fps) { $pj | ConvertTo-Json; throw 'rs-bench present: implausible numbers' }
+          "present (DXGI events, stand-in game, CI VM, not a performance result): $($pj.frames) frames in 8 s, avg $($pj.avg_fps) fps, 1% low $($pj.low1_fps), lost $($pj.events_lost); $(Get-Content present-test.txt)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           # alpha.112: memory and hard page faults (PDH), one sample a second
           $mj = Get-Content allres\memory.json -Raw | ConvertFrom-Json
           if (-not ($mj.seconds -ge 5 -and $mj.available_min_mb -gt 100 -and $mj.committed_max_mb -gt 100 -and $mj.seconds_with_hard_faults -le $mj.seconds -and $mj.page_reads_per_s -ge 0)) { $mj | ConvertTo-Json; throw 'rs-bench memory: implausible numbers' }
