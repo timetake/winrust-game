@@ -294,8 +294,11 @@ pub fn js(s: &str) -> String {
 
 /// Processes that make up the desktop shell and search: the stock Windows 11 ones and WinRust's replacements.
 /// sihost, dwm and ctfmon are left out: they run with either shell.
-pub const SHELL: [&str; 14] = [
+pub const SHELL: [&str; 15] = [
     "explorer.exe",
+    // alpha.179: Windows 11 24H2's host of the quick settings panel ("Control Center Window"), started by Explorer's
+    // taskbar (Microsoft names it beside StartMenuExperienceHost in KB5072911)
+    "ShellHost.exe",
     "StartMenuExperienceHost.exe",
     "SearchHost.exe",
     "SearchIndexer.exe",
@@ -955,6 +958,8 @@ pub const STAYS: &[(&str, &str)] = &[
     ("vgtray.exe", "Vanguard's notification icon"),
     ("unsecapp.exe", "WMI callbacks to programs that asked for them"),
     ("LockApp.exe", "lock screen; suspended after sign-in"),
+    // alpha.179: seen on the CI VM's idle list
+    ("WMIADAP.exe", "WMI's performance-counter adapter: runs for a moment after counters change, then exits"),
 ];
 
 /// alpha.130: programs that only host something else; what runs inside decides, so the class is that of their parent
@@ -1429,6 +1434,9 @@ mod tests {
         assert_eq!(r[6], "candidates left (1): VendorTool.exe");
         assert_eq!(m5_class("runner.worker.exe"), "not Windows: GitHub Actions runner (CI only)");
         assert!(m5_class("smartscreen.exe").starts_with("stays: "));
+        assert!(m5_class("WMIADAP.exe").starts_with("stays: "));
+        assert!(is_shell("ShellHost.exe"));
+        assert!(m5_class("rs-bench.exe").starts_with("not Windows: "));
         assert!(m5_class("msedgewebview2.exe").starts_with("host: web view"));
         assert!(m5_class("PhoneExperienceHost.exe").starts_with("Store app in the background"));
         assert!(m5_class("vgtray.exe").starts_with("stays: Vanguard"));
