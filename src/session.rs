@@ -110,6 +110,35 @@ pub fn hog(cpu_delta: u64, tick_ms: u64) -> bool {
 /// One process at a moment: (pid, exe, creation time, user + kernel time), times in 100 ns units.
 pub type Snap = (u32, String, u64, u64);
 
+/// alpha.187: the boot times Windows itself measured (Diagnostics-Performance event 100, `rs-bench boot` JSON) as one
+/// history line, so a trimmed system's effect on boot shows from normal use.
+pub fn boot_line(json: &str) -> String {
+    let num = |k: &str| json.split(&format!("\"{k}\": ")).nth(1).and_then(|r| r.split([',', '\n']).next()?.trim().parse::<u64>().ok());
+    let recent: Vec<&str> = json
+        .split("\"recent_boot_ms\": [")
+        .nth(1)
+        .and_then(|r| r.split(']').next())
+        .map(|r| r.split(',').map(str::trim).filter(|x| !x.is_empty()).collect())
+        .unwrap_or_default();
+    match num("boot_events") {
+        Some(0) | None => "boot: Windows has no boot measurement in its log yet".into(),
+        Some(_) => {
+            let slow = json
+                .split("\"slow\": [")
+                .nth(1)
+                .and_then(|r| r.split("\"name\": ").nth(1))
+                .and_then(|r| r.split(", \"total_ms\"").next())
+                .map_or(String::new(), |n| format!("; slowest to start: {}", n.trim_matches('"')));
+            format!(
+                "boot (Windows' own measurement): last {} ms, the {} before it: {} ms{slow}",
+                num("boot_ms").unwrap_or(0),
+                recent.len().saturating_sub(1),
+                recent.iter().skip(1).copied().collect::<Vec<_>>().join(", ")
+            )
+        }
+    }
+}
+
 /// alpha.184: desktop composition's own CPU over the game, from the two snapshots (100 ns units), as one report line.
 /// With the game in exclusive fullscreen or independent flip DWM has little to do; a composed window costs it more.
 pub fn dwm_line(before: &[Snap], after: &[Snap], secs: f64) -> String {
@@ -668,6 +697,19 @@ mod tests {
             summary(h)
                 .iter()
                 .any(|l| l.starts_with("second screen in 2 stretched session(s) with two displays: went black in 1, never in 1"))
+        );
+    }
+
+    #[test]
+    fn boot_history_line() {
+        let j = "{\n  \"boot_events\": 3,\n  \"boot_ms\": 21000,\n  \"recent_boot_ms\": [21000, 25000, 30000],\n  \"slow\": [{\"kind\": \"driver\", \"name\": \"Some Driver\", \"total_ms\": 900, \"delay_ms\": 800}]\n}";
+        assert_eq!(
+            boot_line(j),
+            "boot (Windows' own measurement): last 21000 ms, the 2 before it: 25000, 30000 ms; slowest to start: Some Driver"
+        );
+        assert_eq!(
+            boot_line("{\n  \"boot_events\": 0,\n  \"recent_boot_ms\": []\n}"),
+            "boot: Windows has no boot measurement in its log yet"
         );
     }
 

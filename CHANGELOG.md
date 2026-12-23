@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.187
+
+- 精简后开机快没快，也从正常使用里看：空闲快照顺带读 Windows 自己记的开机时间（Diagnostics-Performance 日志，只读），`rs-session history` 列出最近一次和之前几次的开机毫秒数、最拖慢开机的程序或驱动。标注：已实现，CI 验证；数字要实机。
+
 ## 2.0.0-alpha.186
 
 - `rs-vhd verify` 的服务组那一行也列出后来加回的服务（重建时 `--like` 会保留它们）。标注：已实现，单元测试。

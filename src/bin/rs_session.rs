@@ -335,6 +335,10 @@ mod win {
                 {
                     println!("idle snapshot (M5): {l}");
                 }
+                // alpha.187: Windows' own boot times, read with the idle snapshot
+                if let Ok(j) = std::fs::read_to_string(report_file().with_file_name("boot-auto.json")) {
+                    println!("{}", winrust_game::session::boot_line(&j));
+                }
                 // alpha.183: the idle DPC/ISR snapshot taken with it
                 if let Ok(j) = std::fs::read_to_string(report_file().with_file_name("dpc-auto.json")) {
                     for l in winrust_game::bench::dpc_summary(&j) {
@@ -519,6 +523,13 @@ mod win {
             }
             // alpha.183 (DPC/ISR sources without a test): the slowest drivers' deferred calls while nobody is at the PC,
             // up to 30 s of the kernel's own trace (needs administrator rights, as the sign-in task has)
+            // alpha.187: and the boot times Windows measured itself (read-only, its Diagnostics-Performance log)
+            let _ = std::process::Command::new(&exe)
+                .args(["boot", "--out"])
+                .arg(dir.join("boot-auto.json"))
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
             let _ = std::process::Command::new(&exe)
                 .args(["dpc", &secs.min(30).to_string(), "--out"])
                 .arg(dir.join("dpc-auto.json"))
