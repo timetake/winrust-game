@@ -618,6 +618,19 @@ jobs:
             $fl = "$($prep -match '^frames \(DXGI events\)')"
             if ($fl -notmatch '^frames \(DXGI events\): (\d+) frames, average ([\d.]+) fps' -or [int]$Matches[1] -lt 300) { $prep; throw 'session on present_test: no frame numbers in the report' }
             "rs-session on the stand-in presenter (CI): $fl; $(Get-Content pres-game.txt)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+            # alpha.167: the whole chain to a verdict: one more plain session and two with the recorder, then history
+            # compares the two option sets (on the VM the recorder uses the software encoder: not a performance result)
+            foreach ($extra in @(@(), @('--replay', '30s'), @('--replay', '30s'))) {
+              $s = Start-Process $rs -ArgumentList (@('run', 'present_test.exe') + $extra) -PassThru -NoNewWindow -RedirectStandardOutput pres-ab.txt -RedirectStandardError pres-ab.err
+              Start-Sleep 2
+              $pg = Start-Process $pex -ArgumentList '10' -PassThru -NoNewWindow -RedirectStandardOutput pres-game.txt
+              $pg.WaitForExit()
+              if (-not $s.WaitForExit(60000)) { Get-Content pres-ab.txt; throw 'rs-session A/B on present_test did not end' }
+            }
+            $abh = & $rs history | Out-String
+            $verdict = ($abh -split "`n" | Where-Object { $_ -match 'replay 30s against .*: average [+-][\d.]+%, 1% low [+-][\d.]+% \(' -or $_ -match 'against .*replay 30s: average' }) -join ' | '
+            if (-not $verdict) { $abh; throw 'rs-session history: no verdict line for present_test with and without the recorder' }
+            "rs-session history A/B on the stand-in (CI VM, software encoder; shows the chain works, not a performance result): $($verdict.Trim())" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           }
           # alpha.157 --replay: rs-replay records for the whole game and is stopped at its end; the options line says so
           $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--replay', '30s' -PassThru -NoNewWindow -RedirectStandardOutput rep.txt -RedirectStandardError rep.err
