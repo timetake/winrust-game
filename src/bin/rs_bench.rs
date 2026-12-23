@@ -192,7 +192,8 @@ fn main() {
                     String::from_utf8_lossy(&out.stdout).into_owned()
                 }
             };
-            let lines = winrust_game::inventory::asked_for(&winrust_game::bench::parse_events(&xml), &sys::display_names());
+            let lines =
+                winrust_game::inventory::asked_for(&winrust_game::bench::parse_events(&xml), &sys::display_names(), &sys::triggered);
             if lines.is_empty() {
                 println!("no turned-off service was asked for (System log, Service Control Manager events 7000 and 7001, DCOM 10005)");
             }
@@ -652,6 +653,29 @@ mod sys {
 
     /// The services of one kind (drivers or Windows services) and whether each is running.
     /// alpha.148: (key name, display name) of every Windows service, for reading Service Control Manager events.
+    /// alpha.180: whether a service has start triggers (QueryServiceConfig2W, SERVICE_CONFIG_TRIGGER_INFO).
+    pub fn triggered(name: &str) -> bool {
+        unsafe {
+            let scm = OpenSCManagerW(null(), null(), SC_MANAGER_CONNECT);
+            if scm.is_null() {
+                return false;
+            }
+            let n: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            let h = OpenServiceW(scm, n.as_ptr(), SERVICE_QUERY_CONFIG);
+            let mut yes = false;
+            if !h.is_null() {
+                let mut buf = vec![0u8; 8192];
+                let mut need = 0u32;
+                if QueryServiceConfig2W(h, SERVICE_CONFIG_TRIGGER_INFO, buf.as_mut_ptr(), buf.len() as u32, &mut need) != 0 {
+                    yes = (*(buf.as_ptr() as *const SERVICE_TRIGGER_INFO)).cTriggers > 0;
+                }
+                CloseServiceHandle(h);
+            }
+            CloseServiceHandle(scm);
+            yes
+        }
+    }
+
     pub fn display_names() -> Vec<(String, String)> {
         listed_full(SERVICE_WIN32).into_iter().map(|(n, _, d)| (n, d)).collect()
     }

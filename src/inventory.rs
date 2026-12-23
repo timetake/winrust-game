@@ -663,7 +663,9 @@ pub fn why_lines(name: &str, svcs: &[Svc], kept: &[(String, String)]) -> Vec<Str
 /// 10005, a program asking for a COM server whose service is off), the turned-off services something tried to start. 7000 is "the service failed to start" and 7001 "it depends on a service that failed to start"; with
 /// error %%1058 ("disabled") as the reason, that service was wanted while off. `names` is (key name, display name), because
 /// the events carry the display name. Each line: the service, its group, how many times, and the command that puts it back.
-pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)]) -> Vec<String> {
+/// alpha.180: `triggered` says whether a service has start triggers (a device, network or policy event starts it): then
+/// Windows itself may be what asked, not a program, and the line says so.
+pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)], triggered: &dyn Fn(&str) -> bool) -> Vec<String> {
     let mut seen: Vec<(String, usize, String)> = vec![];
     for e in events {
         // 7000: param1 the service, param2 the error; 7001: param1 the one that failed, param2 what it needs, param3 the error
@@ -700,7 +702,8 @@ pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)]) -> 
             } else {
                 format!("to add it back, from the other Windows: rs-vhd group vhd on {k} --yes")
             };
-            format!("{k} ({}): asked for {n} time(s) while disabled{by}; {back}", group.map_or("not in a WinRust group", |g| g.name))
+            let trig = if triggered(k) { " (it has start triggers: Windows itself may be what asked, not a program)" } else { "" };
+            format!("{k} ({}): asked for {n} time(s) while disabled{by}{trig}; {back}", group.map_or("not in a WinRust group", |g| g.name))
         })
         .collect()
 }
@@ -963,14 +966,16 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         let a = asked_for(
             &[ev(7000, &["Print Spooler", "%%1058"]), ev(7001, &["Fax", "Print Spooler", "%%1058"]), ev(7000, &["Other", "%%2"])],
             &names,
+            &|_| false,
         );
         assert_eq!(a.len(), 1);
         assert!(a[0].starts_with("Spooler (printing): asked for 2 time(s) while disabled"), "{}", a[0]);
         assert!(
-            asked_for(&[ev(7000, &["Gone Service", "%%1058"])], &[])[0]
+            asked_for(&[ev(7000, &["Gone Service", "%%1058"])], &[], &|_| false)[0]
                 .ends_with("no service of that name on this Windows now (removed since?)")
         );
-        let c = asked_for(&[ev(10005, &["1058", "BITS", "", "{4991D34B-80A1-4291-83B6-3328366B9097}"])], &[]);
+        assert!(asked_for(&[ev(7000, &["Print Spooler", "%%1058"])], &names, &|k| k == "Spooler")[0].contains("(it has start triggers:"));
+        let c = asked_for(&[ev(10005, &["1058", "BITS", "", "{4991D34B-80A1-4291-83B6-3328366B9097}"])], &[], &|_| false);
         assert_eq!(
             c,
             [

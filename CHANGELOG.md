@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.180
+
+- 按需加回的名单分清“谁要的”：有启动触发器的服务（插设备、网络变化、策略事件时 Windows 自己去启动它，微软文档的 QueryServiceConfig2 / SERVICE_CONFIG_TRIGGER_INFO），被关掉后 Windows 自己也会去要它；`rs-bench asked` 现在在这种服务后面注明“可能是 Windows 自己要的，不一定是你用的程序”，免得为了日志里的记录把不需要的服务加回来。标注：已实现，单元测试和 CI 验证；你那边的名单要实机。
+
 ## 2.0.0-alpha.179
 
 - M5 分类补齐：Windows 11 24H2 的快速设置面板宿主 ShellHost.exe 归到“外壳”（WinRust 外壳不启动它；微软 KB5072911 把它和开始菜单宿主并列）；CI 空闲名单里的 WMIADAP.exe（性能计数器变化后短暂运行就退出）和 rs-bench 自己不再算候选。这样 CI 上“剩下的候选”是空的：在 CI 镜像能看到的东西里，没有还该用 Rust 替换、又没处理的 Windows 进程。标注：已实现，单元测试；你的空闲名单要实机。
