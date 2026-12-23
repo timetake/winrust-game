@@ -645,11 +645,12 @@ mod win {
             }
             ok
         };
-        // alpha.152: with the stretched desktop (--display), the display watch runs for the whole game, so every
-        // session records whether the second screen went black on Alt+Tab and how long each Alt+Tab took
+        // alpha.152: the display watch runs for the whole game, so the session records whether the second screen went
+        // black on Alt+Tab and how long each Alt+Tab took
         let stop = report_file().with_file_name("watch-stop");
         let _ = std::fs::remove_file(&stop);
-        let watcher = s.display.then(|| {
+        // alpha.190: in every session, stretched or not, so history can set the two side by side
+        let watcher = Some(()).map(|_| {
             let exe = std::env::current_exe().ok()?.with_file_name("rs-display.exe");
             std::process::Command::new(exe)
                 .args(["watch", "--until-file", &stop.to_string_lossy()])

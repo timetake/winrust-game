@@ -299,15 +299,28 @@ pub fn summary(hist: &str) -> Vec<String> {
     let mut out = busy(hist);
     out.extend(frames_by_options(hist));
     out.extend(frames_by_option_key(hist));
-    // alpha.155: the second-screen verdicts of the stretched sessions (alpha.152 on)
-    let screens: Vec<&str> = hist.lines().filter_map(|l| l.strip_prefix("display: second screen: ")).collect();
-    let (black, kept) =
-        (screens.iter().filter(|l| l.starts_with("went black")).count(), screens.iter().filter(|l| l.contains("never went black")).count());
-    if black + kept > 0 {
-        out.push(format!(
-            "second screen in {} stretched session(s) with two displays: went black in {black}, never in {kept} (the screen recording is still the acceptance test)",
-            black + kept
-        ));
+    // alpha.155: the second-screen verdicts, alpha.190 split into stretched sessions and the others (the watch runs in
+    // every session since then); a session with no options line ran before alpha.151, when only stretched ones watched
+    let kind = |b: &str| {
+        if b.lines().any(|l| l.starts_with("options: ") && l.contains(", display false")) { "not stretched" } else { "stretched" }
+    };
+    for k in ["stretched", "not stretched"] {
+        let screens: Vec<&str> = hist
+            .split("== ")
+            .skip(1)
+            .filter(|b| kind(b) == k)
+            .flat_map(|b| b.lines().filter_map(|l| l.strip_prefix("display: second screen: ")))
+            .collect();
+        let (black, kept) = (
+            screens.iter().filter(|l| l.starts_with("went black")).count(),
+            screens.iter().filter(|l| l.contains("never went black")).count(),
+        );
+        if black + kept > 0 {
+            out.push(format!(
+                "second screen in {} {k} session(s) with two displays: went black in {black}, never in {kept} (the screen recording is still the acceptance test)",
+                black + kept
+            ));
+        }
     }
     // alpha.184: desktop composition's CPU during the games, by the game's display mode where the options line has it
     let mut dwm: Vec<(String, f64)> = vec![];
@@ -341,27 +354,33 @@ pub fn summary(hist: &str) -> Vec<String> {
             if off.is_empty() { String::new() } else { "; run rs-display game to see what to change".into() }
         ));
     }
-    // alpha.165: Alt+Tab across the stretched sessions: how fast the program came to the front, and in how many sessions
-    // an Alt+Tab changed a display mode (the cause of a screen going black or stuttering)
-    let tabs: Vec<(Option<f64>, bool)> = hist
-        .lines()
-        .filter_map(|l| l.strip_prefix("display: Alt+Tab: "))
-        .filter(|l| !l.starts_with("0 seen"))
-        .map(|l| {
-            let typ = l.split("front after ").nth(1).and_then(|r| r.split(" ms").next()?.parse().ok());
-            let changed = l.split("; ").find(|p| p.ends_with("changed a display") || p.contains("changed a display,"));
-            (typ, changed.is_some_and(|c| !c.starts_with("0 ")))
-        })
-        .collect();
-    if !tabs.is_empty() {
+    // alpha.165: Alt+Tab across the sessions: how fast the program came to the front, and in how many sessions an
+    // Alt+Tab changed a display mode (the cause of a screen going black or stuttering); alpha.190 by kind of session
+    for k in ["stretched", "not stretched"] {
+        let tabs: Vec<(Option<f64>, bool)> = hist
+            .split("== ")
+            .skip(1)
+            .filter(|b| kind(b) == k)
+            .flat_map(|b| b.lines().filter_map(|l| l.strip_prefix("display: Alt+Tab: ")))
+            .filter(|l| !l.starts_with("0 seen"))
+            .map(|l| {
+                let typ = l.split("front after ").nth(1).and_then(|r| r.split(" ms").next()?.parse().ok());
+                let changed = l.split("; ").find(|p| p.ends_with("changed a display") || p.contains("changed a display,"));
+                (typ, changed.is_some_and(|c| !c.starts_with("0 ")))
+            })
+            .collect();
+        if tabs.is_empty() {
+            continue;
+        }
         let mut typ: Vec<f64> = tabs.iter().filter_map(|t| t.0).collect();
         typ.sort_by(f64::total_cmp);
+        let hint = tabs.iter().any(|t| t.1) && k == "stretched";
         out.push(format!(
-            "Alt+Tab in {} stretched session(s): program at the front after {} typical; a display mode changed in {} of them{}",
+            "Alt+Tab in {} {k} session(s): program at the front after {} typical; a display mode changed in {} of them{}",
             tabs.len(),
             if typ.is_empty() { "-".into() } else { format!("{:.0} ms", typ[typ.len() / 2]) },
             tabs.iter().filter(|t| t.1).count(),
-            if tabs.iter().any(|t| t.1) { " (check rs-display game: the game's resolution or mode is not the desktop's)" } else { "" }
+            if hint { " (check rs-display game: the game's resolution or mode is not the desktop's)" } else { "" }
         ));
     }
     // alpha.80: the DPC + interrupt line of each game (alpha.79 on), across the games that have one
@@ -839,6 +858,22 @@ mod tests {
             "{:?}",
             summary(h)
         );
+    }
+
+    #[test]
+    fn alt_tab_by_kind() {
+        let h = "== a\r\noptions: eco false, display false, replay off\r\ndisplay: Alt+Tab: 2 seen; program at the front after 300 ms typical, 400 ms at most; 2 changed a display, the slowest settled after 1500 ms\r\n== b\r\noptions: eco false, display true, replay off\r\ndisplay: Alt+Tab: 2 seen; program at the front after 50 ms typical, 60 ms at most; 0 changed a display\r\n";
+        let s = summary(h);
+        assert!(
+            s.contains(
+                &"Alt+Tab in 1 not stretched session(s): program at the front after 300 ms typical; a display mode changed in 1 of them"
+                    .to_string()
+            ),
+            "{s:?}"
+        );
+        assert!(s.contains(
+            &"Alt+Tab in 1 stretched session(s): program at the front after 50 ms typical; a display mode changed in 0 of them".to_string()
+        ));
     }
 
     #[test]
