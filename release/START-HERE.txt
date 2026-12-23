@@ -3,6 +3,7 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
 所有命令在这个文件夹里打开“终端（管理员）”运行。每一步都能用一条命令撤销；不加 --yes 的命令只打印计划，不改任何东西。
 不会关闭 VBS、内存完整性、安全启动、TPM 或 BitLocker，不碰反作弊，不打开游戏进程。
 第一次请先做 FIRST-TEST.txt：约 30 分钟，只测量，不安装、不改系统。
+不想专门测也可以（alpha.156 起）：装上后正常玩，每局的数字自动记下，第 6 步一条命令看结论。
 
 1. 下载
    从 GitHub Releases 下载 WinRust-Game-<版本>.zip，解压到任意文件夹（例如 D:\WinRustGame）。
@@ -18,9 +19,13 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
    方式 A，装在现在的 Windows 上：
      rs-env install                  先看计划
      rs-env install --yes            按推荐档执行（服务、计划任务、后台策略、WinRust 外壳），之后重启
+     想让每局自动 4:3 拉伸并带回放：
+     rs-env install --session "auto --display VALORANT-Win64-Shipping.exe=game --replay 2m" --yes
+       （game = 用 Valorant 设置里的分辨率；游戏里设成 1280x960、全屏、关黑边，rs-display game 可以检查）
    方式 B，第二个系统，现在的 Windows 不动（约 1 小时，需要 Windows 11 安装镜像，详见 physical-tests.md 第 8 节）：
      rs-vhd check --on D:
      rs-vhd create --wim <install.wim> --on D: --index <n> --trim --tools --setup recommended --yes
+     或者从最小开始：把 --trim 换成 --minimal（再关掉全部 19 组服务，缺什么第 6 步会列出来再加回）
      rs-vhd next --yes --restart     只有下一次重启进新系统，再重启就回到原来的 Windows
 
 4. 测 WinRust
@@ -34,5 +39,9 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
    显示设置：rs-display restore       （重启或重新插拔显示器也会自动恢复）
    回放视频在 %USERPROFILE%\Videos\Replays，测试结果在这个文件夹的 ab、switch、frames 里，删不删由你。
    最后删除这个文件夹。
+
+6. 平时看结果（不用专门测）
+     rs-session history               每个游戏的帧时间、1% Low，按选项分组对比（范围不重叠才算真差别）；
+                                      副屏黑没黑、Alt+Tab 多久；空闲时哪些进程值得替换；被关掉但有程序要用的服务
 
 说明文档：physical-tests.md（实体机测试的完整顺序）。
