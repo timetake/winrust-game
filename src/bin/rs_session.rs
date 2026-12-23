@@ -342,6 +342,20 @@ mod win {
                 ) {
                     winrust_game::session::since_install(&b, &n).iter().for_each(|l| println!("{l}"));
                 }
+                // alpha.201: the anti-cheat prerequisites as they are now (rs-tune check, read-only), so trimming that
+                // touched them would show in normal use; rs-tune never changes them
+                if let Ok(out) =
+                    std::process::Command::new(std::env::current_exe().map(|e| e.with_file_name("rs-tune.exe")).unwrap_or_default())
+                        .arg("check")
+                        .output()
+                {
+                    let t = String::from_utf8_lossy(&out.stdout);
+                    let mut l = t.lines().filter(|l| !l.trim().is_empty());
+                    if let Some(first) = l.next() {
+                        println!("anti-cheat prerequisites now: {first}");
+                        l.filter(|x| x.starts_with("PROBLEM") || x.starts_with("note")).for_each(|x| println!("  {x}"));
+                    }
+                }
                 // alpha.187: Windows' own boot times, read with the idle snapshot
                 if let Ok(j) = std::fs::read_to_string(report_file().with_file_name("boot-auto.json")) {
                     println!("{}", winrust_game::session::boot_line(&j));

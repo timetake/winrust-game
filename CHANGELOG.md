@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.201
+
+- `rs-session history` 多一行反作弊前提的现状（读 `rs-tune check`：内存完整性、安全启动、TPM 和 Vanguard 服务），有 PROBLEM 也一起列出；平时看一眼就知道精简没有碰到 Valorant 需要的东西。只读，什么都不改。CI 检查这一行存在。标注：已实现，CI 验证；你电脑上的状态要你自己看。
+
 ## 2.0.0-alpha.200
 
 - 每次空闲测量（rs-bench idle）都记下 WinRust 自己常驻的工具（rs-session、rs-replay）占几个进程、多少内存；`rs-session history` 的“装前和现在”里单独列一行，省下来的数是扣掉它们之后的净值，WinRust 本身的开销看得见。CI 检查这一行存在。标注：已实现，单元测试 + CI；数字要你的电脑。
