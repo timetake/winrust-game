@@ -583,7 +583,19 @@ pub fn frames_by_options(hist: &str) -> Vec<String> {
                     only(&b, &a),
                     pct(x.2, base.2),
                     pct(x.3, base.3),
-                    if apart { "outside the spread: a real difference" } else { "within the spread: not shown to differ yet" }
+                    if apart {
+                        // alpha.171: how often two groups this size land fully apart by chance alone (any order of the
+                        // sessions equally likely): 2 in C(n+m, n); 2 against 2 is 1 in 3, 3 against 3 is 1 in 10
+                        let c = (1..=x.1).fold(1.0, |c, i| c * (base.1 + i) as f64 / i as f64);
+                        let n = (c / 2.0).round();
+                        if n >= 20.0 {
+                            format!("outside the spread: a real difference, by chance only 1 in {n}")
+                        } else {
+                            format!("outside the spread, but by chance 1 in {n}: play more games each way")
+                        }
+                    } else {
+                        "within the spread: not shown to differ yet".to_string()
+                    }
                 ));
             }
         }
@@ -666,7 +678,11 @@ mod tests {
         let h2 = format!("{h}== 2026-12-19 20:00 val.exe\r\noptions: eco false\r\n{}\r\n", f(232.0, 125.0));
         let o2 = frames_by_options(&h2);
         assert_eq!(o2.len(), 4, "{o2:?}");
-        assert!(o2[3].contains("against") && o2[3].ends_with("(outside the spread: a real difference)"), "{}", o2[3]);
+        assert!(
+            o2[3].contains("against") && o2[3].ends_with("(outside the spread, but by chance 1 in 3: play more games each way)"),
+            "{}",
+            o2[3]
+        );
         assert!(o2[3].starts_with("  eco "), "{}", o2[3]);
         let mut hl = h2.clone();
         hl = hl
