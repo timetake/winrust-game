@@ -659,8 +659,8 @@ pub fn why_lines(name: &str, svcs: &[Svc], kept: &[(String, String)]) -> Vec<Str
     out
 }
 
-/// alpha.148 add-on-demand: from the System log's Service Control Manager events, the turned-off services something
-/// tried to start. 7000 is "the service failed to start" and 7001 "it depends on a service that failed to start"; with
+/// alpha.148 add-on-demand: from the System log's Service Control Manager events (and, alpha.176, DistributedCOM's
+/// 10005, a program asking for a COM server whose service is off), the turned-off services something tried to start. 7000 is "the service failed to start" and 7001 "it depends on a service that failed to start"; with
 /// error %%1058 ("disabled") as the reason, that service was wanted while off. `names` is (key name, display name), because
 /// the events carry the display name. Each line: the service, its group, how many times, and the command that puts it back.
 pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)]) -> Vec<String> {
@@ -670,13 +670,24 @@ pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)]) -> 
         let (wanted, by, err) = match e.id {
             7000 => (e.get("param1"), None, e.get("param2")),
             7001 => (e.get("param2"), e.get("param1"), e.get("param3")),
+            // alpha.176, DistributedCOM 10005: a program asked for a COM server whose service is off; param1 the error,
+            // param2 the service, param4 the COM class it wanted
+            10005 => (e.get("param2"), e.get("param4"), e.get("param1")),
             _ => continue,
         };
-        let (Some(wanted), Some("%%1058")) = (wanted, err.map(str::trim)) else { continue };
+        let (Some(wanted), Some("%%1058" | "1058")) = (wanted, err.map(str::trim)) else { continue };
         let key = names.iter().find(|n| n.1 == wanted || n.0.eq_ignore_ascii_case(wanted)).map_or(wanted, |n| n.0.as_str());
         match seen.iter_mut().find(|s| s.0.eq_ignore_ascii_case(key)) {
             Some(s) => s.1 += 1,
-            None => seen.push((key.to_owned(), 1, by.map_or(String::new(), |b| format!(", needed by {b}")))),
+            None => seen.push((
+                key.to_owned(),
+                1,
+                match (e.id, by) {
+                    (10005, Some(c)) => format!(", by a program asking for COM class {}", c.trim()),
+                    (_, Some(b)) => format!(", needed by {b}"),
+                    _ => String::new(),
+                },
+            )),
         }
     }
     seen.iter()
@@ -951,6 +962,13 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
         );
         assert_eq!(a.len(), 1);
         assert!(a[0].starts_with("Spooler (printing): asked for 2 time(s) while disabled"), "{}", a[0]);
+        let c = asked_for(&[ev(10005, &["1058", "BITS", "", "{4991D34B-80A1-4291-83B6-3328366B9097}"])], &[]);
+        assert_eq!(
+            c,
+            [
+                "BITS (not in a WinRust group): asked for 1 time(s) while disabled, by a program asking for COM class {4991D34B-80A1-4291-83B6-3328366B9097}; to add it back, from the other Windows: rs-vhd group vhd on BITS --yes"
+            ]
+        );
         assert!(a[0].ends_with("rs-vhd group vhd on Spooler --yes"));
         let w = why_lines("spooler", &d, &[]);
         assert_eq!(w[0], "Spooler: service, start 2");

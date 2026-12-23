@@ -181,7 +181,7 @@ fn main() {
         // alpha.148: add-on-demand on a minimal image; read-only
         #[cfg(windows)]
         Some("asked") => {
-            let q = "*[System[Provider[@Name='Service Control Manager'] and (EventID=7000 or EventID=7001)]]";
+            let q = "*[System[(Provider[@Name='Service Control Manager'] and (EventID=7000 or EventID=7001)) or (Provider[@Name='Microsoft-Windows-DistributedCOM'] and EventID=10005)]]";
             let xml = match args.get(1).filter(|_| args.get(1).is_some_and(|a| a != "--out")) {
                 Some(f) => read(f),
                 None => {
@@ -194,7 +194,7 @@ fn main() {
             };
             let lines = winrust_game::inventory::asked_for(&winrust_game::bench::parse_events(&xml), &sys::display_names());
             if lines.is_empty() {
-                println!("no turned-off service was asked for (System log, Service Control Manager events 7000 and 7001)");
+                println!("no turned-off service was asked for (System log, Service Control Manager events 7000 and 7001, DCOM 10005)");
             }
             lines.iter().for_each(|l| println!("{l}"));
         }

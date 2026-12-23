@@ -239,6 +239,18 @@ jobs:
           sc.exe delete WrgAskedB | Out-Null; sc.exe delete WrgAskedA | Out-Null
           if ($LASTEXITCODE -or $ak -notmatch '(?m)^WrgAskedA \(not in a WinRust group\): asked for \d+ time\(s\) while disabled, needed by WinRust asked test B') { $ak; throw 'rs-bench asked' }
           "add-on-demand check: $($ak.Trim())" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.176: the other way a turned-off service is wanted: a program asks for a COM server whose service is off
+          # (BITS here, for a moment); DCOM logs 10005 with the disabled error, and `asked` names it; BITS is put back
+          $bitsStart = (Get-Service BITS).StartType
+          Stop-Service BITS -Force -ErrorAction SilentlyContinue
+          Set-Service BITS -StartupType Disabled
+          try { [void][Activator]::CreateInstance([type]::GetTypeFromCLSID('4991d34b-80a1-4291-83b6-3328366b9097')) } catch { "COM activation refused as expected: $($_.Exception.Message)" }
+          Set-Service BITS -StartupType $bitsStart
+          Start-Sleep 2
+          $ak2 = & $b asked | Out-String
+          if ($ak2 -notmatch '(?m)^BITS \(not in a WinRust group\): asked for \d+ time\(s\) while disabled, by a program asking for COM class') { $ak2; wevtutil qe System "/q:*[System[Provider[@Name='Microsoft-Windows-DistributedCOM'] and EventID=10005]]" /c:2 /rd:true /f:xml; throw 'rs-bench asked: no DCOM 10005 line for BITS' }
+          "add-on-demand check, COM (alpha.176): $(($ak2 -split "`n" | Where-Object { $_ -match '^BITS ' }) -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ((Get-Service BITS).StartType -ne $bitsStart) { throw 'BITS start type not put back' }
           # alpha.149: frame times from DXGI's own Present events, no PresentMon; a stand-in game presents every ~10 ms
           cargo build --release --example present_test
           if ($LASTEXITCODE) { throw 'build present_test' }
