@@ -843,6 +843,17 @@ mod win {
             }
             None => None,
         };
+        // alpha.160 --minimal: start from the least ("from NT, add what is needed"): --trim and every service group;
+        // add back what turns out to be needed with `group vhd on <group or service>` (rs-bench asked names it)
+        if all.iter().any(|a| a == "--minimal") {
+            if !all.iter().any(|a| a == "--trim") {
+                all.push("--trim".into());
+            }
+            if opt(&all, "--groups").is_none() {
+                all.extend(["--groups".to_string(), "all".to_string()]);
+            }
+            println!("--minimal: --trim and --groups all; add back later with rs-vhd group vhd on <group or service> --yes");
+        }
         let args = &all[..];
         let vol = volume(args)?;
         let wim = opt(args, "--wim").ok_or("--wim <install.wim or install.esd> is needed (from your own Windows 11 ISO)")?;

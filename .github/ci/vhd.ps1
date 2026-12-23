@@ -55,6 +55,10 @@ if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'creat
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--groups', 'all') vhd-groups-all-dry.txt
 if ($code -ne 2 -or -not (Select-String -Quiet '^\s+wifi-direct: ' vhd-groups-all-dry.txt) -or -not (Select-String -Quiet '^\s+hyperv-guest: ' vhd-groups-all-dry.txt)) { throw "create --groups all dry run exited with $code or did not list every group" }
 if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'create --groups all dry run changed something' }
+# alpha.160 --minimal: the same as --trim --groups all
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--minimal') vhd-minimal-dry.txt
+if ($code -ne 2 -or -not (Select-String -Quiet '^--minimal: --trim and --groups all' vhd-minimal-dry.txt) -or -not (Select-String -Quiet '^\s+2b\. remove preinstalled apps' vhd-minimal-dry.txt) -or -not (Select-String -Quiet '^\s+family-safety: ' vhd-minimal-dry.txt)) { throw "create --minimal dry run exited with $code or did not plan trim and every group" }
+if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'create --minimal dry run changed something' }
 Write-Host 'create --groups: plan lists the groups, an unknown group refused: ok'
 # v2.0 --like: the options of an earlier build.txt, only from the same official image
 $wsha0 = (Get-FileHash $wim -Algorithm SHA256).Hash.ToLower()

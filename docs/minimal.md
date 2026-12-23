@@ -84,6 +84,7 @@ rs-vhd group V: on printing --yes        整组放回
 rs-vhd group V: off all --yes            最小起步：所有组一次全关（alpha.141）
 rs-vhd group V: on all --yes             全部放回
 rs-vhd create ... --groups all           做镜像时就从最小起步（alpha.142）
+rs-vhd create ... --minimal              同上，再加 --trim：最小起步一条命令（alpha.160）
 rs-vhd group V: why SharedAccess         只读：留不留、为什么、需要什么、关了还会停掉什么（alpha.143）
 rs-bench asked                           在镜像里运行：被关掉、但有程序想启动的服务，和加回的命令（alpha.148）
 ```

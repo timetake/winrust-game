@@ -996,6 +996,8 @@ pub const NOT_WINDOWS: &[(&str, &str)] = &[
     ("WindowsTerminal.exe", "a terminal the user opened (on CI: the job)"),
     ("dockerd.exe", "Docker, installed on the CI image"),
     ("provjobd.exe", "GitHub's runner provisioning (CI only)"),
+    ("rs-session.exe", "WinRust Game's own session watcher (rs-session auto)"),
+    ("rs-replay.exe", "WinRust Game's own replay recorder"),
 ];
 
 /// The objects of a one-object-per-line array in our own JSON (`"key": [` ... `  ]`): each object's name and numbers.

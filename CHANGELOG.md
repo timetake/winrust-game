@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.160
+
+- 最小系统一条命令：`rs-vhd create ... --minimal` 等于 `--trim --groups all`：第一次开机前删掉有依据的预装应用、关掉全部 19 组服务（都出自微软指南，先关不删）。进去用一段时间后，`rs-bench asked` 列出被关掉、但有程序要用的服务，回原系统用 `rs-vhd group vhd on <服务> --yes` 加回。这就是“先从最小开始，需要什么再加”。CI 验证计划；实机要你用。
+- M5 排序把 WinRust 自己的 rs-session、rs-replay 标成“不是 Windows”，不再算进候选。CI：alpha.159 的 rs-display game 检查最后一次故意退出 1，被当成整步失败，已改。
+
 ## 2.0.0-alpha.159
 
 - 切屏修复的另一半：桌面已经被 rs-display 设成 1280x960 拉伸、信号保持原生，Alt+Tab 不换模式的前提是游戏自己也要 1280x960、独占全屏、不加黑边。`rs-display game`（只读）读 Valorant 最新的 GameUserSettings.ini（也可以指定别的 Unreal 游戏的文件），逐项对照：分辨率、全屏方式（FullscreenMode）、黑边（bShouldLetterbox），对不上的写明该在游戏菜单里改什么。`rs-session --display` 开局时也打印这几行。不改游戏文件，不碰游戏进程。标注：已实现；CI 用样例文件验证，真实效果要实机。
