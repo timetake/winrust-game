@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.192
+
+- 第二系统第一次登录时的自动安装不做“装前”测量：镜像在第一次开机前已经离线精简过，测出来不是原版 Windows，拿来比会误导。START-HERE 和 ROADMAP 同步。
+
 ## 2.0.0-alpha.191
 
 - 装了以后到底省了多少，不用专门测也能看：`rs-env install --yes` 改任何东西之前先测 30 秒系统空闲状态（rs-bench idle，`--baseline-secs 0` 可跳过），存成 idle-before-install.json；之后每 20 小时的空闲快照出来，`rs-session history` 就列出装之前和现在的进程数、线程数、运行中的服务、提交内存、内存占用和变化百分比。标注：已实现，CI 验证测量和计算；数字要你的电脑。两次各测一次，只是参考，不是严格的 A/B。

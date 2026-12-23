@@ -206,6 +206,9 @@ mod win {
                 if let Ok(x) = fs::read_to_string(here("session.txt")) {
                     a.extend(["--session".to_string(), x.trim().to_owned()]);
                 }
+                // alpha.192: no "before" measurement here: the image was trimmed offline before its first start, so it
+                // would not show the stock system; compare with the other Windows instead
+                a.extend(["--baseline-secs".to_string(), "0".to_string()]);
                 a.push("--yes".into());
                 return run_cmd(&a);
             }
