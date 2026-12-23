@@ -340,7 +340,7 @@ $auto0 = & $count $before 2; $auto1 = & $count $svcAfter 2; $dis0 = & $count $be
 $broken = @($svcAfter.Keys | Where-Object { $svcAfter[$_] -eq 2 } | ForEach-Object { $n = $_; $deps[$n] | Where-Object { $_ -and $svcAfter[$_] -eq 4 } | ForEach-Object { "$n needs $_" } })
 $minLine = "minimal start on this VM's Windows (alpha.175, a copy of its hives): automatic services $auto0 -> $auto1, disabled $dis0 -> $dis1; automatic services that need a turned-off one: $(if ($broken) { $broken -join ', ' } else { 'none' })"
 Write-Host $minLine
-# first look: reported, not failed, until the list is known (alpha.175)
+if ($broken) { throw "the minimal start turns off a service an automatic one needs: $($broken -join ', ')" }
 $code = V @('group', "$PWD\img", 'on', 'all', '--yes') vhd-group-all-on.txt
 if ($code -or (Get-Content img\Windows\WinRust\groups.txt -Raw)) { throw "group on all exited with $code or left the record non-empty" }
 reg load HKLM\CHK_ALL "$PWD\img\Windows\System32\config\SYSTEM" | Out-Null
