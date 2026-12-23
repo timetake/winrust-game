@@ -235,6 +235,16 @@ pub const POLICIES: &[Policy] = &[
         why: "小组件面板和它的后台进程（Widgets、WidgetService）",
         cost: "任务栏没有小组件",
     },
+    // alpha.198: Windows' own Group Policy (GameDVR.admx, Windows Components > Windows Game Recording and Broadcasting).
+    // rs-replay does the recording and rs-replay shot the screenshots, so Game Bar's capture is a second recorder.
+    Policy {
+        key: r"HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR",
+        name: "AllowGameDVR",
+        value: 0,
+        tier: Recommended,
+        why: "Xbox Game Bar 的录制和截图（后台录制、Win+Alt+R、Win+Alt+PrtSc）；WinRust 用 rs-replay 录和截图",
+        cost: "Game Bar 不能录屏和截图（它的其他小部件还在）；游戏模式和反作弊不受影响",
+    },
 ];
 
 /// Scheduled tasks the tier would disable: those that exist and are enabled now (`enabled` = None when missing).
@@ -492,7 +502,7 @@ mod tests {
         assert!(plan_policies(Safe, cur).is_empty());
         assert_eq!(
             plan_policies(Recommended, cur).iter().map(|p| p.name).collect::<Vec<_>>(),
-            ["BackgroundModeEnabled", "AllowNewsAndInterests"]
+            ["BackgroundModeEnabled", "AllowNewsAndInterests", "AllowGameDVR"]
         );
         assert_eq!(parse_tasks("task|\\A\\B\r\n\ntask|\\C\n"), Ok(vec![r"\A\B".to_owned(), r"\C".to_owned()]));
         assert_eq!(parse_tasks("task|\\A\nsvc|x|auto\n"), Err(2));

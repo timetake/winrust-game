@@ -192,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "winrust-game"
-version = "2.0.0-alpha.197"
+version = "2.0.0-alpha.198"
 dependencies = [
  "windows",
  "windows-sys",

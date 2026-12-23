@@ -37,7 +37,7 @@ function State {
   [ordered]@{
     services = (Get-CimInstance Win32_Service | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.StartMode)" }) -join ';'
     tasks = (Get-ScheduledTask | Sort-Object TaskPath, TaskName | ForEach-Object { "$($_.TaskPath)$($_.TaskName)=$($_.State -ne 'Disabled')" }) -join ';'
-    policies = ('Microsoft\Edge|StartupBoostEnabled', 'Microsoft\Edge|BackgroundModeEnabled', 'Microsoft\Dsh|AllowNewsAndInterests' | ForEach-Object {
+    policies = ('Microsoft\Edge|StartupBoostEnabled', 'Microsoft\Edge|BackgroundModeEnabled', 'Microsoft\Dsh|AllowNewsAndInterests', 'Microsoft\Windows\GameDVR|AllowGameDVR' | ForEach-Object {
         $k, $n = $_ -split '\|'
         "$k\$n=$((Get-ItemProperty "HKLM:\SOFTWARE\Policies\$k" -Name $n -ErrorAction SilentlyContinue).$n)"
       }) -join ';'
@@ -152,7 +152,7 @@ function Row($n, $j) { "| $n | $($j.processes) | $($j.threads) | $($j.ram_used_m
 
 ### rs-env on the CI VM (Windows Server, no GPU): one command each way, not a performance result
 
-$mode. install recommended --yes: $installSecs s ($svc services, $tsk tasks, 3 policies, 4 plugins). restore --yes: $restoreSecs s; shell Explorer processes 15 s later: $shellBack (0 = it comes back at the next sign-in); every
+$mode. install recommended --yes: $installSecs s ($svc services, $tsk tasks, 4 policies, 4 plugins). restore --yes: $restoreSecs s; shell Explorer processes 15 s later: $shellBack (0 = it comes back at the next sign-in); every
 service ($(($s0.services -split ';').Count)), task ($(($s0.tasks -split ';').Count)), policy, Winlogon shell value, the taskmgr.exe redirect and the plugin list as before.
 
 | state | processes | threads | RAM used | commit | shell working set | CPU busy |

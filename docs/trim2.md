@@ -44,6 +44,7 @@ Plug and Play、Shell。
 | recommended | `HKLM\SOFTWARE\Policies\Microsoft\Edge` `StartupBoostEnabled=0` | [Edge 策略：StartupBoostEnabled](https://learn.microsoft.com/DeployEdge/microsoft-edge-browser-policies/startupboostenabled) | 不让 Edge 开机和空闲时预先启动 | Edge 第一次打开慢一点；Edge 设置会显示“由你的组织管理” |
 | recommended | `...\Edge` `BackgroundModeEnabled=0` | [Edge 策略：BackgroundModeEnabled](https://learn.microsoft.com/DeployEdge/microsoft-edge-browser-policies/backgroundmodeenabled) | 关掉 Edge 后不留后台进程 | 扩展不在后台跑；同上 |
 | recommended | `HKLM\SOFTWARE\Policies\Microsoft\Dsh` `AllowNewsAndInterests=0` | [Policy CSP - NewsAndInterests](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-newsandinterests)（Windows 11 专业版及以上；家庭版文档未列出） | 关掉小组件和它的后台进程 | 任务栏没有小组件 |
+| recommended（alpha.198） | `HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR` `AllowGameDVR=0` | [Policy CSP - ApplicationManagement：AllowGameDVR](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-applicationmanagement)（GameDVR.admx；文档列出专业版、企业版、教育版，家庭版未列出） | 关掉 Xbox Game Bar 的录制和截图；WinRust 用 rs-replay 录、rs-replay shot 截图 | Game Bar 不能录屏截图，其他小部件还在；游戏模式、反作弊不受影响；**省多少：待实体机** |
 
 原来已经有值的，日志记下原值，还原时写回；原来没有的，还原时删掉。原值不是 DWORD 的不改。
 

@@ -324,7 +324,7 @@ jobs:
           function Modes { (Get-Service | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.StartType)" }) -join "`n" }
           function TaskStates { (Get-ScheduledTask | Sort-Object TaskPath, TaskName | ForEach-Object { "$($_.TaskPath)$($_.TaskName)=$($_.State -ne 'Disabled')" }) -join "`n" }
           function Pols {
-            ('Microsoft\Edge|StartupBoostEnabled', 'Microsoft\Edge|BackgroundModeEnabled', 'Microsoft\Dsh|AllowNewsAndInterests' | ForEach-Object {
+            ('Microsoft\Edge|StartupBoostEnabled', 'Microsoft\Edge|BackgroundModeEnabled', 'Microsoft\Dsh|AllowNewsAndInterests', 'Microsoft\Windows\GameDVR|AllowGameDVR' | ForEach-Object {
               $k, $n = $_ -split '\|'
               "$k\$n=$((Get-ItemProperty "HKLM:\SOFTWARE\Policies\$k" -Name $n -ErrorAction SilentlyContinue).$n)"
             }) -join "`n"
@@ -402,7 +402,7 @@ jobs:
           @"
 
           ### rs-tune on the CI VM: apply then restore (functional check only)
-          aggressive tier changed $($changed.Count) services, disabled $($offTasks.Count) scheduled tasks and set 3 policies; after restore all $(($before -split "`n").Count) services, all $(($tasks0 -split "`n").Count) tasks and the policies are as before. Anti-cheat check: ``$($g0 | Select-Object -First 1)``
+          aggressive tier changed $($changed.Count) services, disabled $($offTasks.Count) scheduled tasks and set 4 policies; after restore all $(($before -split "`n").Count) services, all $(($tasks0 -split "`n").Count) tasks and the policies are as before. Anti-cheat check: ``$($g0 | Select-Object -First 1)``
           "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
       - name: rs-display (set a 4:3 desktop and restore on the CI VM; stretching and Alt+Tab need a real GPU and monitor)
         shell: pwsh

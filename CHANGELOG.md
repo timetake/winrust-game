@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.198
+
+- 替换 Xbox Game Bar 的录制和截图：`rs-tune` 推荐档（也就是 `rs-env install`）多设一个微软自己的组策略 `AllowGameDVR=0`（GameDVR.admx，微软 Policy CSP 文档有写），关掉 Game Bar 的后台录制、Win+Alt+R 和 Win+Alt+PrtSc；录制和截图由 rs-replay 做。Game Bar 的其他小部件、游戏模式、反作弊都不受影响；还原时删掉这个值。来源写进 docs/trim2.md。标注：配置（有文档依据），CI 验证应用和还原；省多少要你的电脑。
+
 ## 2.0.0-alpha.197
 
 - `rs-bench asked` 和 `rs-vhd asked` 每一行都写出两种加回办法：这个 Windows 上是 rs-tune 关的，用 `rs-tune restore <服务>`；第二系统的，在原来的 Windows 里用 `rs-vhd group vhd on <服务> --yes`。标注：已实现，单元测试 + CI。
