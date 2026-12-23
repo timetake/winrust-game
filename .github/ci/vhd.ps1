@@ -59,6 +59,11 @@ if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'creat
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--setup', 'recommended', '--winrust', $rsvhdCopy, '--session', '--display 12x') vhd-bad-session.txt
 if ($code -ne 1 -or -not (Select-String -Quiet 'session: --display' vhd-bad-session.txt) -or (Boot) -ne $b0 -or (Test-Path $file)) { Get-Content vhd-bad-session.txt; throw "create with a bad --session exited with $code or changed something" }
 # alpha.160 --minimal: the same as --trim --groups all
+# alpha.182 --keep: planned after the groups; and it needs --groups
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--minimal', '--keep', 'Spooler,Fax') vhd-keep-dry.txt
+if ($code -ne 2 -or -not (Select-String -Quiet '^\s+2h\. then put these back on, as an earlier build had them: Spooler, Fax$' vhd-keep-dry.txt)) { Get-Content vhd-keep-dry.txt; throw "create --keep (plan) exited with $code or did not plan it" }
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--keep', 'Spooler') vhd-keep-alone.txt
+if ($code -ne 1 -or -not (Select-String -Quiet 'keep goes with --groups' vhd-keep-alone.txt)) { throw "create --keep without --groups exited with $code" }
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--minimal') vhd-minimal-dry.txt
 if ($code -ne 2 -or -not (Select-String -Quiet '^--minimal: --trim and --groups all' vhd-minimal-dry.txt) -or -not (Select-String -Quiet '^\s+2b\. remove preinstalled apps' vhd-minimal-dry.txt) -or -not (Select-String -Quiet '^\s+family-safety: ' vhd-minimal-dry.txt)) { throw "create --minimal dry run exited with $code or did not plan trim and every group" }
 if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'create --minimal dry run changed something' }
@@ -313,8 +318,14 @@ if (-not (Select-String -Quiet '^hyperv-guest\s+OFF \(' vhd-group-list2.txt)) { 
 $code = V @('group', "$PWD\img", 'off', 'hyperv-guest', '--yes') vhd-group-again.txt
 if ($code -or -not (Select-String -Quiet 'already off' vhd-group-again.txt) -or -not (Select-String -Quiet 'nothing to change' vhd-group-again.txt)) { throw "second group off exited with $code or changed something" }
 $was = [int](($rec -match '^hyperv-guest vmicheartbeat ')[0] -split ' ')[2]
+# alpha.182: with a build.txt in the image (as rs-vhd create --tools writes), a service put back is recorded there as
+# `back <service>`, which --like turns into --keep for the next build
+New-Item -ItemType Directory -Force img\WinRustGame | Out-Null
+Set-Content img\WinRustGame\build.txt "built by rs-vhd CI`r`ngroups hyperv-guest" -Encoding ascii
 $code = V @('group', "$PWD\img", 'on', 'vmicheartbeat', '--yes') vhd-group-on1.txt
 if ($code -or (OfflineStart vmicheartbeat) -ne $was -or (Select-String -Quiet 'vmicheartbeat' img\Windows\WinRust\groups.txt)) { throw "group on vmicheartbeat exited with $code or did not put back Start $was" }
+if (-not (Select-String -Quiet '^back vmicheartbeat$' img\WinRustGame\build.txt) -or -not (Select-String -Quiet 'recorded as put back' vhd-group-on1.txt)) { Get-Content img\WinRustGame\build.txt; throw 'group on: no back line in build.txt (alpha.182)' }
+Remove-Item -Recurse -Force img\WinRustGame
 $code = V @('group', "$PWD\img", 'on', 'hyperv-guest', '--yes') vhd-group-on.txt
 if ($code -or (Get-Content img\Windows\WinRust\groups.txt -Raw)) { throw "group on exited with $code or left the record non-empty" }
 $code = V @('group', "$PWD\img", 'off', 'no-such-group', '--yes') vhd-group-bad.txt

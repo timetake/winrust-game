@@ -507,6 +507,16 @@ mod win {
                     std::fs::write(&rec, off_text(&off)).map_err(|e| format!("{rec}: {e}"))?;
                 }
             }
+            // alpha.182: a service put back is written into the image's build.txt as `back <service>`, so a rebuild with
+            // --like keeps it on instead of turning it off again with its group
+            let build = format!(r"{dir}\WinRustGame\build.txt");
+            if yes && act == "on" && Path::new(&build).is_file() {
+                let mut f = std::fs::OpenOptions::new().append(true).open(&build).map_err(|e| format!("{build}: {e}"))?;
+                for (_, n, _, _) in &todo {
+                    writeln!(f, "back {n}").map_err(|e| e.to_string())?;
+                }
+                lines.push(format!("  build.txt: {} service(s) recorded as put back (a rebuild with --like keeps them on)", todo.len()));
+            }
             let n = todo.len();
             lines.push(match (yes, n) {
                 (_, 0) => "nothing to change".to_string(),
@@ -674,7 +684,15 @@ mod win {
         Ok(Tool { name: name.into(), size, sha256: out.iter().map(|b| format!("{b:02x}")).collect() })
     }
 
-    fn tools(letter: char, wim: &str, index: &str, trimmed: bool, set: Option<&Setup>, groups: &[String]) -> Result<(), String> {
+    fn tools(
+        letter: char,
+        wim: &str,
+        index: &str,
+        trimmed: bool,
+        set: Option<&Setup>,
+        groups: &[String],
+        keep: &[String],
+    ) -> Result<(), String> {
         let here = std::env::current_exe().map_err(|e| e.to_string())?;
         let here = here.parent().ok_or("no program folder")?;
         let dest = format!(r"{letter}:\WinRustGame");
@@ -708,6 +726,9 @@ mod win {
         );
         if !groups.is_empty() {
             m += &format!("groups {}\n", groups.join(","));
+        }
+        for k in keep {
+            m += &format!("back {k}\n");
         }
         fs::write(format!(r"{dest}\build.txt"), m).map_err(|e| e.to_string())?;
         println!("copied {} program(s) into the image's \\WinRustGame", copied.len());
@@ -913,6 +934,12 @@ mod win {
         let drv = drivers_opt(args)?;
         let with_tools = set.is_some() || args.iter().any(|a| a == "--tools");
         let groups = opt(args, "--groups").map_or(Ok(vec![]), groups_opt)?;
+        // alpha.182 --keep a,b: services of those groups left on (what an earlier build put back; --like fills it in)
+        let keep: Vec<String> =
+            opt(args, "--keep").map(|v| v.split(',').map(|x| x.trim().to_owned()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+        if !keep.is_empty() && groups.is_empty() {
+            return Err("--keep goes with --groups (or --minimal): it names services of those groups to leave on".into());
+        }
         if trimming {
             let names: Vec<&str> = TRIM_APPS.iter().map(|(_, n)| *n).collect();
             println!(
@@ -950,6 +977,9 @@ mod win {
             for g in winrust_game::inventory::GROUPS.iter().filter(|g| groups.iter().any(|n| n == g.name)) {
                 println!("      {}: {}; what stops working: {}", g.name, g.why, g.cost);
             }
+            if !keep.is_empty() {
+                println!("  2h. then put these back on, as an earlier build had them: {}", keep.join(", "));
+            }
         }
         println!("  3. boot menu entry \"{name}\" copied from the current one, device {dev}, added last (default unchanged)");
         println!("undo: rs-vhd remove --yes");
@@ -980,7 +1010,21 @@ mod win {
                     .iter()
                     .try_for_each(|g| group(&format!("{letter}:"), "off", g, true).map(|(l, _)| l.iter().for_each(|l| println!("{l}"))))
             })
-            .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref(), &groups) } else { Ok(()) })
+            .and_then(|_| {
+                keep.iter().try_for_each(|k| match group(&format!("{letter}:"), "on", k, true) {
+                    Ok((l, _)) => {
+                        l.iter().for_each(|l| println!("{l}"));
+                        Ok(())
+                    }
+                    // not in these groups, or not in this image: nothing to put back
+                    Err(e) if e.contains("nothing turned off") => {
+                        println!("  --keep {k}: {e}");
+                        Ok(())
+                    }
+                    Err(e) => Err(e),
+                })
+            })
+            .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref(), &groups, &keep) } else { Ok(()) })
             .and_then(|_| set.as_ref().map_or(Ok(()), |s| setup(letter, s)))
             .and_then(|_| drv.as_deref().map_or(Ok(()), |d| drivers(letter, d)));
         diskpart(&diskpart_detach(&file))?;
@@ -1178,7 +1222,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b>] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | group <image dir | vhd> [off|on <name>] [--yes]"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | group <image dir | vhd> [off|on <name>] [--yes]"
                 );
                 return Ok(2);
             }

@@ -151,3 +151,7 @@ rs-bench rank result\idle.json
 最后一行 `candidates left`（alpha.128）列出剩下的候选。CI 虚拟机上（alpha.128 那次）剩下的 7 个全是上面这类，
 也就是说 **CI 上能看到的 Windows 程序都已经分好类，没有一个值得写 Rust 替代品**。真正的替换名单只能从实体机的
 `idle.json` 来：那里有显卡驱动的控制面板、厂商工具、手机连接、小组件等 CI 上没有的进程。
+
+## 加回的服务重建时保留（alpha.182）
+
+`rs-vhd group vhd on <服务> --yes` 会在镜像的 build.txt 里记一行 `back <服务>`。先把 build.txt 复制出来，以后 `rs-vhd create ... --like build.txt` 重建时自动带上 `--keep`，这些服务保持开着。

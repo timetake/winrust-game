@@ -317,6 +317,11 @@ pub fn like_args(t: &str, given: &[String], me: (&str, &str)) -> (Vec<String>, V
             ));
         }
     }
+    // alpha.182: services an earlier build put back (`back <service>` lines) stay on in the new one
+    let back: Vec<&str> = t.lines().filter_map(|l| l.strip_prefix("back ")).map(str::trim).filter(|x| !x.is_empty()).collect();
+    if !back.is_empty() && !has("--keep") {
+        add.extend(["--keep".into(), back.join(",")]);
+    }
     for l in t.lines() {
         match l.split_whitespace().collect::<Vec<_>>()[..] {
             ["image", _, "index", i] if !has("--index") => add.extend(["--index".into(), i.to_owned()]),
@@ -512,6 +517,8 @@ mod tests {
         let me = ("0123456789abcdef0123456789abcdef01234567", "rustc 1.92.0 (ded5c06cf 2025-12-08)");
         let (add, _) = like_args(&(m2.clone() + "groups printing,fax-phone\n"), &[], me);
         assert_eq!(add, s(&["--index", "1", "--setup", "safe", "--groups", "printing,fax-phone"]));
+        let (add, _) = like_args(&(m2.clone() + "groups all\nback Spooler\nback Fax\n"), &[], me);
+        assert_eq!(add, s(&["--keep", "Spooler,Fax", "--index", "1", "--setup", "safe", "--groups", "all"]));
         let (add, _) = like_args(&(m2.clone() + "groups printing\n"), &s(&["--groups", "fax-phone"]), me);
         assert_eq!(add, s(&["--index", "1", "--setup", "safe"]));
         assert_eq!(groups_opt("Printing, fax-phone,printing").unwrap(), s(&["printing", "fax-phone"]));

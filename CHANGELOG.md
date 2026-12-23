@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.182
+
+- 按需加回的结果能留下来：在第二系统里用 `rs-vhd group vhd on <服务> --yes` 加回的服务，会记进镜像里的 build.txt（`back <服务>`）。以后用 `--like build.txt` 重建，会自动加上 `--keep`，这些服务保持开着，不会被所在的组再关掉。`--keep a,b` 也能直接写，要和 `--groups`/`--minimal` 一起用。标注：已实现，CI 验证记录、计划和检查；重建要实机。
+
 ## 2.0.0-alpha.181
 
 - CI 运行器的准备程序名字后面带一串数字（provjobd.exe1442077152），以前被当成候选；现在认得出。CI 上剩下的 Windows 替换候选应为 0。
