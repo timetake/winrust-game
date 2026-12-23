@@ -4,6 +4,7 @@
 //! `rs-tune apply <tier> [--yes]`                   without --yes only prints the plan; with it (as admin) changes service
 //!                                                  start modes, disables scheduled tasks and sets policy values
 //! `rs-tune restore`                                puts back every recorded change, newest first
+//! `rs-tune restore <service>...`                    puts back only those services (alpha.196); the rest stays recorded
 //! `rs-tune check`                                  anti-cheat prerequisites; exit code 1 when one is broken or was lost
 //! `rs-tune startup`                                what starts with Windows and whether it is on (read-only)
 //!
@@ -330,6 +331,35 @@ mod win {
                 }
                 println!("{n} change(s) recorded in {}; undo: rs-tune restore", dir().display());
                 return Ok(i32::from(!failed.is_empty()));
+            }
+            // alpha.196 (add what is needed): put back only the named services, as rs-session history and rs-bench
+            // asked name them; the rest of the journal stays, so `rs-tune restore` still undoes everything else
+            Some("restore") if args.len() > 1 => {
+                let names = &args[1..];
+                let all = entries()?;
+                let (mut kept, mut failed, mut done) = (vec![], vec![], vec![]);
+                for e in all {
+                    match &e {
+                        Entry::Svc { name, mode } if names.iter().any(|n| n.eq_ignore_ascii_case(name)) => {
+                            if svc::start_mode(name).is_none() || svc::set_start(name, mode) {
+                                println!("restored {name} -> {mode}");
+                                done.push(name.clone());
+                            } else {
+                                failed.push(name.clone());
+                                kept.push(e);
+                            }
+                        }
+                        _ => kept.push(e),
+                    }
+                }
+                for n in names.iter().filter(|n| !done.iter().chain(&failed).any(|d| d.eq_ignore_ascii_case(n))) {
+                    println!("{n}: rs-tune did not change it (nothing recorded), left as it is");
+                }
+                let text: String = kept.iter().filter_map(|e| e.line()).map(|l| l + "\n").collect();
+                fs::write(journal(), text).map_err(|e| format!("{}: {e}", journal().display()))?;
+                if !failed.is_empty() {
+                    return Err(format!("could not restore (run as administrator?): {}", failed.join(", ")));
+                }
             }
             Some("restore") => {
                 if entries()?.is_empty() && task_entries()?.is_empty() {

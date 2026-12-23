@@ -378,6 +378,16 @@ jobs:
           & $t check | Out-Null
           if ($LASTEXITCODE -ne $c0) { throw 'rs-tune check reports a new problem after apply' }
 
+          # alpha.196: put back one service only; the others stay changed and recorded
+          $one = ($changed[0] -split '=')[0]
+          & $t restore $one NoSuchServiceWrg
+          if ($LASTEXITCODE) { throw "rs-tune restore $one exited with $LASTEXITCODE" }
+          $orig = ($before -split "`n") | Where-Object { $_ -like "$one=*" }
+          if (((Modes) -split "`n") -notcontains $orig) { throw "rs-tune restore $one did not put it back ($orig)" }
+          $still = Compare-Object ($before -split "`n") ((Modes) -split "`n") | Where-Object SideIndicator -eq '=>'
+          if (@($still).Count -ne $changed.Count - 1) { throw "rs-tune restore $one changed other services too" }
+          Add-Content $env:GITHUB_STEP_SUMMARY "rs-tune restore <service> (alpha.196): put back $one alone, $(@($still).Count) other change(s) kept"
+
           & $t restore
           if ($LASTEXITCODE) { throw "rs-tune restore exited with $LASTEXITCODE" }
           $diff = Compare-Object ($before -split "`n") ((Modes) -split "`n")
