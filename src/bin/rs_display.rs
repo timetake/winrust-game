@@ -10,6 +10,8 @@
 //! `rs-display set 1280x960`       primary desktop to that size, stretched (the original is saved first)
 //! `rs-display set 1280x960 --keep-aspect`   the same, but 4:3 kept with bars at the sides instead of stretched (alpha.107)
 //! `rs-display restore`            back to the saved configuration
+//! `rs-display game [file.ini] [1280x960]`  (alpha.159, read-only) the game's own GameUserSettings.ini (Valorant's newest
+//!                                  by default) against the stretched desktop: resolution, fullscreen mode, letterbox
 //! `rs-display watch [--secs N]`   (v1.4) until Ctrl+C or N seconds: every display configuration change, with the time
 //!     and, per display, what changed. A SIGNAL change is a monitor going black (the flicker); a desktop, place or
 //!     scaling change alone is not. Run it, then Alt+Tab in and out of the game: it shows which screen changed mode.
@@ -505,6 +507,30 @@ mod win {
         match args.first().map(String::as_str) {
             Some("--version") => println!("rs-display {}", winrust_game::BUILD),
             Some("status") => status(&query()?),
+            // alpha.159: does the game's own setting match the stretched desktop? (read-only)
+            Some("game") => {
+                let file = match args.get(1).filter(|a| a.to_ascii_lowercase().ends_with(".ini")) {
+                    Some(f) => PathBuf::from(f),
+                    None => {
+                        let root = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join(r"VALORANT\Saved\Config");
+                        winrust_game::display::newest_settings(&root).ok_or(format!("no GameUserSettings.ini under {}", root.display()))?
+                    }
+                };
+                let (w, h) = match args.iter().skip(1).find_map(|a| parse_size(a)) {
+                    Some(s) => s,
+                    None => {
+                        let c = query()?;
+                        let p = primary(&c).ok_or("no primary display")?;
+                        let m = unsafe { c.1[src_idx(&c.0[p])].Anonymous.sourceMode };
+                        (m.width, m.height)
+                    }
+                };
+                let ini = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+                println!("{} against the desktop {w}x{h}:", file.display());
+                let lines = winrust_game::display::game_settings(&ini, w, h);
+                lines.iter().for_each(|l| println!("  {l}"));
+                return Ok(i32::from(!lines.iter().all(|l| l.ends_with("ok"))));
+            }
             Some("watch") => {
                 let secs = match args.iter().position(|a| a == "--secs") {
                     Some(i) => Some(args.get(i + 1).and_then(|s| s.parse().ok()).ok_or("--secs takes whole seconds")?),

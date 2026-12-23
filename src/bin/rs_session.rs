@@ -531,7 +531,19 @@ mod win {
             s.display = true;
             save(&s); // recorded before the change
             match rs_display(&["set", size]) {
-                Some(0 | 1) => println!("{game}: desktop {size} stretched"),
+                Some(0 | 1) => {
+                    println!("{game}: desktop {size} stretched");
+                    // alpha.159: whether the game's own setting matches, so Alt+Tab needs no mode change
+                    if let (Some(root), Some((w, h))) = (std::env::var("LOCALAPPDATA").ok(), winrust_game::display::parse_size(size))
+                        && let Some(f) = winrust_game::display::newest_settings(&PathBuf::from(root).join(r"VALORANT\Saved\Config"))
+                            .filter(|_| game.to_ascii_lowercase().starts_with("valorant"))
+                        && let Ok(ini) = std::fs::read_to_string(&f)
+                    {
+                        for l in winrust_game::display::game_settings(&ini, w, h) {
+                            println!("{game}: game setting {l}");
+                        }
+                    }
+                }
                 _ => {
                     println!("{game}: rs-display set {size} failed; the session goes on without it");
                     undo(&mut s);

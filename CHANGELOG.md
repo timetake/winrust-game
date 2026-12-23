@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.159
+
+- 切屏修复的另一半：桌面已经被 rs-display 设成 1280x960 拉伸、信号保持原生，Alt+Tab 不换模式的前提是游戏自己也要 1280x960、独占全屏、不加黑边。`rs-display game`（只读）读 Valorant 最新的 GameUserSettings.ini（也可以指定别的 Unreal 游戏的文件），逐项对照：分辨率、全屏方式（FullscreenMode）、黑边（bShouldLetterbox），对不上的写明该在游戏菜单里改什么。`rs-session --display` 开局时也打印这几行。不改游戏文件，不碰游戏进程。标注：已实现；CI 用样例文件验证，真实效果要实机。
+
 ## 2.0.0-alpha.158
 
 - `rs-env install --session "..."`：给装上的 `rs-session auto` 加选项，例如 `--session "--display VALORANT-Win64-Shipping.exe=1280x960 --replay 2m"`：登录后每次打开 Valorant 自动设好 4:3 拉伸、开回放、记切屏和帧时间，关游戏自动还原。选项先用 rs-session 自己的检查过一遍，写错就不装。标注：已实现；效果要实机。

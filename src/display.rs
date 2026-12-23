@@ -171,6 +171,65 @@ pub fn hdr_changes(names: &[String], was: &[String], now: &[String]) -> Vec<Stri
 
 /// His acceptance for v1.4 in one line: the displays other than the main one (the one at 0,0) never go black on Alt+Tab.
 /// The signal log can only show the black-out kind of flicker; a stutter without a signal change needs his recording.
+/// alpha.159: the most recently written GameUserSettings.ini under `root` (four folders deep at most), as Valorant
+/// keeps one per account under %LOCALAPPDATA%\VALORANT\Saved\Config\<account>\Windows.
+pub fn newest_settings(root: &std::path::Path) -> Option<std::path::PathBuf> {
+    fn walk(d: &std::path::Path, depth: u32, best: &mut Option<(std::time::SystemTime, std::path::PathBuf)>) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() && depth > 0 {
+                walk(&p, depth - 1, best);
+            } else if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("GameUserSettings.ini"))
+                && let Ok(t) = e.metadata().and_then(|m| m.modified())
+                && best.as_ref().is_none_or(|b| t > b.0)
+            {
+                *best = Some((t, p));
+            }
+        }
+    }
+    let mut best = None;
+    walk(root, 4, &mut best);
+    best.map(|b| b.1)
+}
+
+/// alpha.159: an Unreal Engine GameUserSettings.ini (Valorant keeps one per account under
+/// %LOCALAPPDATA%\VALORANT\Saved\Config) read against the stretched desktop `w`x`h`. The game stays out of a mode change
+/// on Alt+Tab only when it asks for the desktop's own size in exclusive fullscreen (FullscreenMode=0); letterboxing
+/// (bShouldLetterbox=True) gives black bars instead of the stretch. Read-only: what to set in the game's own menu.
+pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
+    let get = |k: &str| {
+        ini.lines().find_map(|l| {
+            let (a, b) = l.trim().split_once('=')?;
+            (a.trim() == k).then(|| b.trim().to_owned())
+        })
+    };
+    let num = |k: &str| get(k).and_then(|v| v.parse::<u32>().ok());
+    let mut out = vec![];
+    match (num("ResolutionSizeX"), num("ResolutionSizeY")) {
+        (Some(x), Some(y)) if (x, y) == (w, h) => out.push(format!("resolution {x}x{y}: same as the desktop, ok")),
+        (Some(x), Some(y)) => {
+            out.push(format!("resolution {x}x{y}: not the desktop's {w}x{h}; set {w}x{h} in the game, or Alt+Tab changes the mode"))
+        }
+        _ => out.push("resolution: not in the file (the game sets it on first start)".into()),
+    }
+    out.push(match num("FullscreenMode") {
+        Some(0) => "display mode: fullscreen (exclusive), ok".into(),
+        Some(1) => "display mode: windowed fullscreen; the stretch works only in fullscreen, set Fullscreen in the game".into(),
+        Some(2) => "display mode: windowed; set Fullscreen in the game".into(),
+        Some(m) => format!("display mode: FullscreenMode={m}, unknown"),
+        None => "display mode: not in the file".into(),
+    });
+    if let Some(l) = get("bShouldLetterbox") {
+        out.push(if l.eq_ignore_ascii_case("false") {
+            "letterbox: off, the picture fills the screen (stretched), ok".into()
+        } else {
+            "letterbox: on, black bars at the sides; turn Letterbox off in the game for the stretch".into()
+        });
+    }
+    out
+}
+
 pub fn second_screens(d: &[Disp], log: &[(u128, Option<String>)]) -> String {
     let others: Vec<&Disp> = d.iter().filter(|x| (x.desk.x, x.desk.y) != (0, 0)).collect();
     if others.is_empty() {
@@ -202,6 +261,25 @@ fn hz((w, h, mhz): (u32, u32, u64)) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unreal_settings_against_desktop() {
+        use super::*;
+        let ini = "[/Script/ShooterGame.ShooterGameUserSettings]\r\nResolutionSizeX=1280\r\nResolutionSizeY=960\r\nFullscreenMode=0\r\nbShouldLetterbox=False\r\n";
+        let g = game_settings(ini, 1280, 960);
+        assert!(g.iter().all(|l| l.ends_with("ok")), "{g:?}");
+        let bad = game_settings(&ini.replace("960", "1080").replace("Mode=0", "Mode=1").replace("=False", "=True"), 1280, 960);
+        assert!(bad[0].contains("not the desktop's 1280x960"));
+        assert!(bad[1].starts_with("display mode: windowed fullscreen"));
+        assert!(bad[2].starts_with("letterbox: on"));
+        assert_eq!(game_settings("", 1280, 960)[0], "resolution: not in the file (the game sets it on first start)");
+        let d = std::env::temp_dir().join(format!("wrg-ini-{}", std::process::id()));
+        let w = d.join("acct").join("Windows");
+        std::fs::create_dir_all(&w).unwrap();
+        std::fs::write(w.join("GameUserSettings.ini"), ini).unwrap();
+        assert_eq!(newest_settings(&d), Some(w.join("GameUserSettings.ini")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     use super::*;
 
     #[test]
