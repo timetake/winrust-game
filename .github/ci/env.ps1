@@ -79,9 +79,14 @@ $d = StateDiff $s0 (State)
 if ($d -or (Test-Path $record)) { $d; throw 'install without --yes changed something' }
 
 $t = [Diagnostics.Stopwatch]::StartNew()
-$code = Env @('install', 'recommended', '--yes') env-install.txt
+Remove-Item "$env:LOCALAPPDATA\WinRust\idle-before-install.json" -ErrorAction SilentlyContinue
+$code = Env @('install', 'recommended', '--baseline-secs', '3', '--yes') env-install.txt
 $installSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "rs-env install exited with $code" }
+# alpha.191: the system at rest was measured before anything changed
+$bj = Get-Content "$env:LOCALAPPDATA\WinRust\idle-before-install.json" -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+if (-not $bj -or $bj.processes -lt 10) { throw 'rs-env install: no idle-before-install.json (alpha.191)' }
+Add-Content $env:GITHUB_STEP_SUMMARY "rs-env install measured the VM at rest before changing anything (alpha.191): $($bj.processes) processes, $($bj.threads) threads, $($bj.commit_mb) MB committed"
 Wait 'topbar up' { (Count topbar) -ge 1 } 60
 # rs-shell ends the shell Explorer once its autostart is done (the shell step above saw it after 18 s, in a fresh
 # session). Here Explorer was restarted by that step's rollback, so this is recorded, not required: the real switch

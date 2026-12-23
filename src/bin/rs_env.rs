@@ -110,7 +110,9 @@ mod win {
             }
             Some("install") => {
                 let tier = match args.get(1).map(String::as_str) {
-                    None | Some("--yes" | "--search" | "--winrust" | "--no-measure" | "--session") => Some(Tier::Recommended),
+                    None | Some("--yes" | "--search" | "--winrust" | "--no-measure" | "--session" | "--baseline-secs") => {
+                        Some(Tier::Recommended)
+                    }
                     Some("none") => None,
                     Some(t) => Some(Tier::parse(t).ok_or("tier: safe, recommended, aggressive or none")?),
                 };
@@ -147,6 +149,21 @@ mod win {
                     return Ok(2);
                 }
                 admin()?;
+                // alpha.191: the system at rest before anything changes, so `rs-session history` can later say what the
+                // install did (rs-bench idle; --baseline-secs 0 skips it)
+                let secs = args.iter().position(|a| a == "--baseline-secs").and_then(|i| args.get(i + 1)).map_or("30", String::as_str);
+                if secs != "0" && here("rs-bench.exe").exists() {
+                    let out = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"WinRust\idle-before-install.json");
+                    let _ = fs::create_dir_all(out.parent().unwrap_or(&out));
+                    println!("measuring the system at rest for {secs} s before changing anything (rs-bench idle)");
+                    let ok = Command::new(here("rs-bench.exe"))
+                        .args(["idle", secs, "--env", "physical", "--label", "before rs-env install", "--out"])
+                        .arg(&out)
+                        .stdout(std::process::Stdio::null())
+                        .status()
+                        .is_ok_and(|s| s.success());
+                    println!("  {}", if ok { out.display().to_string() } else { "could not measure; going on without it".into() });
+                }
                 let before = check(&tune);
                 // each step is written down before it runs, so one that fails halfway is still undone by restore
                 for s in steps.iter().filter(|s| matches!(s, Step::Tune(_))) {

@@ -110,6 +110,29 @@ pub fn hog(cpu_delta: u64, tick_ms: u64) -> bool {
 /// One process at a moment: (pid, exe, creation time, user + kernel time), times in 100 ns units.
 pub type Snap = (u32, String, u64, u64);
 
+/// alpha.191: the system at rest before `rs-env install` changed anything against the latest idle snapshot, both from
+/// `rs-bench idle` JSON: what installing WinRust Game did to processes, threads and memory, from normal use.
+pub fn since_install(before: &str, now: &str) -> Vec<String> {
+    let (b, n) = (crate::bench::json_numbers(before), crate::bench::json_numbers(now));
+    let get = |v: &[(String, f64)], k: &str| v.iter().find(|x| x.0 == k).map(|x| x.1);
+    let mut out = vec![];
+    for (k, label, unit) in [
+        ("processes", "processes", ""),
+        ("threads", "threads", ""),
+        ("services_running", "services running", ""),
+        ("commit_mb", "memory committed", " MB"),
+        ("ram_used_mb", "RAM in use", " MB"),
+    ] {
+        if let (Some(x), Some(y)) = (get(&b, k), get(&n, k)) {
+            out.push(format!("  {label}: {x:.0}{unit} -> {y:.0}{unit} ({:+.0}%)", (y - x) / x.max(1.0) * 100.0));
+        }
+    }
+    if !out.is_empty() {
+        out.insert(0, "since rs-env install (at rest before it, against the latest idle snapshot; one measurement each):".into());
+    }
+    out
+}
+
 /// alpha.187: the boot times Windows itself measured (Diagnostics-Performance event 100, `rs-bench boot` JSON) as one
 /// history line, so a trimmed system's effect on boot shows from normal use.
 pub fn boot_line(json: &str) -> String {
@@ -787,6 +810,17 @@ mod tests {
                 .iter()
                 .any(|l| l.starts_with("second screen in 2 stretched session(s) with two displays: went black in 1, never in 1"))
         );
+    }
+
+    #[test]
+    fn before_and_after_install() {
+        let b = "{\n  \"processes\": 160,\n  \"threads\": 2000,\n  \"commit_mb\": 4000\n}";
+        let n = "{\n  \"processes\": 120,\n  \"threads\": 1500,\n  \"commit_mb\": 3000\n}";
+        let l = since_install(b, n);
+        assert_eq!(l.len(), 4, "{l:?}");
+        assert_eq!(l[1], "  processes: 160 -> 120 (-25%)");
+        assert_eq!(l[3], "  memory committed: 4000 MB -> 3000 MB (-25%)");
+        assert!(since_install("{}", n).is_empty());
     }
 
     #[test]

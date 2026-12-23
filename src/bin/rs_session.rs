@@ -335,6 +335,13 @@ mod win {
                 {
                     println!("idle snapshot (M5): {l}");
                 }
+                // alpha.191: what rs-env install did, at rest before it against the latest idle snapshot
+                if let (Ok(b), Ok(n)) = (
+                    std::fs::read_to_string(report_file().with_file_name("idle-before-install.json")),
+                    std::fs::read_to_string(report_file().with_file_name("idle-auto.json")),
+                ) {
+                    winrust_game::session::since_install(&b, &n).iter().for_each(|l| println!("{l}"));
+                }
                 // alpha.187: Windows' own boot times, read with the idle snapshot
                 if let Ok(j) = std::fs::read_to_string(report_file().with_file_name("boot-auto.json")) {
                     println!("{}", winrust_game::session::boot_line(&j));
