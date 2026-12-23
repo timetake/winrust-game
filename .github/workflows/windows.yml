@@ -680,10 +680,19 @@ jobs:
           $o = cmd /c "target\release\frames.cmd" 2>&1; $e = $LASTEXITCODE
           if ($e -ne 2 -or "$o" -notmatch 'usage: frames') { throw "frames.cmd without a name: $e $o" }
           $o = cmd /c "target\release\frames.cmd a1" 2>&1; $e = $LASTEXITCODE
-          if ($e -ne 1 -or "$o" -notmatch 'no PresentMon') { throw "frames.cmd without PresentMon: $e $o" }
+          if ($e -ne 1 -or "$o" -notmatch 'is not running: start the game first') { throw "frames.cmd without the game: $e $o" }
+          # alpha.154: no PresentMon here, so frames.cmd falls back to rs-bench present (DXGI events) on the stand-in game
+          $pt2 = Start-Process target\release\examples\present_test.exe -ArgumentList '12' -PassThru -NoNewWindow -RedirectStandardOutput present-test2.txt
+          Start-Sleep 2
+          $o = cmd /c "target\release\frames.cmd t1 present_test.exe 5" 2>&1; $e = $LASTEXITCODE
+          $pt2.WaitForExit()
+          $fj = Get-Content target\release\frames\t1.json -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+          if ($e -or "$o" -notmatch 'from DXGI events' -or $fj.source -ne 'etw-dxgi' -or $fj.frames -lt 100 -or -not $fj.power_plan) { throw "frames.cmd fallback to DXGI events: $e $o" }
+          Remove-Item -Recurse -Force target\release\frames
+          "frames.cmd without PresentMon (DXGI events, stand-in game): $($fj.frames) frames, avg $($fj.avg_fps) fps" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           if (Test-Path target\release\a1.csv) { throw 'frames.cmd wrote a csv without PresentMon' }
           Remove-Item target\release\frames.cmd
-          'frames.cmd: usage and missing PresentMon: ok'
+          'frames.cmd: usage, missing game and the DXGI fallback: ok'
           exit 0  # the last cmd /c above exits 1 on purpose
 
       - name: Publish screenshots to the screens branch

@@ -994,6 +994,8 @@ pub const NOT_WINDOWS: &[(&str, &str)] = &[
     ("vctip.exe", "Visual Studio telemetry, installed with Visual Studio"),
     ("pwsh.exe", "PowerShell 7, started by the user (on CI: the job)"),
     ("WindowsTerminal.exe", "a terminal the user opened (on CI: the job)"),
+    ("dockerd.exe", "Docker, installed on the CI image"),
+    ("provjobd.exe", "GitHub's runner provisioning (CI only)"),
 ];
 
 /// The objects of a one-object-per-line array in our own JSON (`"key": [` ... `  ]`): each object's name and numbers.

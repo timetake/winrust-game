@@ -322,6 +322,13 @@ mod win {
                 for l in summary(&std::fs::read_to_string(&hist).unwrap_or_default()) {
                     println!("{l}");
                 }
+                // alpha.155: the last idle snapshot's M5 ranking (rs-session auto, alpha.153)
+                if let Some(l) = std::fs::read_to_string(report_file().with_file_name("idle-rank.txt"))
+                    .ok()
+                    .and_then(|t| t.lines().find(|l| l.starts_with("candidates left")).map(str::to_owned))
+                {
+                    println!("idle snapshot (M5): {l}");
+                }
                 0
             }
             Some("restore") => {

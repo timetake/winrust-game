@@ -257,6 +257,16 @@ pub fn history(old: &str, new: &str, keep: usize) -> String {
 pub fn summary(hist: &str) -> Vec<String> {
     let mut out = busy(hist);
     out.extend(frames_by_options(hist));
+    // alpha.155: the second-screen verdicts of the stretched sessions (alpha.152 on)
+    let screens: Vec<&str> = hist.lines().filter_map(|l| l.strip_prefix("display: second screen: ")).collect();
+    let (black, kept) =
+        (screens.iter().filter(|l| l.starts_with("went black")).count(), screens.iter().filter(|l| l.contains("never went black")).count());
+    if black + kept > 0 {
+        out.push(format!(
+            "second screen in {} stretched session(s) with two displays: went black in {black}, never in {kept} (the screen recording is still the acceptance test)",
+            black + kept
+        ));
+    }
     // alpha.80: the DPC + interrupt line of each game (alpha.79 on), across the games that have one
     let v: Vec<(f64, f64)> = hist
         .lines()
@@ -539,6 +549,17 @@ pub fn frames_line(ms: Result<Vec<f64>, String>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn second_screen_summary() {
+        use super::*;
+        let h = "== 2026-12-23 20:00 val.exe\r\ndisplay: second screen: \\\\.\\DISPLAY2 never went black: target met\r\n== 2026-12-22 20:00 val.exe\r\ndisplay: second screen: went black (\\\\.\\DISPLAY2 1 time(s)): target not met\r\n== 2026-12-21 20:00 val.exe\r\ndisplay: second screen: only one display is on, so this run cannot check it\r\n";
+        assert!(
+            summary(h)
+                .iter()
+                .any(|l| l.starts_with("second screen in 2 stretched session(s) with two displays: went black in 1, never in 1"))
+        );
+    }
+
     #[test]
     fn display_watch_tail() {
         use super::*;

@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.155
+
+- `rs-session history` 一次给出正常玩攒下的全部结论：按选项分组的帧时间（alpha.151）、拉伸会话里副屏黑过几局（alpha.152）、最近一次空闲快照的 M5 候选（alpha.153）。M5 的“不是 Windows”名单加 dockerd、provjobd（CI 镜像才有）。标注：已实现，CI 验证汇总；结论要你电脑上的数据。
+- CI：alpha.154 的 frames.cmd 检查还按“没有 PresentMon 就退出”在测，改成测新的退路：替身程序在跑时 frames.cmd 用 DXGI 事件写出结果。
+
 ## 2.0.0-alpha.154
 
 - 测试包不再需要下载 PresentMon：frames.cmd（abtest 也经它）找不到 PresentMon 时改用 `rs-bench present`，结果是同样的 JSON，baseline.cmd 和 `rs-bench ab` 照常比较；`present` 也支持 `--plan-now`（把电源计划写进结果）。找得到 PresentMon 时仍用它（多显示模式和显示延迟两列）。标注：已实现；CI 验证 present 本身，脚本路径要实机跑。
