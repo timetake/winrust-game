@@ -12,6 +12,8 @@
 //!                       takes the list `rs-session history` gives (or pick them from
 //!                 session-report.txt); anti-cheat, sound, voice chat and graphics programs are refused
 //!   --verbose     every 5 s, the three busiest background programs
+//!   --display 1280x960 | game  the stretched desktop for the game; `game` (alpha.162) takes the size Valorant's own
+//!                 settings file is set to, read when the game starts
 //!   --replay [2m] rs-replay keeps the last 2m (30s to 5m) for the whole game, saved with its hotkey; the options line
 //!                 records it, so `history` shows frame times with and without recording (alpha.157)
 //! `rs-session auto [same options] [--borderless] [--idle-after 600] [--idle-secs 60]`
@@ -402,7 +404,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-session run <game.exe> [--display 1280x960] | auto [--borderless] [--display game.exe=1280x960]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--ecores] [--standby] [--all] | history | restore"
+                    "usage: rs-session run <game.exe> [--display 1280x960|game] | auto [--borderless] [--display game.exe=1280x960|game]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--ecores] [--standby] [--all] | history | restore"
                 );
                 2
             }
@@ -527,16 +529,30 @@ mod win {
                 let _ = ECORES.set(e);
             }
         }
-        if let Some((_, size)) = o.displays.iter().find(|d| d.0.eq_ignore_ascii_case(game)) {
+        let size = o.displays.iter().find(|d| d.0.eq_ignore_ascii_case(game)).and_then(|(_, size)| {
+            if size != "game" {
+                return Some(size.clone());
+            }
+            let got = winrust_game::display::valorant_settings(game)
+                .and_then(|f| std::fs::read_to_string(f).ok())
+                .and_then(|t| winrust_game::display::game_size(&t));
+            match got {
+                Some((w, h)) => Some(format!("{w}x{h}")),
+                None => {
+                    println!("{game}: --display game: no resolution in the game's settings file; desktop left as it is");
+                    None
+                }
+            }
+        });
+        if let Some(size) = size.as_deref() {
             s.display = true;
             save(&s); // recorded before the change
             match rs_display(&["set", size]) {
                 Some(0 | 1) => {
                     println!("{game}: desktop {size} stretched");
                     // alpha.159: whether the game's own setting matches, so Alt+Tab needs no mode change
-                    if let (Some(root), Some((w, h))) = (std::env::var("LOCALAPPDATA").ok(), winrust_game::display::parse_size(size))
-                        && let Some(f) = winrust_game::display::newest_settings(&PathBuf::from(root).join(r"VALORANT\Saved\Config"))
-                            .filter(|_| game.to_ascii_lowercase().starts_with("valorant"))
+                    if let Some((w, h)) = winrust_game::display::parse_size(size)
+                        && let Some(f) = winrust_game::display::valorant_settings(game)
                         && let Ok(ini) = std::fs::read_to_string(&f)
                     {
                         for l in winrust_game::display::game_settings(&ini, w, h) {

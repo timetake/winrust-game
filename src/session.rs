@@ -93,7 +93,10 @@ pub fn display_for(args: &[String], game: Option<&str>) -> Result<Vec<(String, S
             (None, Some((e, s))) if !e.is_empty() => (e.to_owned(), s),
             _ => return Err(format!("--display {v}: use {}", if game.is_some() { "1280x960" } else { "game.exe=1280x960" })),
         };
-        crate::display::parse_size(size).ok_or(format!("--display {v}: not a size like 1280x960"))?;
+        // alpha.162 `game`: the size the game itself is set to, read when it starts (Valorant's settings file)
+        if size != "game" {
+            crate::display::parse_size(size).ok_or(format!("--display {v}: not a size like 1280x960, or game"))?;
+        }
         out.push((exe, size.to_owned()));
     }
     Ok(out)
@@ -796,6 +799,7 @@ mod tests {
         let auto = display_for(&a(&["auto", "--display", "a.exe=1280x960", "--eco", "--display", "b.exe=1024x768"]), None).unwrap();
         assert_eq!(auto.len(), 2);
         assert_eq!(auto[1], ("b.exe".into(), "1024x768".into()));
+        assert_eq!(display_for(&a(&["auto", "--display", "VALORANT.exe=game"]), None).unwrap()[0].1, "game");
         assert!(display_for(&a(&["auto", "--display", "1280x960"]), None).is_err());
         assert!(display_for(&a(&["run", "v.exe", "--display", "big"]), Some("v.exe")).is_err());
         assert!(display_for(&a(&["run", "v.exe", "--display"]), Some("v.exe")).is_err());

@@ -197,6 +197,26 @@ pub fn newest_settings(root: &std::path::Path) -> Option<std::path::PathBuf> {
 /// %LOCALAPPDATA%\VALORANT\Saved\Config) read against the stretched desktop `w`x`h`. The game stays out of a mode change
 /// on Alt+Tab only when it asks for the desktop's own size in exclusive fullscreen (FullscreenMode=0); letterboxing
 /// (bShouldLetterbox=True) gives black bars instead of the stretch. Read-only: what to set in the game's own menu.
+/// alpha.162: the resolution the game is set to (ResolutionSizeX/Y), for `--display game`.
+pub fn game_size(ini: &str) -> Option<(u32, u32)> {
+    let num = |k: &str| {
+        ini.lines().find_map(|l| {
+            let (a, b) = l.trim().split_once('=')?;
+            (a.trim() == k).then(|| b.trim().parse::<u32>().ok())?
+        })
+    };
+    Some((num("ResolutionSizeX")?, num("ResolutionSizeY")?)).filter(|&(w, h)| w > 0 && h > 0)
+}
+
+/// Where Valorant keeps its settings, when the game is Valorant (its launcher or the game itself).
+pub fn valorant_settings(game: &str) -> Option<std::path::PathBuf> {
+    let g = game.to_ascii_lowercase();
+    if !g.starts_with("valorant") {
+        return None;
+    }
+    newest_settings(&std::path::PathBuf::from(std::env::var("LOCALAPPDATA").ok()?).join(r"VALORANT\Saved\Config"))
+}
+
 pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     let get = |k: &str| {
         ini.lines().find_map(|l| {
@@ -277,6 +297,8 @@ mod tests {
         std::fs::create_dir_all(&w).unwrap();
         std::fs::write(w.join("GameUserSettings.ini"), ini).unwrap();
         assert_eq!(newest_settings(&d), Some(w.join("GameUserSettings.ini")));
+        assert_eq!(game_size(ini), Some((1280, 960)));
+        assert_eq!(game_size("ResolutionSizeX=0\nResolutionSizeY=0"), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 

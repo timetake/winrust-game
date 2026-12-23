@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.162
+
+- `--display game`：拉伸桌面的尺寸直接取 Valorant 设置文件里的分辨率（游戏启动时读），桌面和游戏一定一样大，Alt+Tab 不用换模式。`rs-env install --session "auto --display VALORANT-Win64-Shipping.exe=game"` 也能用。读不到就不动桌面并写明。标注：已实现，CI 验证解析；效果要实机。
+
 ## 2.0.0-alpha.161
 
 - `rs-session history` 直接下结论：同一个游戏里，每种选项组合（各至少 2 局）和局数最多的那种比，写出平均 FPS、1% Low 的变化百分比；两组的 1% Low 范围不重叠才写“outside the spread: a real difference”，重叠就写“还看不出差别”。避免把一两局的波动当成提升。标注：已实现，CI 验证计算；结论要实机数据。

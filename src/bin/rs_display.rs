@@ -511,10 +511,8 @@ mod win {
             Some("game") => {
                 let file = match args.get(1).filter(|a| a.to_ascii_lowercase().ends_with(".ini")) {
                     Some(f) => PathBuf::from(f),
-                    None => {
-                        let root = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join(r"VALORANT\Saved\Config");
-                        winrust_game::display::newest_settings(&root).ok_or(format!("no GameUserSettings.ini under {}", root.display()))?
-                    }
+                    None => winrust_game::display::valorant_settings("valorant")
+                        .ok_or(r"no GameUserSettings.ini under %LOCALAPPDATA%\VALORANT\Saved\Config")?,
                 };
                 let (w, h) = match args.iter().skip(1).find_map(|a| parse_size(a)) {
                     Some(s) => s,

@@ -587,6 +587,22 @@ jobs:
           $global:LASTEXITCODE = 0  # the mismatched file exits 1 on purpose; the step must not end on it
           if ($ge -ne 0 -or $gbe -ne 1 -or $gb -notmatch "not the desktop's 1280x960" -or $gb -notmatch 'letterbox: on') { $go; $gb; throw 'rs-display game' }
           "rs-display game: matching settings ok, mismatched ones named: $(($gb -split "`n" | Where-Object { $_ -match '^\s' }).Trim() -join ' | ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.162 --display game: the size comes from Valorant's settings file (a stand-in under %LOCALAPPDATA%\VALORANT)
+          $vdir = "$env:LOCALAPPDATA\VALORANT\Saved\Config\ci\Windows"; New-Item -ItemType Directory -Force $vdir | Out-Null
+          $sx, $sy = $size -split 'x'
+          Set-Content "$vdir\GameUserSettings.ini" "[/Script/ShooterGame.ShooterGameUserSettings]`r`nResolutionSizeX=$sx`r`nResolutionSizeY=$sy`r`nFullscreenMode=0`r`nbShouldLetterbox=False" -Encoding ascii
+          Copy-Item "$env:RUNNER_TEMP\game.exe" "$env:RUNNER_TEMP\valorant-ci.exe"
+          $s = Start-Process $rs -ArgumentList 'run', 'valorant-ci.exe', '--display', 'game' -PassThru -NoNewWindow -RedirectStandardOutput vdisp.txt -RedirectStandardError vdisp.err
+          Start-Sleep 2
+          $g = Start-Process "$env:RUNNER_TEMP\valorant-ci.exe" -ArgumentList '-n', '10', '127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 6
+          $v1 = "$(& $d status)"
+          $g.WaitForExit()
+          if (-not $s.WaitForExit(30000)) { Get-Content vdisp.txt; throw 'rs-session --display game did not end after the game' }
+          $vout = Get-Content vdisp.txt
+          if ($s.ExitCode -or $v1 -notmatch "desktop $size" -or -not ($vout -match "desktop $size stretched") -or -not ($vout -match 'game setting resolution .*: same as the desktop, ok') -or "$(& $d status)" -ne $d0) { $vout; Get-Content vdisp.err; "during: $v1"; throw 'rs-session --display game' }
+          "rs-session --display game (CI): desktop $size from the game's settings file, given back after; $(($vout -match 'game setting') -join ' | ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          Remove-Item -Recurse -Force "$env:LOCALAPPDATA\VALORANT"
           # alpha.150 end to end: a session on the stand-in presenter reports real frame numbers from DXGI events
           $pex = (Resolve-Path target\release\examples\present_test.exe -ErrorAction SilentlyContinue).Path
           if ($pex) {
