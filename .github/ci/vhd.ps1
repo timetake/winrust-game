@@ -401,6 +401,7 @@ sc.exe delete WrgVhdAskB | Out-Null; sc.exe delete WrgVhdAskA | Out-Null
 if ($code -or -not (Select-String -Quiet '^WrgVhdAskA \(not in a WinRust group\): asked for \d+ time\(s\) while disabled, needed by WinRust vhd asked B; to add it back, from the other Windows: rs-vhd group vhd on WrgVhdAskA --yes$' vhd-asked.txt)) { throw "rs-vhd asked exited with $code or did not find the test service" }
 $code = V @('asked', "$PWD\no-such-img") vhd-asked-none.txt
 if ($code -ne 1 -or -not (Select-String -Quiet 'System.evtx not found' vhd-asked-none.txt)) { throw "rs-vhd asked without a log exited with $code" }
+$global:LASTEXITCODE = 0  # that refusal exits 1 on purpose; the script must not end on it
 Remove-Item -Recurse -Force asked-img
 $askedLine = "rs-vhd asked (alpha.185): $((Get-Content vhd-asked.txt | Select-String '^WrgVhdAskA ').Line)"
 Add-Content $env:GITHUB_STEP_SUMMARY $askedLine
