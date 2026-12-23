@@ -632,7 +632,7 @@ jobs:
           "rs-session --replay (CI): recorder ran during the game and stopped with it; $(($rrep -match '^options: ') -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           # auto mode: nothing is fullscreen on the CI VM, so it must sit idle, cheaply, and change nothing
-          Remove-Item "$env:LOCALAPPDATA\WinRust\idle-auto.json", "$env:LOCALAPPDATA\WinRust\idle-rank.txt" -ErrorAction SilentlyContinue
+          Remove-Item "$env:LOCALAPPDATA\WinRust\idle-auto.json", "$env:LOCALAPPDATA\WinRust\idle-rank.txt", "$env:LOCALAPPDATA\WinRust\asked.txt" -ErrorAction SilentlyContinue
           $a = Start-Process $rs -ArgumentList 'auto', '--all', '--borderless', '--idle-after', '1', '--idle-secs', '5' -PassThru -NoNewWindow -RedirectStandardOutput auto.txt -RedirectStandardError auto.err
           Start-Sleep 20
           $a.Refresh()
@@ -648,6 +648,10 @@ jobs:
           $ia = "$env:LOCALAPPDATA\WinRust\idle-auto.json"; $ir = "$env:LOCALAPPDATA\WinRust\idle-rank.txt"
           if (-not (Test-Path $ia) -or -not (Select-String -Quiet '^by memory' $ir)) { Get-Content auto.txt; throw 'rs-session auto: no idle snapshot or ranking while nobody was at the PC' }
           "rs-session auto idle snapshot (CI VM): $((Get-Content $ir | Select-String '^candidates left').Line)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.164: with the snapshot, rs-bench asked into asked.txt, and history shows it
+          $hist = & $rs history | Out-String
+          if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\asked.txt") -or $hist -notmatch 'turned-off services asked for') { Get-Content auto.txt; $hist; throw 'rs-session auto: no asked.txt, or history does not show it' }
+          "rs-session history (CI VM): $(($hist -split "`n" | Where-Object { $_ -match 'turned-off services asked for' -or $_ -match '^\s+Wrg' }) -join ' | ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           @"
 
           rs-session auto, 20 s idle on the VM: $autoCpu ms CPU, $autoWs MB working set, no session started.

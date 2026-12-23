@@ -21,7 +21,8 @@
 //!   goes exclusive fullscreen, ending it when that program exits; then waits for the next one. `--borderless` also
 //!   counts borderless fullscreen, which Windows cannot tell apart from a fullscreen video.
 //!   alpha.153: while it waits and nobody has touched the PC for --idle-after seconds, once in 20 hours, it measures
-//!   --idle-secs of idle (rs-bench idle) into idle-auto.json and the M5 ranking into idle-rank.txt, read-only.
+//!   --idle-secs of idle (rs-bench idle) into idle-auto.json and the M5 ranking into idle-rank.txt, read-only;
+//!   with it, `rs-bench asked` into asked.txt (alpha.164), which `history` shows
 //! At the end of every session: background CPU per program during the game, busiest first (v1.3, to decide from real
 //! data what to pause next), also in %LOCALAPPDATA%\WinRust\session-report.txt.
 //! `rs-session history`  across the last 20 games in session-history.txt: the background programs busy in at least half
@@ -333,6 +334,18 @@ mod win {
                 {
                     println!("idle snapshot (M5): {l}");
                 }
+                // alpha.164: what the minimal start may be missing (rs-bench asked, written with the idle snapshot)
+                if let Ok(t) = std::fs::read_to_string(report_file().with_file_name("asked.txt")) {
+                    let l: Vec<&str> = t.lines().filter(|l| !l.trim().is_empty()).collect();
+                    match l.first() {
+                        Some(f) if f.starts_with("no turned-off service") => println!("turned-off services asked for: none"),
+                        Some(_) => {
+                            println!("turned-off services asked for (add back with rs-vhd group vhd on <service> --yes, or leave off):");
+                            l.iter().take(10).for_each(|x| println!("  {x}"));
+                        }
+                        None => {}
+                    }
+                }
                 0
             }
             Some("restore") => {
@@ -475,6 +488,10 @@ mod win {
             if ok && let Ok(out) = std::process::Command::new(&exe).arg("rank").arg(&json).output() {
                 let _ = std::fs::write(&rank, out.stdout);
                 println!("idle snapshot: {} and {}", json.display(), rank.display());
+            }
+            // alpha.164 (add what is needed): turned-off services something tried to start, from the System log
+            if let Ok(out) = std::process::Command::new(&exe).arg("asked").output() {
+                let _ = std::fs::write(dir.join("asked.txt"), out.stdout);
             }
         })
     }

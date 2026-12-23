@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.164
+
+- “需要什么再加”也从正常使用里自动来：`rs-session auto` 每 20 小时做空闲快照时，同时运行 `rs-bench asked`（只读系统日志），写进 asked.txt；`rs-session history` 列出被关掉、但有程序想启动的服务和加回命令。标注：已实现，CI 验证能写能读；名单要实机。
+
 ## 2.0.0-alpha.163
 
 - 调度：每局的选项行记下“硬件加速 GPU 计划”开没开（`gpu-scheduling on/off/unsupported`），`rs-display status` 也逐块显卡列出。读法是微软文档里的图形内核接口 D3DKMTQueryAdapterInfo（WDDM 2.7 能力位 HwSchSupported / HwSchEnabled），不读也不写注册表；开关仍在“设置 > 显示 > 图形”里由你决定。这样 `rs-session history` 会把开和不开的局分开比，能看出它对你的 1% Low 有没有用。标注：已实现，CI 验证能读；效果要实机数据。
