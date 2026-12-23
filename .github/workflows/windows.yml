@@ -588,8 +588,8 @@ jobs:
             $pg.WaitForExit()
             if (-not $s.WaitForExit(60000)) { Get-Content pres.txt; throw 'rs-session on present_test did not end' }
             $prep = Get-Content "$env:LOCALAPPDATA\WinRust\session-report.txt"
-            $fl = $prep -match '^frames \(DXGI events\): (\d+) frames, average ([\d.]+) fps'
-            if (-not $fl -or [int]$Matches[1] -lt 300) { $prep; throw 'session on present_test: no frame numbers in the report' }
+            $fl = "$($prep -match '^frames \(DXGI events\)')"
+            if ($fl -notmatch '^frames \(DXGI events\): (\d+) frames, average ([\d.]+) fps' -or [int]$Matches[1] -lt 300) { $prep; throw 'session on present_test: no frame numbers in the report' }
             "rs-session on the stand-in presenter (CI): $fl; $(Get-Content pres-game.txt)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           }
           # alpha.157 --replay: rs-replay records for the whole game and is stopped at its end; the options line says so
