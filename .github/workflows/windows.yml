@@ -667,9 +667,9 @@ jobs:
           "rs-session --replay (CI): recorder ran during the game and stopped with it; $(($rrep -match '^options: ') -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           # auto mode: nothing is fullscreen on the CI VM, so it must sit idle, cheaply, and change nothing
-          Remove-Item "$env:LOCALAPPDATA\WinRust\idle-auto.json", "$env:LOCALAPPDATA\WinRust\idle-rank.txt", "$env:LOCALAPPDATA\WinRust\asked.txt" -ErrorAction SilentlyContinue
+          Remove-Item "$env:LOCALAPPDATA\WinRust\idle-auto.json", "$env:LOCALAPPDATA\WinRust\idle-rank.txt", "$env:LOCALAPPDATA\WinRust\asked.txt", "$env:LOCALAPPDATA\WinRust\dpc-auto.json" -ErrorAction SilentlyContinue
           $a = Start-Process $rs -ArgumentList 'auto', '--all', '--borderless', '--idle-after', '1', '--idle-secs', '5' -PassThru -NoNewWindow -RedirectStandardOutput auto.txt -RedirectStandardError auto.err
-          Start-Sleep 20
+          Start-Sleep 25
           $a.Refresh()
           if ($a.HasExited) { Get-Content auto.txt, auto.err; throw "rs-session auto exited by itself ($($a.ExitCode))" }
           $autoCpu = [math]::Round($a.TotalProcessorTime.TotalMilliseconds)
@@ -678,7 +678,7 @@ jobs:
           Get-Content auto.txt
           if (Select-String -Quiet 'started: session on' auto.txt) { throw 'rs-session auto started a session with nothing fullscreen' }
           if (Test-Path $state) { throw 'rs-session auto left a state file' }
-          if ($autoCpu -gt 500) { throw "rs-session auto used $autoCpu ms of CPU in 20 s while idle" }
+          if ($autoCpu -gt 500) { throw "rs-session auto used $autoCpu ms of CPU in 25 s while idle" }
           # alpha.153: nobody at the VM, so auto took an idle snapshot and its M5 ranking (once; due again in 20 h)
           $ia = "$env:LOCALAPPDATA\WinRust\idle-auto.json"; $ir = "$env:LOCALAPPDATA\WinRust\idle-rank.txt"
           if (-not (Test-Path $ia) -or -not (Select-String -Quiet '^by memory' $ir)) { Get-Content auto.txt; throw 'rs-session auto: no idle snapshot or ranking while nobody was at the PC' }
@@ -686,10 +686,13 @@ jobs:
           # alpha.164: with the snapshot, rs-bench asked into asked.txt, and history shows it
           $hist = & $rs history | Out-String
           if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\asked.txt") -or $hist -notmatch 'turned-off services asked for') { Get-Content auto.txt; $hist; throw 'rs-session auto: no asked.txt, or history does not show it' }
+          # alpha.183: and a short DPC/ISR trace with it
+          if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\dpc-auto.json") -or $hist -notmatch '(?m)^idle snapshot DPC/ISR: DPC: \d+ in 5 s') { Get-Content auto.txt; $hist; throw 'rs-session auto: no dpc-auto.json, or history does not show it' }
+          "rs-session history idle DPC (CI VM): $(($hist -split "`n" | Where-Object { $_ -match '^idle snapshot DPC/ISR: DPC' }) -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           "rs-session history (CI VM): $(($hist -split "`n" | Where-Object { $_ -match 'turned-off services asked for' -or $_ -match 'add-on-demand check' }) -join ' | ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           @"
 
-          rs-session auto, 20 s idle on the VM: $autoCpu ms CPU, $autoWs MB working set, no session started.
+          rs-session auto, 25 s idle on the VM: $autoCpu ms CPU, $autoWs MB working set, no session started.
           rs-session --display ${size}: desktop set when the fake game started, original configuration back when it ended.
 
           ### rs-session on the CI VM (functional check only)

@@ -22,7 +22,8 @@
 //!   counts borderless fullscreen, which Windows cannot tell apart from a fullscreen video.
 //!   alpha.153: while it waits and nobody has touched the PC for --idle-after seconds, once in 20 hours, it measures
 //!   --idle-secs of idle (rs-bench idle) into idle-auto.json and the M5 ranking into idle-rank.txt, read-only;
-//!   with it, `rs-bench asked` into asked.txt (alpha.164), which `history` shows
+//!   with it, `rs-bench asked` into asked.txt (alpha.164) and up to 30 s of `rs-bench dpc` into dpc-auto.json
+//!   (alpha.183), which `history` shows
 //! At the end of every session: background CPU per program during the game, busiest first (v1.3, to decide from real
 //! data what to pause next), also in %LOCALAPPDATA%\WinRust\session-report.txt.
 //! `rs-session history`  across the last 20 games in session-history.txt: the background programs busy in at least half
@@ -334,6 +335,12 @@ mod win {
                 {
                     println!("idle snapshot (M5): {l}");
                 }
+                // alpha.183: the idle DPC/ISR snapshot taken with it
+                if let Ok(j) = std::fs::read_to_string(report_file().with_file_name("dpc-auto.json")) {
+                    for l in winrust_game::bench::dpc_summary(&j) {
+                        println!("idle snapshot DPC/ISR: {l}");
+                    }
+                }
                 // alpha.164: what the minimal start may be missing (rs-bench asked, written with the idle snapshot)
                 if let Ok(t) = std::fs::read_to_string(report_file().with_file_name("asked.txt")) {
                     let l: Vec<&str> = t.lines().filter(|l| !l.trim().is_empty()).collect();
@@ -510,6 +517,14 @@ mod win {
             if let Ok(out) = std::process::Command::new(&exe).arg("asked").output() {
                 let _ = std::fs::write(dir.join("asked.txt"), out.stdout);
             }
+            // alpha.183 (DPC/ISR sources without a test): the slowest drivers' deferred calls while nobody is at the PC,
+            // up to 30 s of the kernel's own trace (needs administrator rights, as the sign-in task has)
+            let _ = std::process::Command::new(&exe)
+                .args(["dpc", &secs.min(30).to_string(), "--out"])
+                .arg(dir.join("dpc-auto.json"))
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
         })
     }
 

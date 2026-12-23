@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.183
+
+- DPC/ISR 的来源也从正常使用里攒：每 20 小时没人用电脑时做空闲快照，顺带跑最多 30 秒 `rs-bench dpc`（内核自己的跟踪，登录任务本来就有管理员权限），写进 dpc-auto.json；`rs-session history` 打印最长的 DPC/ISR、超没超微软的上限、是哪个驱动。标注：已实现，CI 验证；数字要实机。
+
 ## 2.0.0-alpha.182
 
 - 按需加回的结果能留下来：在第二系统里用 `rs-vhd group vhd on <服务> --yes` 加回的服务，会记进镜像里的 build.txt（`back <服务>`）。以后用 `--like build.txt` 重建，会自动加上 `--keep`，这些服务保持开着，不会被所在的组再关掉。`--keep a,b` 也能直接写，要和 `--groups`/`--minimal` 一起用。标注：已实现，CI 验证记录、计划和检查；重建要实机。
