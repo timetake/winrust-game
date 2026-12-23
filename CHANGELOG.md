@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.166
+
+- 第二系统也能一次带上自动测量的选项：`rs-vhd create ... --setup recommended --session "--display VALORANT-Win64-Shipping.exe=game --replay 2m"`。选项先检查（写错就不建镜像），写进镜像的 \WinRustGame\session.txt，第一次登录时 `rs-env firstlogon` 照样传给 install。修正 START-HERE 和 alpha.162 说明里 `--session` 多写的 `auto`（rs-env 自己会加）。标注：已实现，CI 验证文件和检查；第一次登录要实机。
+
 ## 2.0.0-alpha.165
 
 - `rs-session history` 加一行 Alt+Tab 汇总：拉伸的局里，切回程序一般多少毫秒，有几局的 Alt+Tab 换了显示模式（换模式就是副屏黑、卡顿的原因，提示用 `rs-display game` 查游戏设置）。START-HERE 加上“不用专门测”的用法、`--minimal` 和 `--display game`。标注：已实现，CI 验证计算；数字要实机。
@@ -14,7 +18,7 @@
 
 ## 2.0.0-alpha.162
 
-- `--display game`：拉伸桌面的尺寸直接取 Valorant 设置文件里的分辨率（游戏启动时读），桌面和游戏一定一样大，Alt+Tab 不用换模式。`rs-env install --session "auto --display VALORANT-Win64-Shipping.exe=game"` 也能用。读不到就不动桌面并写明。标注：已实现，CI 验证解析；效果要实机。
+- `--display game`：拉伸桌面的尺寸直接取 Valorant 设置文件里的分辨率（游戏启动时读），桌面和游戏一定一样大，Alt+Tab 不用换模式。`rs-env install --session "--display VALORANT-Win64-Shipping.exe=game"` 也能用。读不到就不动桌面并写明。标注：已实现，CI 验证解析；效果要实机。
 
 ## 2.0.0-alpha.161
 

@@ -12,6 +12,8 @@
 //!     --setup <safe|recommended|aggressive|none> [--search] [--winrust <exe>] (v2.0) also puts WinRust's launcher there and
 //!     makes the image's first start register a task that runs `rs-env firstlogon <tier>` once, at the first sign-in of
 //!     an administrator: the whole environment with no command typed (log in \WinRustGame\first-logon.log).
+//!     --session "<rs-session auto options>" (alpha.166) with --setup: those options for the measuring rs-session auto
+//!     (as rs-env install --session), e.g. "--display VALORANT-Win64-Shipping.exe=game --replay 2m".
 //!     --host-drivers (v2.0) adds this PC's third-party drivers to the image offline, --drivers <dir> those in a folder,
 //!     so the first start already has the graphics and network drivers. --like <build.txt> (v2.0) repeats an earlier
 //!     build: its edition, --trim, --setup, --tools and --host-drivers, and only from the same official image (SHA-256).
@@ -591,6 +593,8 @@ mod win {
         tier: String,
         search: bool,
         winrust: PathBuf,
+        /// alpha.166: rs-env install's --session options, written to \WinRustGame\session.txt for the first sign-in
+        session: Option<String>,
     }
     fn setup_opts(args: &[String]) -> Result<Option<Setup>, String> {
         let Some(tier) = opt(args, "--setup") else { return Ok(None) };
@@ -611,7 +615,15 @@ mod win {
         if !winrust.is_file() {
             return Err(format!("{} not found", winrust.display()));
         }
-        Ok(Some(Setup { tier: tier.to_owned(), search: args.iter().any(|a| a == "--search"), winrust }))
+        let session = opt(args, "--session").map(str::to_owned);
+        if let Some(x) = &session {
+            if x.contains('"') {
+                return Err("--session: no quotes inside".into());
+            }
+            let words: Vec<String> = std::iter::once("auto".to_string()).chain(x.split_whitespace().map(str::to_owned)).collect();
+            winrust_game::session::display_for(&words, None).map_err(|e| format!("--session: {e}"))?;
+        }
+        Ok(Some(Setup { tier: tier.to_owned(), search: args.iter().any(|a| a == "--search"), winrust, session }))
     }
     /// Windows' first start runs SetupComplete.cmd, which registers the first-sign-in task; an image that already has
     /// a SetupComplete.cmd keeps it, with the line added at the end.
@@ -626,6 +638,9 @@ mod win {
             .open(format!(r"{scripts}\SetupComplete.cmd"))
             .map_err(|e| format!("SetupComplete.cmd: {e}"))?;
         f.write_all(setup_complete().as_bytes()).map_err(|e| e.to_string())?;
+        if let Some(x) = &s.session {
+            fs::write(format!(r"{dest}\session.txt"), x).map_err(|e| format!("session.txt: {e}"))?;
+        }
         println!("first sign-in installs the environment (task {FIRST_LOGON_TASK}, rs-env firstlogon {})", s.tier);
         Ok(())
     }
@@ -917,6 +932,9 @@ mod win {
                 s.tier,
                 if s.search { " --search" } else { "" }
             );
+            if let Some(x) = &s.session {
+                println!("      with the measuring rs-session auto {x} (session.txt)");
+            }
         }
         match drv.as_deref() {
             Some("host") => {

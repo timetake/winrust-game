@@ -7,7 +7,8 @@
 //!     --search also rust-search. Each step is written down before it runs; then the anti-cheat check.
 //! `rs-env restore [--yes]`                          undoes exactly what install did, newest first
 //! `rs-env firstlogon [tier] [--search] [--winrust <exe>]`   (v2.0) what an image made with `rs-vhd create --setup` runs at
-//!     its first sign-in: deletes that one-time task first (so it never runs twice), then `install <tier> --yes`.
+//!     its first sign-in: deletes that one-time task first (so it never runs twice), then `install <tier> --yes`
+//!     (with `--session` from session.txt next to it, when rs-vhd create --setup --session wrote one; alpha.166).
 //!
 //! rs-env changes nothing itself: rs-tune and WinRust's installer make every change and keep their own journals.
 //! A plugin that was installed before, or rs-tune changes made before, are left alone and are not undone.
@@ -184,6 +185,10 @@ mod win {
                 println!("first sign-in: task {task} {}", if gone { "deleted" } else { "not there" });
                 let mut a = args.to_vec();
                 a[0] = "install".into();
+                // alpha.166: the --session options rs-vhd create --setup wrote next to this program
+                if let Ok(x) = fs::read_to_string(here("session.txt")) {
+                    a.extend(["--session".to_string(), x.trim().to_owned()]);
+                }
                 a.push("--yes".into());
                 return run_cmd(&a);
             }

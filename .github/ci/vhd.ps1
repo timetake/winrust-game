@@ -55,6 +55,9 @@ if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'creat
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--groups', 'all') vhd-groups-all-dry.txt
 if ($code -ne 2 -or -not (Select-String -Quiet '^\s+wifi-direct: ' vhd-groups-all-dry.txt) -or -not (Select-String -Quiet '^\s+hyperv-guest: ' vhd-groups-all-dry.txt)) { throw "create --groups all dry run exited with $code or did not list every group" }
 if ((Boot) -ne $b0 -or (Test-Path $file) -or (Test-Path $record)) { throw 'create --groups all dry run changed something' }
+# alpha.166: a bad --session stops before anything changes
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--setup', 'recommended', '--winrust', $rsvhdCopy, '--session', '--display 12x') vhd-bad-session.txt
+if ($code -ne 1 -or -not (Select-String -Quiet 'session: --display' vhd-bad-session.txt) -or (Boot) -ne $b0 -or (Test-Path $file)) { Get-Content vhd-bad-session.txt; throw "create with a bad --session exited with $code or changed something" }
 # alpha.160 --minimal: the same as --trim --groups all
 $code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--minimal') vhd-minimal-dry.txt
 if ($code -ne 2 -or -not (Select-String -Quiet '^--minimal: --trim and --groups all' vhd-minimal-dry.txt) -or -not (Select-String -Quiet '^\s+2b\. remove preinstalled apps' vhd-minimal-dry.txt) -or -not (Select-String -Quiet '^\s+family-safety: ' vhd-minimal-dry.txt)) { throw "create --minimal dry run exited with $code or did not plan trim and every group" }
@@ -92,7 +95,7 @@ if ($code -or (Test-Path $file) -or (Test-Path $record)) { throw "remove after a
 Write-Host 'failed create cleaned up by remove: ok'
 
 $t = [Diagnostics.Stopwatch]::StartNew()
-$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--name', 'WinRust Game CI', '--tools', '--setup', 'recommended', '--winrust', $rsvhdCopy, '--yes') vhd-create.txt
+$code = V @('create', '--wim', $wim, '--on', $on, '--index', '1', '--size', '2', '--name', 'WinRust Game CI', '--tools', '--setup', 'recommended', '--winrust', $rsvhdCopy, '--session', '--display VALORANT-Win64-Shipping.exe=game --replay 2m', '--yes') vhd-create.txt
 $createSecs = [math]::Round($t.Elapsed.TotalSeconds, 1)
 if ($code) { throw "create exited with $code" }
 $rec = Get-Content $record
@@ -137,6 +140,8 @@ try {
   Write-Host "SetupComplete.cmd: $sc"
   if ($sc -notmatch [regex]::Escape('schtasks.exe /create /tn "\WinRust Game\First logon" /xml "%SystemDrive%\WinRustGame\first-logon.xml" /f')) { throw '--setup: SetupComplete.cmd is wrong' }
   Copy-Item "${letter}:\WinRustGame\first-logon.xml" vhd-first-logon.xml
+  # alpha.166 --session: the options rs-env firstlogon passes to install, next to the programs
+  if ((Get-Content "${letter}:\WinRustGame\session.txt" -Raw).Trim() -ne '--display VALORANT-Win64-Shipping.exe=game --replay 2m') { throw '--setup --session: session.txt missing or wrong' }
 } finally { Dismount-DiskImage -ImagePath $file | Out-Null }
 # the task XML from the image, registered here under another name: Task Scheduler must accept it as written
 schtasks.exe /create /tn '\WinRust Game CI\First logon' /xml vhd-first-logon.xml /f
