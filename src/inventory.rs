@@ -659,6 +659,37 @@ pub fn why_lines(name: &str, svcs: &[Svc], kept: &[(String, String)]) -> Vec<Str
     out
 }
 
+/// alpha.148 add-on-demand: from the System log's Service Control Manager events, the turned-off services something
+/// tried to start. 7000 is "the service failed to start" and 7001 "it depends on a service that failed to start"; with
+/// error %%1058 ("disabled") as the reason, that service was wanted while off. `names` is (key name, display name), because
+/// the events carry the display name. Each line: the service, its group, how many times, and the command that puts it back.
+pub fn asked_for(events: &[crate::bench::Event], names: &[(String, String)]) -> Vec<String> {
+    let mut seen: Vec<(String, usize, String)> = vec![];
+    for e in events {
+        // 7000: param1 the service, param2 the error; 7001: param1 the one that failed, param2 what it needs, param3 the error
+        let (wanted, by, err) = match e.id {
+            7000 => (e.get("param1"), None, e.get("param2")),
+            7001 => (e.get("param2"), e.get("param1"), e.get("param3")),
+            _ => continue,
+        };
+        let (Some(wanted), Some("%%1058")) = (wanted, err.map(str::trim)) else { continue };
+        let key = names.iter().find(|n| n.1 == wanted || n.0.eq_ignore_ascii_case(wanted)).map_or(wanted, |n| n.0.as_str());
+        match seen.iter_mut().find(|s| s.0.eq_ignore_ascii_case(key)) {
+            Some(s) => s.1 += 1,
+            None => seen.push((key.to_owned(), 1, by.map_or(String::new(), |b| format!(", needed by {b}")))),
+        }
+    }
+    seen.iter()
+        .map(|(k, n, by)| {
+            let group = GROUPS.iter().find(|g| g.services.iter().any(|x| x.eq_ignore_ascii_case(k)));
+            format!(
+                "{k} ({}): asked for {n} time(s) while disabled{by}; to add it back, from the other Windows: rs-vhd group vhd on {k} --yes",
+                group.map_or("not in a WinRust group", |g| g.name)
+            )
+        })
+        .collect()
+}
+
 /// The record lines `on <what>` puts back: a whole group by name, or one service (to find which of a group breaks something).
 pub fn plan_on(what: &str, off: &[(String, String, u32)]) -> Vec<(String, String, u32)> {
     off.iter().filter(|o| o.0.eq_ignore_ascii_case(what) || o.1.eq_ignore_ascii_case(what)).cloned().collect()
@@ -909,6 +940,18 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
             [("Fax".to_string(), "Spooler".to_string()), ("PrintNotify".to_string(), "Spooler".to_string())]
         );
         assert!(stops_too(&["Spooler", "PrintNotify", "Fax"], &d).is_empty());
+        let ev = |id: u32, p: &[&str]| crate::bench::Event {
+            id,
+            data: p.iter().enumerate().map(|(i, v)| (format!("param{}", i + 1), v.to_string())).collect(),
+        };
+        let names = vec![("Spooler".to_string(), "Print Spooler".to_string())];
+        let a = asked_for(
+            &[ev(7000, &["Print Spooler", "%%1058"]), ev(7001, &["Fax", "Print Spooler", "%%1058"]), ev(7000, &["Other", "%%2"])],
+            &names,
+        );
+        assert_eq!(a.len(), 1);
+        assert!(a[0].starts_with("Spooler (printing): asked for 2 time(s) while disabled"), "{}", a[0]);
+        assert!(a[0].ends_with("rs-vhd group vhd on Spooler --yes"));
         let w = why_lines("spooler", &d, &[]);
         assert_eq!(w[0], "Spooler: service, start 2");
         assert_eq!(w[2], "  group: printing (不能打印，看不到打印机)");

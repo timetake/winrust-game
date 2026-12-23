@@ -229,6 +229,16 @@ jobs:
           if ($rk -notmatch '(?m)^candidates left' -or $rk -notmatch 'not Windows: ') { $rk; throw 'rs-bench rank: candidates left' }
           $rk
           "M5 ranking on this VM, busiest while idle: $($ij.top_cpu[0].name) $($ij.top_cpu[0].cpu_ms) ms" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.148 add-on-demand: a disabled test service that another one needs; starting that one fails and the
+          # Service Control Manager logs 7001 with the disabled error; `asked` names the disabled one; both are deleted again
+          sc.exe create WrgAskedA binPath= "C:\Windows\System32\cmd.exe" start= disabled DisplayName= "WinRust asked test A" | Out-Null
+          sc.exe create WrgAskedB binPath= "C:\Windows\System32\cmd.exe" start= demand depend= WrgAskedA DisplayName= "WinRust asked test B" | Out-Null
+          sc.exe start WrgAskedB | Out-Null
+          Start-Sleep 2
+          $ak = & $b asked | Out-String
+          sc.exe delete WrgAskedB | Out-Null; sc.exe delete WrgAskedA | Out-Null
+          if ($LASTEXITCODE -or $ak -notmatch '(?m)^WrgAskedA \(not in a WinRust group\): asked for \d+ time\(s\) while disabled, needed by WinRust asked test B') { $ak; throw 'rs-bench asked' }
+          "add-on-demand check: $($ak.Trim())" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           # alpha.112: memory and hard page faults (PDH), one sample a second
           $mj = Get-Content allres\memory.json -Raw | ConvertFrom-Json
           if (-not ($mj.seconds -ge 5 -and $mj.available_min_mb -gt 100 -and $mj.committed_max_mb -gt 100 -and $mj.seconds_with_hard_faults -le $mj.seconds -and $mj.page_reads_per_s -ge 0)) { $mj | ConvertTo-Json; throw 'rs-bench memory: implausible numbers' }

@@ -6,6 +6,8 @@
 //! `rs-bench targets <stock-dir> <new-dir>`                                   METRICS.md idle targets met or not, from two `all` folders
 //! `rs-bench ab a1.csv a2.csv .. vs b1.csv b2.csv .. [--app game.exe] [--replay]`  A/B over repeated PresentMon runs (or frames JSONs):
 //!     means, spread, and whether the change is bigger than the spread
+//! `rs-bench asked [events.xml]`                                             (alpha.148) turned-off services something tried to start,
+//!     from the System log, each with its group and the command that adds it back (add-on-demand on a minimal image)
 //! `rs-bench boot [--file events.xml] [--out file]`                            last boot time and what Windows marked slow
 //! `rs-bench drivers [--out file]`                                             drivers that start with Windows or run, with maker
 //! `rs-bench services [--out file]`                                            services that start with Windows or run, with maker
@@ -136,6 +138,26 @@ fn main() {
         }
         // M5 (alpha.114): programs by memory and idle CPU, each marked stays / shell / service host / candidate
         Some("rank") if args.len() >= 2 => rank(&read(&args[1])).iter().for_each(|l| println!("{l}")),
+        // alpha.148: add-on-demand on a minimal image; read-only
+        #[cfg(windows)]
+        Some("asked") => {
+            let q = "*[System[Provider[@Name='Service Control Manager'] and (EventID=7000 or EventID=7001)]]";
+            let xml = match args.get(1).filter(|_| args.get(1).is_some_and(|a| a != "--out")) {
+                Some(f) => read(f),
+                None => {
+                    let out = std::process::Command::new("wevtutil")
+                        .args(["qe", "System", &format!("/q:{q}"), "/c:2000", "/rd:true", "/f:xml"])
+                        .output()
+                        .unwrap_or_else(|e| fail(&format!("wevtutil: {e}")));
+                    String::from_utf8_lossy(&out.stdout).into_owned()
+                }
+            };
+            let lines = winrust_game::inventory::asked_for(&winrust_game::bench::parse_events(&xml), &sys::display_names());
+            if lines.is_empty() {
+                println!("no turned-off service was asked for (System log, Service Control Manager events 7000 and 7001)");
+            }
+            lines.iter().for_each(|l| println!("{l}"));
+        }
         Some("boot") => {
             let (xml, log) = match opt(&args, "--file") {
                 Some(p) => (read(&p), "file"),
@@ -589,7 +611,16 @@ mod sys {
     }
 
     /// The services of one kind (drivers or Windows services) and whether each is running.
+    /// alpha.148: (key name, display name) of every Windows service, for reading Service Control Manager events.
+    pub fn display_names() -> Vec<(String, String)> {
+        listed_full(SERVICE_WIN32).into_iter().map(|(n, _, d)| (n, d)).collect()
+    }
+
     fn listed(kind: u32) -> Vec<(String, bool)> {
+        listed_full(kind).into_iter().map(|(n, r, _)| (n, r)).collect()
+    }
+
+    fn listed_full(kind: u32) -> Vec<(String, bool, String)> {
         use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, GetLastError};
         let mut names = vec![];
         unsafe {
@@ -616,13 +647,12 @@ mod sys {
                 );
                 let more = ok == 0 && GetLastError() == ERROR_MORE_DATA;
                 let items = std::slice::from_raw_parts(buf.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>(), count as usize);
-                for s in items {
-                    let p = s.lpServiceName;
+                let text = |p: *mut u16| {
                     let len = (0..).take_while(|&i| *p.add(i) != 0).count();
-                    names.push((
-                        String::from_utf16_lossy(std::slice::from_raw_parts(p, len)),
-                        s.ServiceStatusProcess.dwCurrentState == SERVICE_RUNNING,
-                    ));
+                    String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+                };
+                for s in items {
+                    names.push((text(s.lpServiceName), s.ServiceStatusProcess.dwCurrentState == SERVICE_RUNNING, text(s.lpDisplayName)));
                 }
                 if !more {
                     break;
