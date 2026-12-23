@@ -573,7 +573,9 @@ mod win {
             match got {
                 Some((w, h)) => Some(format!("{w}x{h}")),
                 None => {
-                    println!("{game}: --display game: no resolution in the game's settings file; desktop left as it is");
+                    println!(
+                        "{game}: --display game: no resolution in the game's settings file, or the game is in windowed fullscreen (which takes the desktop's size: give the size, like --display {game}=1280x960); desktop left as it is"
+                    );
                     None
                 }
             }

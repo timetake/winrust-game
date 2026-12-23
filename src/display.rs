@@ -191,7 +191,8 @@ pub fn newest_settings(root: &std::path::Path) -> Option<std::path::PathBuf> {
     best.map(|b| b.1)
 }
 
-/// alpha.162: the resolution the game is set to (ResolutionSizeX/Y), for `--display game`.
+/// alpha.162: the resolution the game is set to (ResolutionSizeX/Y), for `--display game`. alpha.172: none in windowed
+/// fullscreen (FullscreenMode=1), where the game takes the desktop's size and that setting says nothing.
 pub fn game_size(ini: &str) -> Option<(u32, u32)> {
     let num = |k: &str| {
         ini.lines().find_map(|l| {
@@ -199,6 +200,9 @@ pub fn game_size(ini: &str) -> Option<(u32, u32)> {
             (a.trim() == k).then(|| b.trim().parse::<u32>().ok())?
         })
     };
+    if num("FullscreenMode") == Some(1) {
+        return None;
+    }
     Some((num("ResolutionSizeX")?, num("ResolutionSizeY")?)).filter(|&(w, h)| w > 0 && h > 0)
 }
 
@@ -318,6 +322,7 @@ mod tests {
         assert_eq!(newest_settings(&d), Some(w.join("GameUserSettings.ini")));
         assert_eq!(game_size(ini), Some((1280, 960)));
         assert_eq!(game_size("ResolutionSizeX=0\nResolutionSizeY=0"), None);
+        assert_eq!(game_size(&ini.replace("Mode=0", "Mode=1")), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 
