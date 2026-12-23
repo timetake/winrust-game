@@ -247,7 +247,11 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     // stretched too, and Alt+Tab changes no mode at all; its own resolution setting is not used
     let windowed_full = num("FullscreenMode") == Some(1);
     match (num("ResolutionSizeX"), num("ResolutionSizeY")) {
-        _ if windowed_full => out.push(format!("resolution: windowed fullscreen uses the desktop's {w}x{h}, ok")),
+        // alpha.194: ok only when that desktop is 4:3 (stretched), the point of the check; a 16:9 desktop gives 16:9
+        _ if windowed_full && w * 3 == h * 4 => out.push(format!("resolution: windowed fullscreen uses the desktop's {w}x{h}, ok")),
+        _ if windowed_full => out.push(format!(
+            "resolution: windowed fullscreen uses the desktop's {w}x{h}, which is not 4:3; stretch the desktop first (rs-display set 1280x960, or --display <game>=1280x960)"
+        )),
         (Some(x), Some(y)) if (x, y) == (w, h) => out.push(format!("resolution {x}x{y}: same as the desktop, ok")),
         (Some(x), Some(y)) => {
             out.push(format!("resolution {x}x{y}: not the desktop's {w}x{h}; set {w}x{h} in the game, or Alt+Tab changes the mode"))
@@ -326,6 +330,7 @@ mod tests {
         // windowed fullscreen: the desktop's size, whatever the file says
         let wf = game_settings(&ini.replace("960", "1080").replace("Mode=0", "Mode=1"), 1280, 960);
         assert!(wf.iter().all(|l| l.ends_with("ok")), "{wf:?}");
+        assert!(game_settings(&ini.replace("Mode=0", "Mode=1"), 2560, 1440)[0].contains("which is not 4:3"));
         assert_eq!(game_settings("", 1280, 960)[0], "resolution: not in the file (the game sets it on first start)");
         let unconfirmed = format!("{ini}LastUserConfirmedResolutionSizeX=1920\r\nLastUserConfirmedResolutionSizeY=1080\r\n");
         assert!(game_settings(&unconfirmed, 1280, 960)[1].starts_with("confirmed resolution 1920x1080: not 1280x960"));

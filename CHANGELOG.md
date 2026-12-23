@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.194
+
+- 修 `rs-display game` 的一个漏判：窗口化全屏时，桌面不是 4:3（比如原生 2560x1440）也被判成 ok，其实那样根本没有拉伸。现在只有桌面是 4:3 才算 ok，否则提示先拉伸桌面。README 补上 `rs-vhd asked`。标注：已实现，单元测试。
+
 ## 2.0.0-alpha.193
 
 - `rs-session auto` 按名字认出 Valorant（VALORANT-Win64-Shipping.exe）：窗口化全屏时 Windows 不把它报成“全屏游戏”，以前不加 `--display` 就记不到这一局；现在每局都有数据。标注：已实现，编译和单元测试；实机待用。
