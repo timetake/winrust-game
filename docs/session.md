@@ -87,3 +87,7 @@ alpha.100 起 `rs-session history` 也按次数汇总多局开局时的电源计
 ## alpha.152：拉伸会话自动记切屏
 
 用了 `--display`（或 `rs-session auto` 里为这个游戏设了拉伸）时，整局都在跑 `rs-display watch`，报告末尾的 `display:` 几行就是它的结论：几次显示器变化、几次信号变化（屏幕黑一下）、副屏有没有黑过、Alt+Tab 的典型和最慢毫秒数。
+
+## alpha.153：空闲时自动测一次
+
+`rs-session auto` 等游戏的时候，如果键盘鼠标 10 分钟没动，每 20 小时测一次 60 秒空闲，结果在 %LOCALAPPDATA%\WinRust\idle-auto.json 和 idle-rank.txt。idle-rank.txt 的最后一行列出这台电脑上值得用 Rust 换掉的程序（M5）。

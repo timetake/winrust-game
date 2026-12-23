@@ -12,10 +12,12 @@
 //!                       takes the list `rs-session history` gives (or pick them from
 //!                 session-report.txt); anti-cheat, sound, voice chat and graphics programs are refused
 //!   --verbose     every 5 s, the three busiest background programs
-//! `rs-session auto [same options] [--borderless]`
+//! `rs-session auto [same options] [--borderless] [--idle-after 600] [--idle-secs 60]`
 //!   no game name: stays in the background (one check every 2 s, nothing else) and runs a session for whatever program
 //!   goes exclusive fullscreen, ending it when that program exits; then waits for the next one. `--borderless` also
 //!   counts borderless fullscreen, which Windows cannot tell apart from a fullscreen video.
+//!   alpha.153: while it waits and nobody has touched the PC for --idle-after seconds, once in 20 hours, it measures
+//!   --idle-secs of idle (rs-bench idle) into idle-auto.json and the M5 ranking into idle-rank.txt, read-only.
 //! At the end of every session: background CPU per program during the game, busiest first (v1.3, to decide from real
 //! data what to pause next), also in %LOCALAPPDATA%\WinRust\session-report.txt.
 //! `rs-session history`  across the last 20 games in session-history.txt: the background programs busy in at least half
@@ -376,7 +378,13 @@ mod win {
                 };
                 match game {
                     Some(g) => run(g, &o),
-                    None => auto(&o, args.iter().any(|a| a == "--borderless")),
+                    None => {
+                        // alpha.153: --idle-after S (default 600) and --idle-secs S (default 60) set the idle snapshot
+                        let num = |name: &str, d: u64| {
+                            args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(d)
+                        };
+                        auto(&o, args.iter().any(|a| a == "--borderless"), (num("--idle-after", 600), num("--idle-secs", 60)))
+                    }
                 }
             }
             _ => {
@@ -422,11 +430,54 @@ mod win {
         displays: Vec<(String, String)>,
     }
 
-    fn auto(o: &Opts, borderless: bool) -> i32 {
+    /// alpha.153: milliseconds since the last keyboard or mouse input in this session.
+    fn idle_ms() -> u64 {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+        let mut li = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        if unsafe { GetLastInputInfo(&mut li) } == 0 {
+            return 0;
+        }
+        u64::from(unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount() }.wrapping_sub(li.dwTime))
+    }
+
+    /// alpha.153 (M5 data without a test): while auto waits and nobody has touched the PC for `after` seconds, once in
+    /// 20 hours, rs-bench measures `secs` seconds of idle into idle-auto.json and ranks the programs into idle-rank.txt
+    /// (what `rs-bench rank` gives), next to the session reports. Read-only.
+    fn idle_snapshot(secs: u64) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            let dir = report_file().with_file_name("");
+            let (json, rank) = (dir.join("idle-auto.json"), dir.join("idle-rank.txt"));
+            let Ok(exe) = std::env::current_exe().map(|e| e.with_file_name("rs-bench.exe")) else { return };
+            let ok = std::process::Command::new(&exe)
+                .args(["idle", &secs.to_string(), "--env", "physical", "--label", "rs-session auto, nobody at the PC"])
+                .arg("--out")
+                .arg(&json)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            if ok && let Ok(out) = std::process::Command::new(&exe).arg("rank").arg(&json).output() {
+                let _ = std::fs::write(&rank, out.stdout);
+                println!("idle snapshot: {} and {}", json.display(), rank.display());
+            }
+        })
+    }
+
+    fn auto(o: &Opts, borderless: bool, (idle_after, idle_secs): (u64, u64)) -> i32 {
         start();
         println!("watching for a fullscreen game (exclusive{})", if borderless { " or borderless" } else { "" });
         let mut worst = 0;
+        let mut snap: Option<std::thread::JoinHandle<()>> = None;
         while !STOP.load(Ordering::SeqCst) {
+            let due = || {
+                std::fs::metadata(report_file().with_file_name("idle-auto.json"))
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_none_or(|age| age > Duration::from_secs(20 * 3600))
+            };
+            if snap.as_ref().is_none_or(|h| h.is_finished()) && idle_ms() >= idle_after * 1000 && due() {
+                snap = Some(idle_snapshot(idle_secs));
+            }
             // a game with a --display size is caught when it starts, so its desktop is ready before it goes fullscreen
             let listed = o.displays.iter().map(|d| d.0.clone()).find(|g| running(g));
             if let Some(game) = listed.or_else(|| fullscreen_game(borderless)) {

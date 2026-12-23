@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.153
+
+- Rust 替换要的数据也自动攒：`rs-session auto` 在等游戏时，如果 10 分钟没人碰电脑，每 20 小时测一次 60 秒空闲（rs-bench idle），写 idle-auto.json，并把 M5 排序写进 idle-rank.txt（就是 `rs-bench rank` 的结果，末尾“candidates left”就是值得换掉的程序）。只读。`--idle-after` 和 `--idle-secs` 可以改这两个时间。CI 验证：没人碰的虚拟机上 auto 自己测了一次并排了序。标注：已实现；你电脑上的名单要实机数据。
+
 ## 2.0.0-alpha.152
 
 - 切屏数据也跟着正常玩攒下来：游戏会话用了 `--display`（4:3 拉伸）时，rs-session 在整局里顺便跑 `rs-display watch`，结束时报告多几行 `display:`：显示器变化几次、有没有屏幕黑过（信号变化）、副屏黑没黑过、每次 Alt+Tab 多少毫秒。不用专门录屏测；录屏仍是最终验收。`rs-display watch` 加 `--until-file`，让 rs-session 结束它。标注：已实现，CI 只有一块虚拟显示器；副屏和 Alt+Tab 的结果要实机。
