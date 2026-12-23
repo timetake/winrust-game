@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.200
+
+- 每次空闲测量（rs-bench idle）都记下 WinRust 自己常驻的工具（rs-session、rs-replay）占几个进程、多少内存；`rs-session history` 的“装前和现在”里单独列一行，省下来的数是扣掉它们之后的净值，WinRust 本身的开销看得见。CI 检查这一行存在。标注：已实现，单元测试 + CI；数字要你的电脑。
+
 ## 2.0.0-alpha.199
 
 - CI 端到端检查“装前和现在”：虚拟机上 `rs-env install` 之后再测一次空闲，跑 `rs-session history`，必须出现进程、线程和服务变化那几行（数字是虚拟机的，只证明链路通，不是性能结果）。标注：CI 验证。

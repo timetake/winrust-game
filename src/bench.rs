@@ -314,6 +314,13 @@ pub const SHELL: [&str; 15] = [
     "rs-launcher.exe",
 ];
 
+/// alpha.200: WinRust's own measuring and recording programs that stay running in the background.
+pub const TOOLS: [&str; 2] = ["rs-session.exe", "rs-replay.exe"];
+
+pub fn is_tool(exe: &str) -> bool {
+    TOOLS.iter().any(|s| s.eq_ignore_ascii_case(exe))
+}
+
 pub fn is_shell(exe: &str) -> bool {
     SHELL.iter().any(|s| s.eq_ignore_ascii_case(exe))
 }

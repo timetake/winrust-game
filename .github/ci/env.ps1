@@ -110,8 +110,9 @@ if (($s1.policies -split ';' | Where-Object { $_ -notmatch '=0$' })) { throw "po
 $ia = "$env:LOCALAPPDATA\WinRust\idle-auto.json"
 & $bench idle 3 --env ci --label 'CI after rs-env install' --out $ia | Out-Null
 $hist = & (Resolve-Path target\release\rs-session.exe).Path history
-$since = @($hist | Where-Object { $_ -match '^since rs-env install|^  (processes|threads|services no longer running|services running now)' })
+$since = @($hist | Where-Object { $_ -match '^since rs-env install|^  (processes|threads|services no longer running|services running now|WinRust''s own)' })
 $since | ForEach-Object { Write-Host $_ }
+if (-not ($since -match "^  WinRust's own background tools now: \d+ process")) { throw 'idle JSON: no winrust_tools (alpha.200)' }
 if ($since.Count -lt 5) { throw 'rs-session history: no since-install lines (alpha.191/195)' }
 Add-Content $env:GITHUB_STEP_SUMMARY ("rs-session history since install (CI VM, wiring only): " + (($since | Select-Object -Skip 1 | ForEach-Object { $_.Trim() }) -join '; '))
 Remove-Item $ia -ErrorAction SilentlyContinue

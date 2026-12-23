@@ -1151,6 +1151,10 @@ mod sys {
             shell.iter().map(|(n, ws)| format!("{{\"name\": {}, \"ws_mb\": {:.1}}}", js(n), *ws as f64 / 1048576.0)).collect();
         shell_names.sort();
         let shell_procs = shell.len();
+        // alpha.200: WinRust's own background tools (the measuring and recording ones; its shell is counted above), so
+        // what WinRust itself costs at rest is in every idle file
+        let tools: Vec<&(String, usize)> = top.iter().filter(|(n, _)| winrust_game::bench::is_tool(n)).collect();
+        let (tool_procs, tool_mb) = (tools.len(), tools.iter().map(|t| t.1).sum::<usize>() as f64 / 1048576.0);
         top.sort_by_key(|t| std::cmp::Reverse(t.1));
         let top: Vec<String> =
             top.iter().take(15).map(|(n, ws)| format!("    {{\"name\": {}, \"ws_mb\": {:.1}}}", js(n), *ws as f64 / 1048576.0)).collect();
@@ -1158,7 +1162,7 @@ mod sys {
         let names: Vec<String> = svcs.iter().map(|s| js(s)).collect();
 
         format!(
-            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"power_plan\": {},\n  \"sched_policy\": {},\n  \"short_sched_policy\": {},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"top_cpu\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
+            "{{\n  \"tool\": \"rs-bench {}\",\n  \"kind\": \"idle\",\n  \"env\": {},\n  \"label\": {},\n  \"os\": {},\n  \"seconds\": {secs},\n  \"cpus\": {cpus},\n  \"ram_total_mb\": {},\n  \"processes\": {},\n  \"threads\": {},\n  \"handles\": {},\n  \"svchost\": {svchost},\n  \"shell_procs\": {shell_procs},\n  \"shell_ws_mb\": {shell_mb:.1},\n  \"shell\": [{}],\n  \"winrust_tools\": {tool_procs},\n  \"winrust_tools_ws_mb\": {tool_mb:.1},\n  \"services_running\": {},\n  \"commit_mb\": {},\n  \"ram_used_mb\": {},\n  \"kernel_nonpaged_mb\": {},\n  \"cpu_busy_pct\": {busy:.2},\n  \"dpc_pct\": {dpc:.3},\n  \"isr_pct\": {isr:.3},\n  \"timer_ms\": {timer:.3},\n  \"power_plan\": {},\n  \"sched_policy\": {},\n  \"short_sched_policy\": {},\n  \"uptime_s\": {},\n  \"top_working_set\": [\n{}\n  ],\n  \"top_cpu\": [\n{}\n  ],\n  \"services\": [{}]\n}}",
             env!("CARGO_PKG_VERSION"),
             js(env),
             js(label),

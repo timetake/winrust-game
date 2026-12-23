@@ -127,6 +127,10 @@ pub fn since_install(before: &str, now: &str) -> Vec<String> {
             out.push(format!("  {label}: {x:.0}{unit} -> {y:.0}{unit} ({:+.0}%)", (y - x) / x.max(1.0) * 100.0));
         }
     }
+    // alpha.200: what WinRust's own background tools cost now (rs-session, rs-replay), so the saving is net of them
+    if let (Some(p), Some(m)) = (get(&n, "winrust_tools"), get(&n, "winrust_tools_ws_mb")) {
+        out.push(format!("  WinRust's own background tools now: {p:.0} process(es), {m:.1} MB (included in the numbers above)"));
+    }
     // alpha.195: which services stopped running and which are new, by name, so the change can be traced to a group
     // (or to something installed since)
     let svcs = |j: &str| -> Vec<String> {
@@ -848,6 +852,8 @@ mod tests {
         let l = since_install(b, n);
         assert_eq!(l[2], "  services no longer running 2: SysMain, WSearch");
         assert_eq!(l[3], "  services running now that were not 1: vgc");
+        let n = "{\n  \"processes\": 9,\n  \"winrust_tools\": 2,\n  \"winrust_tools_ws_mb\": 14.5\n}";
+        assert_eq!(since_install(b, n)[2], "  WinRust's own background tools now: 2 process(es), 14.5 MB (included in the numbers above)");
     }
 
     #[test]
