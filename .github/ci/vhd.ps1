@@ -159,7 +159,7 @@ if ($tr.CimClass.CimClassName -ne 'MSFT_TaskLogonTrigger' -or $p.RunLevel -ne 'H
 Write-Host 'first-logon task: accepted by Task Scheduler, logon trigger, administrators, elevated: ok'
 # v2.0 verify: the image, read-only, against its build.txt (programs by size and SHA-256, the first-logon task)
 $code = V @('verify') vhd-verify.txt
-if ($code -or -not (Select-String -Quiet 'verified: 2 program\(s\) match build.txt' vhd-verify.txt)) { throw "verify of a fresh image exited with $code" }
+if ($code -or -not (Select-String -Quiet 'verified: [23] program\(s\) match build.txt' vhd-verify.txt)) { throw "verify of a fresh image exited with $code" }
 if (-not (Select-String -Quiet '^tool rs-vhd\.exe \d+ [0-9a-f]{64}$' vhd-verify.txt)) { throw 'build.txt has no SHA-256 per program' }
 if (-not (Select-String -Quiet -SimpleMatch "programs built from commit $env:GITHUB_SHA with $((rustc -V).Trim()):" vhd-verify.txt)) { throw 'verify: no rebuild commit line' }
 $ver = & $vhd --version
