@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.170
+
+- history 的对比行只写不同的那几项，例如“replay 30s against replay off: average -0.9%, 1% low …”，一眼看出比的是什么。标注：已实现，单元测试验证。
+
 ## 2.0.0-alpha.169
 
 - 自己更省：`rs-session` 自己用效率模式运行（EcoQoS，微软文档里的 SetProcessInformation / ProcessPowerThrottling），每 2 秒的检查和事件读取跑得慢、在 13900K 上会去能效核，离游戏远一点；优先级不降，所以它启动的回放录制不受影响。帧事件如果因此丢了，报告里会写“trace lost N events”。窗口化全屏的说明同步到 START-HERE。标注：已实现，CI 验证效率模式打开且没有丢事件；对游戏的影响要实机。

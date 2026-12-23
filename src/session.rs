@@ -571,10 +571,16 @@ pub fn frames_by_options(hist: &str) -> Vec<String> {
             for x in groups.iter().filter(|x| x.1 >= 2 && x.0 != base.0) {
                 let pct = |a: f64, b: f64| (a - b) / b.max(0.001) * 100.0;
                 let apart = x.4 > base.5 || x.5 < base.4;
+                // alpha.170: only the options that differ, so the line says what was compared
+                let (a, b): (Vec<&str>, Vec<&str>) = (x.0.split(", ").collect(), base.0.split(", ").collect());
+                let only = |l: &[&str], o: &[&str]| {
+                    let d: Vec<&str> = l.iter().filter(|p| !o.contains(p)).copied().collect();
+                    if d.is_empty() { "(same)".to_string() } else { d.join(", ") }
+                };
                 out.push(format!(
                     "  {} against {}: average {:+.1}%, 1% low {:+.1}% ({})",
-                    x.0,
-                    base.0,
+                    only(&a, &b),
+                    only(&b, &a),
                     pct(x.2, base.2),
                     pct(x.3, base.3),
                     if apart { "outside the spread: a real difference" } else { "within the spread: not shown to differ yet" }
@@ -661,6 +667,13 @@ mod tests {
         let o2 = frames_by_options(&h2);
         assert_eq!(o2.len(), 4, "{o2:?}");
         assert!(o2[3].contains("against") && o2[3].ends_with("(outside the spread: a real difference)"), "{}", o2[3]);
+        assert!(o2[3].starts_with("  eco "), "{}", o2[3]);
+        let mut hl = h2.clone();
+        hl = hl
+            .replace("options: eco true", "options: lean-shell false, eco true, replay off")
+            .replace("options: eco false", "options: lean-shell false, eco false, replay off");
+        let o3 = frames_by_options(&hl);
+        assert!(o3[3].starts_with("  eco true against eco false: ") || o3[3].starts_with("  eco false against eco true: "), "{}", o3[3]);
     }
 
     #[test]
