@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.188
+
+- 最小起步到底少了多少，做镜像时就写出来：`rs-vhd create --groups/--minimal` 在关组前后各数一次镜像里的服务（自动启动、按需、关闭），打印出来并写进 build.txt，`rs-vhd verify` 也能看到。CI 镜像上同样的计数是自动 70 → 66（那是 CI 脚本数的；CI 的小镜像里没有 Windows，这段代码在 CI 上只编译、没跑过）。标注：已实现；你的 Windows 11 镜像上的数字要实机做镜像时才有。
+
 ## 2.0.0-alpha.187
 
 - 精简后开机快没快，也从正常使用里看：空闲快照顺带读 Windows 自己记的开机时间（Diagnostics-Performance 日志，只读），`rs-session history` 列出最近一次和之前几次的开机毫秒数、最拖慢开机的程序或驱动。标注：已实现，CI 验证；数字要实机。

@@ -450,6 +450,25 @@ mod win {
         r.map(|s| s.code().unwrap_or(1))
     }
 
+    /// alpha.188: the image's services by start type (automatic, on demand, off), read from its SYSTEM hive.
+    fn start_counts(dir: &str) -> Result<(usize, usize, usize), String> {
+        let hive = r"HKLM\WRG_CNT";
+        restore_privileges()?;
+        reg(&["load", hive, &format!(r"{dir}\Windows\System32\config\SYSTEM")])?;
+        let r: Result<(usize, usize, usize), String> = (|| {
+            let cur = reg(&["query", r"HKLM\WRG_CNT\Select", "/v", "Current"])
+                .ok()
+                .and_then(|o| winrust_game::vhd::reg_query_dword(&o, "Current"))
+                .unwrap_or(1);
+            let svcs = winrust_game::inventory::parse_services(&reg(&["query", &format!(r"{hive}\ControlSet{cur:03}\Services"), "/s"])?);
+            Ok(winrust_game::inventory::start_counts(&svcs))
+        })();
+        let u = reg(&["unload", hive]);
+        let r = r?;
+        u?;
+        Ok(r)
+    }
+
     /// alpha.143: read-only, one service and what decides whether it can go (inventory::why_lines).
     fn why(dir: &str, what: &str) -> Result<Vec<String>, String> {
         use winrust_game::inventory::*;
@@ -1028,8 +1047,15 @@ mod win {
             "dism.exe",
             &["/English", "/Apply-Image", &format!("/ImageFile:{wim}"), &format!("/Index:{index}"), &format!("/ApplyDir:{letter}:\\")],
         );
+        let mut counts = None;
         let trimmed = applied
             .and_then(|_| if trimming { trim(letter) } else { Ok(()) })
+            .map(|_| {
+                // alpha.188: the services by start type before the groups, to say what the minimal start left
+                if !groups.is_empty() {
+                    counts = start_counts(&format!("{letter}:")).ok();
+                }
+            })
             .and_then(|_| {
                 groups
                     .iter()
@@ -1050,6 +1076,16 @@ mod win {
                 })
             })
             .and_then(|_| if with_tools { tools(letter, wim, index, trimming, set.as_ref(), &groups, &keep) } else { Ok(()) })
+            .map(|_| {
+                if let (Some((a0, d0, o0)), Ok((a1, d1, o1))) = (counts, start_counts(&format!("{letter}:"))) {
+                    let line = format!("services automatic {a0} -> {a1}, on demand {d0} -> {d1}, off {o0} -> {o1}");
+                    println!("  {line} (the image's own services, before and after the groups)");
+                    let build = format!(r"{letter}:\WinRustGame\build.txt");
+                    if let Ok(mut f) = fs::OpenOptions::new().append(true).open(&build) {
+                        let _ = writeln!(f, "{line}");
+                    }
+                }
+            })
             .and_then(|_| set.as_ref().map_or(Ok(()), |s| setup(letter, s)))
             .and_then(|_| drv.as_deref().map_or(Ok(()), |d| drivers(letter, d)));
         diskpart(&diskpart_detach(&file))?;

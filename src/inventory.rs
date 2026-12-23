@@ -659,6 +659,12 @@ pub fn why_lines(name: &str, svcs: &[Svc], kept: &[(String, String)]) -> Vec<Str
     out
 }
 
+/// alpha.188: services (not drivers) by start type: (automatic, on demand, off), for the minimal start's before/after.
+pub fn start_counts(svcs: &[Svc]) -> (usize, usize, usize) {
+    let n = |v: u32| svcs.iter().filter(|s| !s.driver() && s.start == v).count();
+    (n(2), n(3), n(4))
+}
+
 /// alpha.148 add-on-demand: from the System log's Service Control Manager events (and, alpha.176, DistributedCOM's
 /// 10005, a program asking for a COM server whose service is off), the turned-off services something tried to start. 7000 is "the service failed to start" and 7001 "it depends on a service that failed to start"; with
 /// error %%1058 ("disabled") as the reason, that service was wanted while off. `names` is (key name, display name), because
@@ -975,6 +981,7 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\.NET CLR Data
                 .ends_with("no service of that name on this Windows now (removed since?)")
         );
         assert!(asked_for(&[ev(7000, &["Print Spooler", "%%1058"])], &names, &|k| k == "Spooler")[0].contains("(it has start triggers:"));
+        assert_eq!(start_counts(&d), (1, 3, 1));
         let c = asked_for(&[ev(10005, &["1058", "BITS", "", "{4991D34B-80A1-4291-83B6-3328366B9097}"])], &[], &|_| false);
         assert_eq!(
             c,
