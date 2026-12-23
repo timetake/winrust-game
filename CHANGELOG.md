@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.199
+
+- CI 端到端检查“装前和现在”：虚拟机上 `rs-env install` 之后再测一次空闲，跑 `rs-session history`，必须出现进程、线程和服务变化那几行（数字是虚拟机的，只证明链路通，不是性能结果）。标注：CI 验证。
+
 ## 2.0.0-alpha.198
 
 - 替换 Xbox Game Bar 的录制和截图：`rs-tune` 推荐档（也就是 `rs-env install`）多设一个微软自己的组策略 `AllowGameDVR=0`（GameDVR.admx，微软 Policy CSP 文档有写），关掉 Game Bar 的后台录制、Win+Alt+R 和 Win+Alt+PrtSc；录制和截图由 rs-replay 做。Game Bar 的其他小部件、游戏模式、反作弊都不受影响；还原时删掉这个值。来源写进 docs/trim2.md。标注：配置（有文档依据），CI 验证应用和还原；省多少要你的电脑。

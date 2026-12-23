@@ -105,6 +105,16 @@ if ($s1.plugins -ne 'rtaskmgr-win32,topbar,rust-explorer,rust-settings') { throw
 if ($s1.taskmgr -notmatch 'rtaskmgr') { throw "taskmgr.exe Debugger after install: $($s1.taskmgr)" }
 if (-not $s1.settings) { throw 'rust-settings.exe missing after install' }
 if (($s1.policies -split ';' | Where-Object { $_ -notmatch '=0$' })) { throw "policies after install: $($s1.policies)" }
+# alpha.199: rs-session history puts the at-rest measurement before install next to one taken now (the numbers are the CI
+# VM's, shown for the wiring only)
+$ia = "$env:LOCALAPPDATA\WinRust\idle-auto.json"
+& $bench idle 3 --env ci --label 'CI after rs-env install' --out $ia | Out-Null
+$hist = & (Resolve-Path target\release\rs-session.exe).Path history
+$since = @($hist | Where-Object { $_ -match '^since rs-env install|^  (processes|threads|services no longer running|services running now)' })
+$since | ForEach-Object { Write-Host $_ }
+if ($since.Count -lt 5) { throw 'rs-session history: no since-install lines (alpha.191/195)' }
+Add-Content $env:GITHUB_STEP_SUMMARY ("rs-session history since install (CI VM, wiring only): " + (($since | Select-Object -Skip 1 | ForEach-Object { $_.Trim() }) -join '; '))
+Remove-Item $ia -ErrorAction SilentlyContinue
 $rec = Get-Content $record
 Write-Host "record: $($rec -join ' | ')"
 # alpha.156: the measuring task (rs-session auto at sign-in, highest rights) is registered, recorded and already running
