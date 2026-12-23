@@ -329,7 +329,7 @@ mod win {
         LOG.lock().unwrap().push((t, None));
     }
 
-    fn watch(secs: Option<u32>) -> Result<i32, String> {
+    fn watch(secs: Option<u32>, until: Option<PathBuf>) -> Result<i32, String> {
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let mut last = displays(&query()?);
@@ -387,6 +387,9 @@ mod win {
             if let Some(s) = secs {
                 SetTimer(h, 1, s.saturating_mul(1000), None);
             }
+            if until.is_some() {
+                SetTimer(h, 2, 1000, None);
+            }
             // called on this thread while it waits for messages: no polling
             let hook = windows_sys::Win32::UI::Accessibility::SetWinEventHook(
                 EVENT_SYSTEM_FOREGROUND,
@@ -409,6 +412,11 @@ mod win {
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                 match msg.message {
+                    WM_TIMER if msg.wParam == 2 => {
+                        if until.as_ref().is_some_and(|f| f.exists()) {
+                            break;
+                        }
+                    }
                     WM_TIMER => break,
                     WM_INPUT => {
                         if alt_tab(msg.lParam, &mut state) {
@@ -502,7 +510,9 @@ mod win {
                     Some(i) => Some(args.get(i + 1).and_then(|s| s.parse().ok()).ok_or("--secs takes whole seconds")?),
                     None => None,
                 };
-                return watch(secs);
+                // alpha.152: --until-file f ends the watch once f exists (rs-session's stop signal for a child watch)
+                let until = args.iter().position(|a| a == "--until-file").and_then(|i| args.get(i + 1)).map(PathBuf::from);
+                return watch(secs, until);
             }
             Some("modes") => {
                 let c = query()?;

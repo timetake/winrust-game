@@ -486,6 +486,18 @@ mod win {
             }
             ok
         };
+        // alpha.152: with the stretched desktop (--display), the display watch runs for the whole game, so every
+        // session records whether the second screen went black on Alt+Tab and how long each Alt+Tab took
+        let stop = report_file().with_file_name("watch-stop");
+        let _ = std::fs::remove_file(&stop);
+        let watcher = s.display.then(|| {
+            let exe = std::env::current_exe().ok()?.with_file_name("rs-display.exe");
+            std::process::Command::new(exe)
+                .args(["watch", "--until-file", &stop.to_string_lossy()])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .ok()
+        });
         let start = Instant::now();
         // alpha.150: the game's frame times for the whole session, from DXGI's own events (administrator only)
         let gpids = proc::pids(game);
@@ -612,6 +624,17 @@ mod win {
         }
         if timer_seen.1 > 0 {
             lines.push(timer_line(timer_seen, (finest, default)));
+        }
+        if let Some(Some(mut w)) = watcher {
+            let _ = std::fs::write(&stop, "");
+            let t = Instant::now();
+            while w.try_wait().ok().flatten().is_none() && t.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let _ = w.kill();
+            let _ = std::fs::remove_file(&stop);
+            let log = std::fs::read_to_string(report_file().with_file_name("display-watch.txt")).unwrap_or_default();
+            lines.extend(winrust_game::session::watch_lines(&log));
         }
         lines.push(winrust_game::session::frames_line(trace.map(|t| {
             let (ev, freq, _) = t.stop();

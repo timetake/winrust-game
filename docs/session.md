@@ -83,3 +83,7 @@ alpha.100 起 `rs-session history` 也按次数汇总多局开局时的电源计
 ## alpha.151：按选项比较
 
 每局报告记一行 `options: lean-shell …, eco …, ecores …, standby …, eco-list …, display …`。`rs-session history` 末尾按游戏列出每种选项组合：几局、平均 FPS、1% Low（括号里是最低到最高）、0.1% Low，都是中位数。例如开 `--eco` 和不开各玩几局，就能直接看出有没有差别，不用专门测。
+
+## alpha.152：拉伸会话自动记切屏
+
+用了 `--display`（或 `rs-session auto` 里为这个游戏设了拉伸）时，整局都在跑 `rs-display watch`，报告末尾的 `display:` 几行就是它的结论：几次显示器变化、几次信号变化（屏幕黑一下）、副屏有没有黑过、Alt+Tab 的典型和最慢毫秒数。

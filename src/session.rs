@@ -467,6 +467,16 @@ pub fn cpu_sets(buf: &[u8]) -> (Vec<u32>, usize, usize) {
     (e, sets.len() - n, n)
 }
 
+/// alpha.152: the end of an `rs-display watch` log (display-watch.txt) as session report lines: from its summary line
+/// ("N change(s), M signal change(s) ...") on, which holds the verdicts on the second screen and the Alt+Tab times.
+pub fn watch_lines(log: &str) -> Vec<String> {
+    let lines: Vec<&str> = log.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    match lines.iter().rposition(|l| l.contains(" signal change(s) ")) {
+        Some(i) => lines[i..].iter().map(|l| format!("display: {l}")).collect(),
+        None => vec!["display: the watch wrote no summary".into()],
+    }
+}
+
 /// alpha.151: the A/B that normal play gives. For each game in session-history.txt, its sessions grouped by the options
 /// they ran with (the `options:` line), each group with how many sessions and the median average FPS, 1% low and 0.1% low
 /// of their frames lines, and the 1% low's range so a difference smaller than the spread is not read as a gain.
@@ -529,6 +539,21 @@ pub fn frames_line(ms: Result<Vec<f64>, String>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn display_watch_tail() {
+        use super::*;
+        let log = "watching 2 display(s)\r\n+1.000 s  Alt+Tab\r\n3 change(s), 0 signal change(s) (a signal change is a screen going black), 10 program switch(es)\r\nAlt+Tab: 5 seen; typical 120 ms\r\nsecond screen: DISPLAY2 never went black\r\n";
+        assert_eq!(
+            watch_lines(log),
+            [
+                "display: 3 change(s), 0 signal change(s) (a signal change is a screen going black), 10 program switch(es)",
+                "display: Alt+Tab: 5 seen; typical 120 ms",
+                "display: second screen: DISPLAY2 never went black"
+            ]
+        );
+        assert_eq!(watch_lines("watching"), ["display: the watch wrote no summary"]);
+    }
+
     #[test]
     fn frames_grouped_by_options() {
         use super::*;

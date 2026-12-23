@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.152
+
+- 切屏数据也跟着正常玩攒下来：游戏会话用了 `--display`（4:3 拉伸）时，rs-session 在整局里顺便跑 `rs-display watch`，结束时报告多几行 `display:`：显示器变化几次、有没有屏幕黑过（信号变化）、副屏黑没黑过、每次 Alt+Tab 多少毫秒。不用专门录屏测；录屏仍是最终验收。`rs-display watch` 加 `--until-file`，让 rs-session 结束它。标注：已实现，CI 只有一块虚拟显示器；副屏和 Alt+Tab 的结果要实机。
+
 ## 2.0.0-alpha.151
 
 - 正常玩就是 A/B：每局报告多一行 `options:`（这局开了哪些选项），`rs-session history` 按游戏、按选项分组，给出每组几局、平均 FPS、1% Low（和最低到最高）、0.1% Low 的中位数。差别小于同一组里 1% Low 的波动就不算提升。标注：已实现，CI 验证分组和中位数；你电脑上的结论要实机数据。
