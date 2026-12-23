@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.167
+
+- `rs-display game` 再查一项：Unreal 把玩家最后确认过的分辨率（LastUserConfirmedResolutionSizeX/Y）单独存，和当前分辨率不一样时，游戏可能退回去，提示在游戏菜单里确认一次。标注：已实现，单元测试验证；效果要实机。
+
 ## 2.0.0-alpha.166
 
 - 第二系统也能一次带上自动测量的选项：`rs-vhd create ... --setup recommended --session "--display VALORANT-Win64-Shipping.exe=game --replay 2m"`。选项先检查（写错就不建镜像），写进镜像的 \WinRustGame\session.txt，第一次登录时 `rs-env firstlogon` 照样传给 install。修正 START-HERE 和 alpha.162 说明里 `--session` 多写的 `auto`（rs-env 自己会加）。标注：已实现，CI 验证文件和检查；第一次登录要实机。

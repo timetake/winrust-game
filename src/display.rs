@@ -231,6 +231,14 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
         }
         _ => out.push("resolution: not in the file (the game sets it on first start)".into()),
     }
+    // alpha.167: Unreal keeps the size the player last confirmed apart (LastUserConfirmedResolutionSizeX/Y) and goes back
+    // to it when a change is not confirmed, so the two should agree
+    if let (Some(x), Some(y), Some(cx), Some(cy)) =
+        (num("ResolutionSizeX"), num("ResolutionSizeY"), num("LastUserConfirmedResolutionSizeX"), num("LastUserConfirmedResolutionSizeY"))
+        && (x, y) != (cx, cy)
+    {
+        out.push(format!("confirmed resolution {cx}x{cy}: not {x}x{y}; confirm the resolution in the game's menu, or it may go back"));
+    }
     out.push(match num("FullscreenMode") {
         Some(0) => "display mode: fullscreen (exclusive), ok".into(),
         Some(1) => "display mode: windowed fullscreen; the stretch works only in fullscreen, set Fullscreen in the game".into(),
@@ -292,6 +300,8 @@ mod tests {
         assert!(bad[1].starts_with("display mode: windowed fullscreen"));
         assert!(bad[2].starts_with("letterbox: on"));
         assert_eq!(game_settings("", 1280, 960)[0], "resolution: not in the file (the game sets it on first start)");
+        let unconfirmed = format!("{ini}LastUserConfirmedResolutionSizeX=1920\r\nLastUserConfirmedResolutionSizeY=1080\r\n");
+        assert!(game_settings(&unconfirmed, 1280, 960)[1].starts_with("confirmed resolution 1920x1080: not 1280x960"));
         let d = std::env::temp_dir().join(format!("wrg-ini-{}", std::process::id()));
         let w = d.join("acct").join("Windows");
         std::fs::create_dir_all(&w).unwrap();

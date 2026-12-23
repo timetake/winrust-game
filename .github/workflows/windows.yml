@@ -652,7 +652,7 @@ jobs:
           # alpha.164: with the snapshot, rs-bench asked into asked.txt, and history shows it
           $hist = & $rs history | Out-String
           if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\asked.txt") -or $hist -notmatch 'turned-off services asked for') { Get-Content auto.txt; $hist; throw 'rs-session auto: no asked.txt, or history does not show it' }
-          "rs-session history (CI VM): $(($hist -split "`n" | Where-Object { $_ -match 'turned-off services asked for' -or $_ -match '^\s+Wrg' }) -join ' | ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          "rs-session history (CI VM): $(($hist -split "`n" | Where-Object { $_ -match 'turned-off services asked for' -or $_ -match 'add-on-demand check' }) -join ' | ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           @"
 
           rs-session auto, 20 s idle on the VM: $autoCpu ms CPU, $autoWs MB working set, no session started.
