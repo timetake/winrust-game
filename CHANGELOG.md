@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.163
+
+- 调度：每局的选项行记下“硬件加速 GPU 计划”开没开（`gpu-scheduling on/off/unsupported`），`rs-display status` 也逐块显卡列出。读法是微软文档里的图形内核接口 D3DKMTQueryAdapterInfo（WDDM 2.7 能力位 HwSchSupported / HwSchEnabled），不读也不写注册表；开关仍在“设置 > 显示 > 图形”里由你决定。这样 `rs-session history` 会把开和不开的局分开比，能看出它对你的 1% Low 有没有用。标注：已实现，CI 验证能读；效果要实机数据。
+
 ## 2.0.0-alpha.162
 
 - `--display game`：拉伸桌面的尺寸直接取 Valorant 设置文件里的分辨率（游戏启动时读），桌面和游戏一定一样大，Alt+Tab 不用换模式。`rs-env install --session "auto --display VALORANT-Win64-Shipping.exe=game"` 也能用。读不到就不动桌面并写明。标注：已实现，CI 验证解析；效果要实机。

@@ -715,10 +715,11 @@ mod win {
         let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
         // alpha.151: what this session ran with, so `history` can compare frame times between option sets
         lines.push(format!(
-            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, replay {}",
+            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, gpu-scheduling {}, replay {}",
             o.ecores,
             if o.listed.is_empty() { "none".to_string() } else { o.listed.join(",") },
             s.display,
+            winrust_game::gpu::scheduling_word(),
             o.replay.as_deref().unwrap_or("off")
         ));
         lines.extend(interrupts(&cores0, &cores()));

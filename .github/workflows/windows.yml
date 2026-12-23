@@ -558,6 +558,8 @@ jobs:
           # --display: the 4:3 desktop is set when the game starts and given back when it ends
           $d = (Resolve-Path target\release\rs-display.exe).Path
           $d0 = "$(& $d status)"
+          if ($d0 -notmatch 'hardware-accelerated GPU scheduling: (on|off|unsupported) \(') { $d0; throw 'rs-display status: no GPU scheduling line (alpha.163)' }
+          "GPU scheduling on the CI VM: $([regex]::Match($d0, 'hardware-accelerated GPU scheduling: [^)]*\)').Value)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           $size = if ($d0 -match 'desktop 800x600') { '1024x768' } else { '800x600' }
           $s = Start-Process $rs -ArgumentList 'run', 'game.exe', '--display', $size -PassThru -NoNewWindow -RedirectStandardOutput disp.txt -RedirectStandardError disp.err
           Start-Sleep 2
@@ -626,7 +628,7 @@ jobs:
           if (-not $s.WaitForExit(60000)) { Get-Content rep.txt; throw 'rs-session --replay did not end after the game' }
           $rrep = Get-Content "$env:LOCALAPPDATA\WinRust\session-report.txt"
           Get-Content rep.txt, rep.err
-          if ($recDuring -lt 1 -or (Get-Process rs-replay -ErrorAction SilentlyContinue) -or -not ($rrep -match '^options: .*, replay 30s$')) { $rrep; throw "rs-session --replay: recorder running during the game $recDuring, left after it, or no options line" }
+          if ($recDuring -lt 1 -or (Get-Process rs-replay -ErrorAction SilentlyContinue) -or -not ($rrep -match '^options: .*, gpu-scheduling (on|off|unsupported), replay 30s$')) { $rrep; throw "rs-session --replay: recorder running during the game $recDuring, left after it, or no options line" }
           "rs-session --replay (CI): recorder ran during the game and stopped with it; $(($rrep -match '^options: ') -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           # auto mode: nothing is fullscreen on the CI VM, so it must sit idle, cheaply, and change nothing

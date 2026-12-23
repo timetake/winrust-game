@@ -188,6 +188,26 @@ mod win {
                 None => "unknown",
             }
         );
+        // alpha.163: hardware-accelerated GPU scheduling per GPU, from the graphics kernel; read only
+        let g = winrust_game::gpu::scheduling();
+        println!(
+            "hardware-accelerated GPU scheduling: {} ({})",
+            winrust_game::gpu_word(&g),
+            g.iter()
+                .enumerate()
+                .map(|(i, (sup, on))| format!(
+                    "GPU {i}: {}",
+                    if *on {
+                        "on"
+                    } else if *sup {
+                        "off"
+                    } else {
+                        "not supported"
+                    }
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
 
     fn tearing() -> Option<bool> {

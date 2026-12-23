@@ -1,6 +1,6 @@
 [package]
 name = "winrust-game"
-version = "2.0.0-alpha.162"
+version = "2.0.0-alpha.163"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Lightweight, game-tuned Windows environment on WinRust: measurement, reversible tuning, game library"
@@ -67,6 +67,7 @@ windows = { version = "0.101", features = [
 ] }
 winrust-common = { git = "https://github.com/Lemxy/WinRust", rev = "c46def6e53f3c747c3c514b2b401f93291d2b04e" }
 windows-sys = { version = "0.61.2", features = [
+    "Wdk_Graphics_Direct3D",
     "Win32_Devices_Display",
     "Win32_System_Diagnostics_Etw",
     "Win32_System_Performance",
