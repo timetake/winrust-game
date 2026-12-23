@@ -89,6 +89,23 @@ function Test-Len($len, [int]$secs, [int]$wait, $sound) {
     $r.short_save_s = [double]$p2.seconds
   }
 
+  # alpha.173: a screenshot from the frames already captured (Game Bar's screenshot without Game Bar): a PNG of the
+  # main screen at the captured size, written on its own thread; the recorder's memory before and after
+  $p.Refresh(); $before = $p.PrivateMemorySize64
+  $old = @(Get-ChildItem $dir -Filter 'shot-*.png' -ErrorAction SilentlyContinue).Count
+  & $exe shot | Out-Null
+  if ($LASTEXITCODE) { throw 'shot failed' }
+  $png = $null
+  for ($i = 0; $i -lt 50 -and -not $png; $i++) { Start-Sleep -Milliseconds 100; $all = @(Get-ChildItem $dir -Filter 'shot-*.png' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime); if ($all.Count -gt $old) { $png = $all[-1] } }
+  if (-not $png) { Get-Content $log, "$log.err" | Write-Host; throw 'no screenshot within 5 s' }
+  Start-Sleep 1
+  $b = [IO.File]::ReadAllBytes($png.FullName)
+  $sig = ($b[0..7] | ForEach-Object { $_.ToString('x2') }) -join ''
+  $pw = [int64]$b[16] * 16777216 + $b[17] * 65536 + $b[18] * 256 + $b[19]; $ph = [int64]$b[20] * 16777216 + $b[21] * 65536 + $b[22] * 256 + $b[23]
+  if ($sig -ne '89504e470d0a1a0a' -or "${pw}x${ph}" -ne $pr.size) { throw "screenshot $($png.Name): signature $sig, ${pw}x${ph}, recording $($pr.size)" }
+  $p.Refresh()
+  $r.shot = "$($png.Name) ${pw}x${ph} $([math]::Round($png.Length / 1KB)) KB, private memory $([math]::Round(($p.PrivateMemorySize64 - $before) / 1MB, 1)) MB after"
+
   & $exe stop
   if ($LASTEXITCODE) { throw 'stop failed' }
   if (-not $p.WaitForExit(60000)) { throw 'rs-replay did not stop' }
@@ -155,4 +172,5 @@ $results | ConvertTo-Json | Set-Content replay-ci.json
 $md = "### rs-replay on the CI VM (software encoder, not a performance result)`n`n"
 $md += "| length | sound | saved s | sound s | peak | frames | key frames | size | save ms | closing ms | joining ms | side by side ms | joining MB/s | target | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
 foreach ($r in $results) { $md += "| $($r.len) | $($r.sound) | $($r.seconds) | $($r.audio_s) | $($r.audio_peak) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.save_close_ms) | $($r.save_join_ms) | $($r.save_overlap_ms) | $($r.join_mbps) | $($r.save_target) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
+foreach ($r in $results) { $md += "`nscreenshot during the $($r.len) run (alpha.173): $($r.shot)" }
 Add-Content $env:GITHUB_STEP_SUMMARY $md

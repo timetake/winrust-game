@@ -55,6 +55,7 @@ mod win {
     const SAVE_EV: &str = r"Local\rs-replay-save";
     const STOP_EV: &str = r"Local\rs-replay-stop";
     const SAVED_EV: &str = r"Local\rs-replay-saved";
+    const SHOT_EV: &str = r"Local\rs-replay-shot";
     const POOL: usize = 6; // frame copies the encoder may still be reading
     const SEC: i64 = 10_000_000;
     /// A key frame at least this often, so a save starts at most this much before the chosen length.
@@ -121,6 +122,17 @@ mod win {
             Some("run") => run(&args[1..]),
             Some("save") => save_cmd(&args[1..]),
             Some("stop") => signal(STOP_EV).map_or(1, |_| 0),
+            // alpha.173: a screenshot of the main screen from the frames rs-replay already has (no Game Bar)
+            Some("shot") => match signal(SHOT_EV) {
+                Some(()) => {
+                    println!("screenshot asked for; it goes to the replay folder as shot-<time>.png");
+                    0
+                }
+                None => {
+                    eprintln!("rs-replay is not running (`rs-replay run` first)");
+                    1
+                }
+            },
             Some("probe") if args.len() == 2 => match probe(Path::new(&args[1])) {
                 Ok(p) => {
                     println!(
@@ -136,7 +148,7 @@ mod win {
             },
             _ => {
                 eprintln!(
-                    "usage: rs-replay run [--len 30s..5m] [--fps N] [--mbps N] [--dir D] [--hotkey K] [--sound off] | save | stop | probe <file>"
+                    "usage: rs-replay run [--len 30s..5m] [--fps N] [--mbps N] [--dir D] [--hotkey K] [--shot-hotkey K] [--sound off] | save | shot | stop | probe <file>"
                 );
                 2
             }
@@ -251,13 +263,23 @@ mod win {
         mbps: u32,
         dir: PathBuf,
         hotkey: (u32, u32),
+        shot_key: (u32, u32),
         sound: bool,
         tone: bool, // a 440 Hz test tone in place of the loopback (checks the sound path where there is no device)
     }
 
     fn opts(args: &[String]) -> std::result::Result<Opts, String> {
         let videos = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"Videos\Replays");
-        let mut o = Opts { len: 120, fps: 60, mbps: 20, dir: videos, hotkey: parse_hotkey("ctrl+alt+f10")?, sound: true, tone: false };
+        let mut o = Opts {
+            len: 120,
+            fps: 60,
+            mbps: 20,
+            dir: videos,
+            hotkey: parse_hotkey("ctrl+alt+f10")?,
+            shot_key: parse_hotkey("ctrl+alt+f11")?,
+            sound: true,
+            tone: false,
+        };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             let v = it.next().ok_or_else(|| format!("{a} needs a value"))?;
@@ -267,6 +289,7 @@ mod win {
                 "--mbps" => o.mbps = v.parse().ok().filter(|m| (2..=200).contains(m)).ok_or("--mbps: 2 to 200")?,
                 "--dir" => o.dir = PathBuf::from(v),
                 "--hotkey" => o.hotkey = parse_hotkey(v)?,
+                "--shot-hotkey" => o.shot_key = parse_hotkey(v)?,
                 "--sound" => (o.sound, o.tone) = (v != "off", v == "tone"),
                 _ => return Err(format!("unknown option {a}")),
             }
@@ -873,6 +896,67 @@ mod win {
         }
     }
 
+    /// alpha.173: the frame's pixels (BGRA, rows packed, alpha set opaque) through one staging texture, read once.
+    fn shot_pixels(c: &Capture, tex: &ID3D11Texture2D) -> Result<Vec<u8>> {
+        unsafe {
+            let dev = c.ctx.GetDevice()?;
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: c.size.0,
+                Height: c.size.1,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Usage: D3D11_USAGE_STAGING,
+                BindFlags: 0,
+                CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                MiscFlags: 0,
+            };
+            let mut st = None;
+            dev.CreateTexture2D(&desc, None, Some(&mut st))?;
+            let st = st.ok_or_else(|| fail("no staging texture"))?;
+            c.ctx.CopyResource(&st, tex);
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            c.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+            let (w, h) = (c.size.0 as usize, c.size.1 as usize);
+            let mut px = vec![0u8; w * h * 4];
+            for y in 0..h {
+                let row = std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), w * 4);
+                px[y * w * 4..(y + 1) * w * 4].copy_from_slice(row);
+            }
+            c.ctx.Unmap(&st, 0);
+            px.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+            Ok(px)
+        }
+    }
+
+    /// PNG through Windows' own encoder (WIC), on its own thread so capture does not wait for it.
+    fn write_png(path: &Path, (w, h): (u32, u32), px: &[u8]) -> Result<()> {
+        use windows::Win32::Foundation::GENERIC_WRITE;
+        use windows::Win32::Graphics::Imaging::*;
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_ALL)?;
+            let stream = f.CreateStream()?;
+            stream.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
+            let enc = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+            enc.Initialize(&stream, WICBitmapEncoderNoCache)?;
+            let mut frame = None;
+            enc.CreateNewFrame(&mut frame, std::ptr::null_mut())?;
+            let frame = frame.ok_or_else(|| fail("no PNG frame"))?;
+            frame.Initialize(None)?;
+            frame.SetSize(w, h)?;
+            let mut fmt = GUID_WICPixelFormat32bppBGRA;
+            frame.SetPixelFormat(&mut fmt)?;
+            if fmt != GUID_WICPixelFormat32bppBGRA {
+                return Err(fail("the PNG encoder does not take BGRA"));
+            }
+            frame.WritePixels(h, w * 4, px)?;
+            frame.Commit()?;
+            enc.Commit()
+        }
+    }
+
     fn file_name() -> String {
         let mut t: SYSTEMTIME = unsafe { std::mem::zeroed() };
         unsafe { GetLocalTime(&mut t) };
@@ -1084,6 +1168,7 @@ mod win {
         }
         let (stop_ev, _) = event(STOP_EV);
         let (saved_ev, _) = event(SAVED_EV);
+        let (shot_ev, _) = event(SHOT_EV);
         unsafe { SetConsoleCtrlHandler(Some(on_ctrl), 1) };
         let ring = ring_dir();
         let _ = std::fs::remove_dir_all(&ring);
@@ -1092,6 +1177,7 @@ mod win {
             return 1;
         }
         let hotkey = unsafe { RegisterHotKey(std::ptr::null_mut(), 1, o.hotkey.0 | MOD_NOREPEAT, o.hotkey.1) } != 0;
+        let shot_key = unsafe { RegisterHotKey(std::ptr::null_mut(), 2, o.shot_key.0 | MOD_NOREPEAT, o.shot_key.1) } != 0;
         if !hotkey {
             eprintln!("rs-replay: the hotkey is taken by another program; `rs-replay save` still works");
         }
@@ -1122,6 +1208,7 @@ mod win {
         let mut enc: Option<Enc> = None;
         let (mut slot, mut last_write, mut last_tex, mut next_tex) = (0i64, 0i64, None::<usize>, 0usize);
         let (mut index, mut announced) = (0u64, false);
+        let mut want_shot = false;
         let (mut cost, mut restarts, began, mut mem, mut gpu) = (Hist::default(), 0u32, Instant::now(), vec![], None::<u64>);
         println!(
             "rs-replay: keeping the last {} s at up to {} fps, {} Mbit/s; save with `rs-replay save`{}",
@@ -1130,13 +1217,22 @@ mod win {
             o.mbps,
             if hotkey { " or the hotkey" } else { "" }
         );
+        println!(
+            "rs-replay: screenshots with `rs-replay shot`{}",
+            if shot_key { " or the screenshot hotkey" } else { " (the screenshot hotkey is taken by another program)" }
+        );
 
         while !STOP.load(Ordering::SeqCst) && !fired(stop_ev) {
             let mut save = fired(save_ev);
+            want_shot |= fired(shot_ev);
             unsafe {
                 let mut msg: MSG = std::mem::zeroed();
                 while PeekMessageW(&mut msg, std::ptr::null_mut(), WM_HOTKEY, WM_HOTKEY, PM_REMOVE) != 0 {
-                    save = true;
+                    if msg.wParam == 2 {
+                        want_shot = true;
+                    } else {
+                        save = true;
+                    }
                 }
             }
             pending.extend(arx.try_iter());
@@ -1204,6 +1300,21 @@ mod win {
             {
                 unsafe { c.ctx.CopyResource(&c.pool[next_tex], &c.pool[l]) };
                 frame = Some(now());
+            }
+            // alpha.173: a screenshot from the newest frame (copied before the next frame can overwrite it)
+            if want_shot && let Some(l) = frame.map(|_| next_tex).or(last_tex) {
+                want_shot = false;
+                match shot_pixels(c, &c.pool[l]) {
+                    Ok(px) => {
+                        let path = o.dir.join(file_name().replace("replay-", "shot-").replace(".mp4", ".png"));
+                        let size = c.size;
+                        std::thread::spawn(move || match write_png(&path, size, &px) {
+                            Ok(()) => println!("screenshot: {}", path.display()),
+                            Err(e) => eprintln!("rs-replay: screenshot: {e}"),
+                        });
+                    }
+                    Err(e) => eprintln!("rs-replay: screenshot: {e}"),
+                }
             }
             let Some(t) = frame else { continue };
 

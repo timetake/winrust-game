@@ -979,7 +979,7 @@ pub const M5_HANDLED: &[(&str, &str)] = &[
         "PhoneExperienceHost.exe",
         "Store app in the background (Phone Link): Settings, Apps, Installed apps, its Advanced options, Background app permissions: Never",
     ),
-    ("GameBar.exe", "Xbox Game Bar: runs when opened with Win+G; rs-replay records without it"),
+    ("GameBar.exe", "Xbox Game Bar: runs when opened with Win+G; rs-replay records and takes screenshots without it"),
     ("SearchProtocolHost.exe", "Windows Search indexer worker: rs-tune turns the WSearch service off"),
     ("SearchFilterHost.exe", "Windows Search indexer worker: rs-tune turns the WSearch service off"),
 ];
@@ -998,6 +998,7 @@ pub const NOT_WINDOWS: &[(&str, &str)] = &[
     ("provjobd.exe", "GitHub's runner provisioning (CI only)"),
     ("rs-session.exe", "WinRust Game's own session watcher (rs-session auto)"),
     ("rs-replay.exe", "WinRust Game's own replay recorder"),
+    ("rs-bench.exe", "WinRust Game's own measuring tool, the one taking this snapshot"),
 ];
 
 /// The objects of a one-object-per-line array in our own JSON (`"key": [` ... `  ]`): each object's name and numbers.

@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.173
+
+- Rust 替换：截图不再需要 Xbox Game Bar。`rs-replay` 录着的时候，`rs-replay shot` 或 Ctrl+Alt+F11（`--shot-hotkey` 可改）直接从已经采集到的那一帧存 PNG（Windows 自带的 WIC 编码器，在单独的线程里写，不打断录制），不多开进程。为什么挑这个：CI 镜像空闲时排前面的是外壳（WinRust 外壳已替换）、安全、显示合成和输入法，都不该换；游戏时会被叫起来的就是 Game Bar（Win+G、Win+Alt+PrtScn）。标注：已实现，CI 验证 PNG 文件头、尺寸和录制进程内存；排名和省多少要实机。
+
 ## 2.0.0-alpha.172
 
 - 修正 `--display game` 的一个漏洞：游戏是窗口化全屏时，设置文件里的分辨率不起作用（常常是显示器原生分辨率），以前会照着它设桌面，等于没拉伸。现在这种情况不动桌面，写明要直接给尺寸（`--display VALORANT-Win64-Shipping.exe=1280x960`）。START-HERE 同步。标注：已实现，单元测试验证。

@@ -139,3 +139,7 @@ alpha.62 直接在编码器上开低延迟模式，编码器接受了，落后�
 ## alpha.157：跟着游戏会话自动录
 
 `rs-session auto --replay 2m`（或 `run 游戏.exe --replay 2m`）：每局开始自动开回放，结束自动停，热键 Ctrl+Alt+F10 存下最近的部分。开和不开各玩几局后，`rs-session history` 按 `replay 2m` / `replay off` 分组列出平均 FPS 和 1% Low，就是回放的实际损耗。
+
+## 截图（alpha.173）
+
+录着的时候按 Ctrl+Alt+F11，或运行 `rs-replay shot`：从已经采集的那一帧存一张 PNG（shot-时间.png，和回放同一个文件夹）。不用开 Xbox Game Bar，也不多一个进程。热键可以用 `--shot-hotkey` 换。
