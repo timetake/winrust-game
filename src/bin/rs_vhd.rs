@@ -37,6 +37,8 @@
 //!     each from Microsoft's "OK to disable" list) set to Disabled in an offline image, or put back as they were, so one
 //!     group at a time can be tried on the machine; `on <service>` puts back one to find which of a group breaks
 //!     something. Without off/on lists the groups. Never touches the minimum set. Record: <dir>\Windows\WinRust\groups.txt.
+//! `rs-vhd asked <vhd | image dir>` (alpha.185, read-only) the services that image asked for while they were off, from its
+//!     own System log, with the command to put each back from here.
 //!     `vhd` (alpha.117) in place of the folder: the VHDX rs-vhd made, attached for that one command and detached again
 //!     (read-only unless --yes changes it), so a group is tried from the current Windows before restarting into it.
 //!
@@ -423,6 +425,29 @@ mod win {
             }
             _ => Err("group <dir or vhd> [off|on <group, service or all>] [--yes] | why <service>".into()),
         }
+    }
+
+    /// alpha.185: the image's own System log (Windows\System32\winevt\Logs\System.evtx), queried as rs-bench asked
+    /// does, then read by rs-bench next to this program. Read-only.
+    fn asked_offline(dir: &str) -> Result<i32, String> {
+        let evtx = format!(r"{dir}\Windows\System32\winevt\Logs\System.evtx");
+        if !Path::new(&evtx).is_file() {
+            return Err(format!("{evtx} not found (the image has not started yet, or this is not a Windows image)"));
+        }
+        let q = "*[System[(Provider[@Name='Service Control Manager'] and (EventID=7000 or EventID=7001)) or (Provider[@Name='Microsoft-Windows-DistributedCOM'] and EventID=10005)]]";
+        let out = Command::new("wevtutil.exe")
+            .args(["qe", &evtx, "/lf:true", &format!("/q:{q}"), "/c:2000", "/rd:true", "/f:xml"])
+            .output()
+            .map_err(|e| format!("wevtutil: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("wevtutil could not read {evtx}: {}", String::from_utf8_lossy(&out.stderr).trim()));
+        }
+        let tmp = std::env::temp_dir().join(format!("rs-vhd-asked-{}.xml", std::process::id()));
+        fs::write(&tmp, &out.stdout).map_err(|e| e.to_string())?;
+        let bench = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("rs-bench.exe");
+        let r = Command::new(&bench).arg("asked").arg(&tmp).status().map_err(|e| format!("{}: {e}", bench.display()));
+        let _ = fs::remove_file(&tmp);
+        r.map(|s| s.code().unwrap_or(1))
     }
 
     /// alpha.143: read-only, one service and what decides whether it can go (inventory::why_lines).
@@ -1177,6 +1202,24 @@ mod win {
                 }
                 return group_cmd(at.trim_end_matches('\\'), args, yes);
             }
+            // alpha.185: from this Windows, the services the other one (the VHDX, or an image folder) asked for while they
+            // were off, read from its own System log; the add-back command it prints is to be run right here
+            Some("asked") => {
+                let at = args.get(1).filter(|d| !d.starts_with("--")).ok_or("asked needs vhd or an image folder")?;
+                if at.eq_ignore_ascii_case("vhd") {
+                    let Some(file) = recorded()?.into_iter().find_map(|r| if let Rec::File(f) = r { Some(f) } else { None }) else {
+                        return Err("rs-vhd has made no VHDX (rs-vhd create first)".into());
+                    };
+                    admin()?;
+                    let letter = free_letter().ok_or("no free drive letter")?;
+                    diskpart(&diskpart_attach_ro(&file, letter))?;
+                    println!("{file} attached as {letter}: (read-only)");
+                    let res = asked_offline(&format!("{letter}:"));
+                    diskpart(&diskpart_detach(&file))?;
+                    return res;
+                }
+                return asked_offline(at.trim_end_matches('\\'));
+            }
             // M1 (alpha.109): packages, features, capabilities, apps, services and drivers with their dependencies
             Some("inventory") => {
                 admin()?;
@@ -1222,7 +1265,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | group <image dir | vhd> [off|on <name>] [--yes]"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
                 );
                 return Ok(2);
             }

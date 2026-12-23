@@ -1012,7 +1012,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - name: Build rs-vhd
-        run: cargo build --release --bin rs-vhd
+        run: cargo build --release --bin rs-vhd --bin rs-bench
       - name: Second Windows in a VHDX, made and removed (CI VM cannot reboot into it, so booting is not tested)
         shell: pwsh
         timeout-minutes: 20

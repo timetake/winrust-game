@@ -155,3 +155,7 @@ rs-bench rank result\idle.json
 ## 加回的服务重建时保留（alpha.182）
 
 `rs-vhd group vhd on <服务> --yes` 会在镜像的 build.txt 里记一行 `back <服务>`。先把 build.txt 复制出来，以后 `rs-vhd create ... --like build.txt` 重建时自动带上 `--keep`，这些服务保持开着。
+
+## 在原来的 Windows 里看第二系统缺什么（alpha.185）
+
+`rs-vhd asked vhd`：只读挂上第二系统，读它的系统日志，列出被关掉、但有程序要用的服务，以及在这里运行的加回命令 `rs-vhd group vhd on <服务> --yes`。

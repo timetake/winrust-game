@@ -388,6 +388,23 @@ Write-Host "automatic services no group has tested yet: $($inv.untested_automati
 $invLine = "inventory of this VM: $($inv.packages) packages, $($inv.features) features ($($inv.features_enabled) on), $($inv.capabilities) capabilities, $($inv.services) services, $($inv.drivers) drivers ($($inv.drivers_boot_or_system) at boot/system); $($inv.missing_dependencies) dependencies point at nothing; minimum set to start from: $($inv.must_keep) kept, $($inv.candidates) candidates ($($inv.candidates_automatic_untested) automatic services in no group yet)"
 Write-Host $invLine
 
+# alpha.185 asked from this Windows: another image's own System log (here a copy of this VM's, exported after a
+# disabled test service was asked for) read offline; the add-back command is the one to run from here
+sc.exe create WrgVhdAskA binPath= "C:\Windows\System32\cmd.exe" start= disabled DisplayName= "WinRust vhd asked A" | Out-Null
+sc.exe create WrgVhdAskB binPath= "C:\Windows\System32\cmd.exe" start= demand depend= WrgVhdAskA DisplayName= "WinRust vhd asked B" | Out-Null
+sc.exe start WrgVhdAskB | Out-Null
+Start-Sleep 2
+New-Item -ItemType Directory -Force asked-img\Windows\System32\winevt\Logs | Out-Null
+wevtutil epl System "$PWD\asked-img\Windows\System32\winevt\Logs\System.evtx" /ow:true
+$code = V @('asked', "$PWD\asked-img") vhd-asked.txt
+sc.exe delete WrgVhdAskB | Out-Null; sc.exe delete WrgVhdAskA | Out-Null
+if ($code -or -not (Select-String -Quiet '^WrgVhdAskA \(not in a WinRust group\): asked for \d+ time\(s\) while disabled, needed by WinRust vhd asked B; to add it back, from the other Windows: rs-vhd group vhd on WrgVhdAskA --yes$' vhd-asked.txt)) { throw "rs-vhd asked exited with $code or did not find the test service" }
+$code = V @('asked', "$PWD\no-such-img") vhd-asked-none.txt
+if ($code -ne 1 -or -not (Select-String -Quiet 'System.evtx not found' vhd-asked-none.txt)) { throw "rs-vhd asked without a log exited with $code" }
+Remove-Item -Recurse -Force asked-img
+$askedLine = "rs-vhd asked (alpha.185): $((Get-Content vhd-asked.txt | Select-String '^WrgVhdAskA ').Line)"
+Add-Content $env:GITHUB_STEP_SUMMARY $askedLine
+
 @"
 
 ### rs-vhd on the CI VM (mode B, without the reboot)
