@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.150
+
+- 每局游戏自动记帧时间：`rs-session` 开着时（`rs-session auto` 也一样）顺便读游戏自己的 DXGI Present 事件，结束时在 session-report.txt 和 session-history.txt 里多一行：帧数、平均 FPS、1% Low、0.1% Low、P99、卡顿次数。你正常玩就会攒下数据，不用专门测；开不同选项的几局可以在 history 里直接比。需要管理员权限，没有时这一行写 not measured。只读事件，不碰游戏进程和反作弊。ETW 部分移进 src/present.rs，`rs-bench present` 共用。标注：已实现；你电脑上的数字要实机确认。
+
 ## 2.0.0-alpha.149
 
 - 不用 PresentMon 也能测帧时间：`rs-bench present [秒] [--app 游戏.exe]`（管理员）直接读 DXGI 自己的 Present 事件（ETW，Microsoft-Windows-DXGI 事件 42），算出和 PresentMon 的 MsBetweenPresents 同一个量：平均 FPS、1% Low、0.1% Low、P99、卡顿次数，输出和 `rs-bench frames` 一样的 JSON，可以直接给 `rs-bench ab` 比。只算 DXGI（Direct3D 10/11/12 经 DXGI 交换链）的程序；没有 PresentMon 的显示模式和显示延迟列。CI 验证：一个每约 10 ms 出一帧的替身程序，帧数和 FPS 落在合理范围。标注：已实现；在你电脑上的数字要实机确认，CI 上的不是性能结果。

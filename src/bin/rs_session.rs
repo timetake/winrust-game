@@ -487,6 +487,9 @@ mod win {
             ok
         };
         let start = Instant::now();
+        // alpha.150: the game's frame times for the whole session, from DXGI's own events (administrator only)
+        let gpids = proc::pids(game);
+        let trace = winrust_game::present::start(&gpids);
         let (began, before, cores0, sys0, plan0) = (now_ft(), snapshot(), cores(), system(), power_plan());
         println!("{game} started: session on (lean-shell {lean}, eco {eco}, standby {standby})");
 
@@ -603,6 +606,10 @@ mod win {
         if timer_seen.1 > 0 {
             lines.push(timer_line(timer_seen, (finest, default)));
         }
+        lines.push(winrust_game::session::frames_line(trace.map(|t| {
+            let (ev, freq, _) = t.stop();
+            winrust_game::bench::present_intervals(&ev, freq, &gpids).map_or(vec![], |p| p.1)
+        })));
         let n = s.eco.len();
         undo(&mut s);
         for l in &lines {

@@ -466,8 +466,30 @@ pub fn cpu_sets(buf: &[u8]) -> (Vec<u32>, usize, usize) {
     (e, sets.len() - n, n)
 }
 
+/// alpha.150: the game's frame times over the whole session, from DXGI's Present events (no PresentMon), as one report
+/// line; `None` with the reason when there are none. The same numbers as `rs-bench frames`, so sessions can be compared
+/// across the history without a separate test.
+pub fn frames_line(ms: Result<Vec<f64>, String>) -> String {
+    match ms.map(|m| crate::bench::frame_stats(&m)) {
+        Ok(Some(f)) => format!(
+            "frames (DXGI events): {} frames, average {:.1} fps, 1% low {:.1} fps, 0.1% low {:.1} fps, p99 {:.2} ms, {} stutters",
+            f.frames, f.avg_fps, f.low1_fps, f.low01_fps, f.p99_ms, f.stutters
+        ),
+        Ok(None) => "frames (DXGI events): fewer than 10 frames presented (not a Direct3D game through DXGI?)".into(),
+        Err(e) => format!("frames (DXGI events): not measured ({e})"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn frames_report_line() {
+        use super::*;
+        let l = frames_line(Ok(vec![10.0; 100]));
+        assert!(l.starts_with("frames (DXGI events): 100 frames, average 100.0 fps, 1% low 100.0 fps"), "{l}");
+        assert!(frames_line(Ok(vec![10.0; 3])).contains("fewer than 10"));
+        assert_eq!(frames_line(Err("x".into())), "frames (DXGI events): not measured (x)");
+    }
 
     #[test]
     fn hybrid_cpu_sets() {

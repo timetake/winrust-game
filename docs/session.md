@@ -75,3 +75,7 @@ alpha.47 起可以写 `--eco-list history`：直接用 `rs-session history` 给�
 alpha.99 起报告还有一行游戏开始和结束时的电源计划名称，例如 `power plan while the game ran: Balanced`。只读：
 rs-session 不改电源计划。实体机上如果 1% Low 偏低，先看这一行是不是“平衡”或厂商的省电计划。
 alpha.100 起 `rs-session history` 也按次数汇总多局开局时的电源计划。
+
+## alpha.150：每局自动记帧时间
+
+会话开始时 rs-session 开一个只读的 ETW 跟踪，只收游戏进程的 DXGI Present 事件（和 PresentMon 的 MsBetweenPresents 同一个量）。会话结束时报告多一行 `frames (DXGI events): …`：帧数、平均 FPS、1% Low、0.1% Low、P99、卡顿次数。没有管理员权限时写 `not measured`；不走 DXGI 的程序（例如 OpenGL、Vulkan 直接出图）写 `fewer than 10 frames`。

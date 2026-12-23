@@ -14,7 +14,17 @@ fn main() -> windows::core::Result<()> {
     unsafe {
         let (mut device, mut ctx) = (None, None);
         let make = |t, d: &mut Option<ID3D11Device>, c: &mut Option<ID3D11DeviceContext>| {
-            D3D11CreateDevice(None, t, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(d), None, Some(c))
+            D3D11CreateDevice(
+                None,
+                t,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                None,
+                D3D11_SDK_VERSION,
+                Some(d),
+                None,
+                Some(c),
+            )
         };
         if make(D3D_DRIVER_TYPE_HARDWARE, &mut device, &mut ctx).is_err() {
             make(D3D_DRIVER_TYPE_WARP, &mut device, &mut ctx)?;

@@ -11,6 +11,8 @@ pub mod inventory;
 pub mod library;
 pub mod menu;
 pub mod nav;
+#[cfg(windows)]
+pub mod present;
 pub mod quick;
 pub mod replay;
 pub mod session;

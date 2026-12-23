@@ -505,6 +505,9 @@ jobs:
           # v1.3: the end-of-session background report names the hog among the busiest programs (a VM's svchost can
           # be busier for a while, as in the alpha.116 run with Windows' own work at 118% of one core)
           $rep = Get-Content "$env:LOCALAPPDATA\WinRust\session-report.txt"
+          # alpha.150: every session reports the game's frame times from DXGI events; the stand-in game (ping) presents none
+          if (-not ($rep -match '^frames \(DXGI events\): (fewer than 10 frames|not measured|\d+ frames)')) { $rep; throw 'session report: no frames line' }
+          "session frames line (CI, stand-in game): $($rep -match '^frames \(DXGI events\)')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           if ($rep[0] -ne 'game.exe' -or $rep[1] -notmatch '^background CPU over \d+ s' -or -not ($rep[2..4] -match '^\s+pwsh\.exe\s+[\d.]+ s\s+([5-9]\d|\d{3,})\.\d%')) { $rep; throw 'session report: the CPU hog is not among the three busiest background programs' }
           if (-not ($rep -match '^\s+to quiet them next time: --eco-list \S*pwsh\.exe')) { $rep; throw 'session report did not offer --eco-list for the hog' }
           # alpha.79: DPC + interrupt time over the game, from the per-core counters rs-bench idle reads
