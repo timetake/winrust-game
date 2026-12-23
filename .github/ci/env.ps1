@@ -70,6 +70,9 @@ if (Plugins) { throw "plugins installed before the test: $(Plugins)" }
 $s0 = State
 $b0 = Bench 'stock' env-before.json
 
+# alpha.158: a bad --session value stops install before anything changes
+$code = Env @('install', 'recommended', '--session', '--display', 'nope') env-bad-session.txt
+if ($code -ne 1 -or -not (Select-String -Quiet -- '--session: ' env-bad-session.txt, env-bad-session.txt.err) -or (Test-Path $record)) { throw "install with a bad --session exited with $code or changed something" }
 $code = Env @('install', 'recommended') env-dry.txt
 if ($code -ne 2) { throw "install without --yes exited with $code (expected 2)" }
 $d = StateDiff $s0 (State)

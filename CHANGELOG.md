@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.158
+
+- `rs-env install --session "..."`：给装上的 `rs-session auto` 加选项，例如 `--session "--display VALORANT-Win64-Shipping.exe=1280x960 --replay 2m"`：登录后每次打开 Valorant 自动设好 4:3 拉伸、开回放、记切屏和帧时间，关游戏自动还原。选项先用 rs-session 自己的检查过一遍，写错就不装。标注：已实现；效果要实机。
+
 ## 2.0.0-alpha.157
 
 - 回放跟着游戏走：`rs-session ... --replay [2m]`（30 秒到 5 分钟）在游戏开始时启动 rs-replay，游戏结束时停掉，中间用热键 Ctrl+Alt+F10 保存。每局的 `options:` 行记下 replay 开没开，`rs-session history` 就会把开回放和不开的局分开比较平均 FPS、1% Low：回放的性能损耗从正常玩里直接得出，不用专门测（你 12-16 列的第 4 项）。标注：已实现；CI 验证启动、停止和记录，损耗数字要实机。

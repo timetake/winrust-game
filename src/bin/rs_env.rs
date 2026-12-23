@@ -109,7 +109,7 @@ mod win {
             }
             Some("install") => {
                 let tier = match args.get(1).map(String::as_str) {
-                    None | Some("--yes" | "--search" | "--winrust" | "--no-measure") => Some(Tier::Recommended),
+                    None | Some("--yes" | "--search" | "--winrust" | "--no-measure" | "--session") => Some(Tier::Recommended),
                     Some("none") => None,
                     Some(t) => Some(Tier::parse(t).ok_or("tier: safe, recommended, aggressive or none")?),
                 };
@@ -126,8 +126,21 @@ mod win {
                 if !have.is_empty() {
                     println!("already installed, left alone: {}", have.join(", "));
                 }
+                // alpha.158 --session "...": options for that rs-session auto, e.g. the stretched desktop for a game
+                // and the replay ("--display VALORANT-Win64-Shipping.exe=1280x960 --replay 2m"); checked by
+                // rs-session's own parser first, so a typo stops the install here and not silently at sign-in
+                let extra = args.iter().position(|a| a == "--session").and_then(|i| args.get(i + 1)).cloned().unwrap_or_default();
+                if extra.contains('"') {
+                    return Err("--session: no quotes inside".into());
+                }
+                let words: Vec<String> = std::iter::once("auto".to_string()).chain(extra.split_whitespace().map(str::to_owned)).collect();
+                winrust_game::session::display_for(&words, None).map_err(|e| format!("--session: {e}"))?;
+                let tr = format!("\"{}\" auto {extra}", here("rs-session.exe").display()).trim_end().to_owned();
                 println!("plan ({} step(s)):", steps.len());
                 steps.iter().for_each(|s| println!("  {}", s.line()));
+                if steps.contains(&Step::Measure) {
+                    println!("  (measure: at every sign-in, {tr})");
+                }
                 if !yes {
                     println!("nothing changed; repeat with --yes (as administrator). Explorer is replaced: sign out and in after.");
                     return Ok(2);
@@ -151,11 +164,9 @@ mod win {
                 // alpha.156: the measuring task last, so nothing it starts can see a half-installed shell
                 if steps.contains(&Step::Measure) {
                     record(Step::Measure)?;
-                    let exe = here("rs-session.exe");
-                    if !exe.exists() {
+                    if !here("rs-session.exe").exists() {
                         return Err("rs-session.exe not found next to rs-env.exe".into());
                     }
-                    let tr = format!("\"{}\" auto", exe.display());
                     let task = winrust_game::env::MEASURE_TASK;
                     run(&PathBuf::from("schtasks.exe"), &["/create", "/tn", task, "/tr", &tr, "/sc", "onlogon", "/rl", "highest", "/f"])?;
                     let _ = run(&PathBuf::from("schtasks.exe"), &["/run", "/tn", task]);
@@ -220,7 +231,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-env status | install [safe|recommended|aggressive|none] [--search] [--no-measure] [--winrust <exe>] [--yes] | restore [--yes] | firstlogon [tier] [--search] [--winrust <exe>]"
+                    "usage: rs-env status | install [safe|recommended|aggressive|none] [--search] [--no-measure] [--session <rs-session auto options, quoted>] [--winrust <exe>] [--yes] | restore [--yes] | firstlogon [tier] [--search] [--winrust <exe>]"
                 );
                 return Ok(2);
             }

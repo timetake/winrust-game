@@ -58,3 +58,7 @@ rs-env restore --yes               全部还原（只还原 rs-env 自己装的�
 ## alpha.156：装上就自动测量
 
 `rs-env install` 的最后一步是登记计划任务 `\WinRust Game\session auto`：每次登录以最高权限启动 `rs-session auto`，只测量（帧时间、切屏、空闲排序），不改任何设置。想看结论：`rs-session history`。`rs-env restore` 第一步删掉它；不要这一步：`rs-env install --no-measure`。
+
+## alpha.158：给自动会话加选项
+
+`rs-env install --session "--display VALORANT-Win64-Shipping.exe=1280x960 --replay 2m" --yes`：登录后打开 Valorant 就自动 4:3 拉伸、开回放（Ctrl+Alt+F10 保存）、记切屏和帧时间，关游戏自动还原。
