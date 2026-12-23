@@ -617,6 +617,8 @@ jobs:
             $prep = Get-Content "$env:LOCALAPPDATA\WinRust\session-report.txt"
             $fl = "$($prep -match '^frames \(DXGI events\)')"
             if ($fl -notmatch '^frames \(DXGI events\): (\d+) frames, average ([\d.]+) fps' -or [int]$Matches[1] -lt 300) { $prep; throw 'session on present_test: no frame numbers in the report' }
+            # alpha.169: rs-session runs in efficiency mode; the trace must not have fallen behind because of it
+            if (-not (Select-String -Quiet '^rs-session itself: efficiency mode on' pres.txt) -or ($prep -match '^frames: the trace lost')) { Get-Content pres.txt; $prep; throw 'rs-session: not in efficiency mode, or the trace lost events' }
             "rs-session on the stand-in presenter (CI): $fl; $(Get-Content pres-game.txt)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
             # alpha.167: the whole chain to a verdict: one more plain session and two with the recorder, then history
             # compares the two option sets (on the VM the recorder uses the software encoder: not a performance result)

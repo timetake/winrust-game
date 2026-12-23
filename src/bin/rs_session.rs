@@ -426,6 +426,23 @@ mod win {
 
     fn start() {
         unsafe { SetConsoleCtrlHandler(Some(on_ctrl), 1) };
+        // alpha.169: rs-session itself in efficiency mode (EcoQoS, Microsoft's SetProcessInformation /
+        // ProcessPowerThrottling): its 2 s checks and the event reader then run slow and, on a hybrid CPU, on the
+        // efficiency cores, away from the game. Priority stays normal, so the programs it starts are not lowered.
+        let s = PROCESS_POWER_THROTTLING_STATE {
+            Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+            StateMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        };
+        let ok = unsafe {
+            SetProcessInformation(
+                GetCurrentProcess(),
+                ProcessPowerThrottling,
+                (&s as *const PROCESS_POWER_THROTTLING_STATE).cast(),
+                size_of_val(&s) as u32,
+            )
+        } != 0;
+        println!("rs-session itself: efficiency mode {}", if ok { "on" } else { "not available" });
         let mut s = State::parse(&std::fs::read_to_string(state_file()).unwrap_or_default());
         if !s.is_empty() {
             println!("an earlier session did not end normally: restoring it first");
@@ -772,10 +789,16 @@ mod win {
             }
             let _ = r.kill();
         }
+        let mut lost = 0;
         lines.push(winrust_game::session::frames_line(trace.map(|t| {
-            let (ev, freq, _) = t.stop();
+            let (ev, freq, l) = t.stop();
+            lost = l;
             winrust_game::bench::present_intervals(&ev, freq, &gpids).map_or(vec![], |p| p.1)
         })));
+        // alpha.169: the watcher runs in efficiency mode; if that ever made it fall behind, the trace says so here
+        if lost > 0 {
+            lines.push(format!("frames: the trace lost {lost} event(s), so the numbers above miss some frames"));
+        }
         let n = s.eco.len();
         undo(&mut s);
         for l in &lines {
