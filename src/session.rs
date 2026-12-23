@@ -270,6 +270,21 @@ pub fn summary(hist: &str) -> Vec<String> {
             black + kept
         ));
     }
+    // alpha.177: the game's own settings in the stretched sessions: in how many something did not match the desktop
+    let blocks: Vec<&str> = hist.split("== ").skip(1).filter(|b| b.contains("display: game setting ")).collect();
+    if !blocks.is_empty() {
+        let off: Vec<&str> = blocks
+            .iter()
+            .filter(|b| b.lines().any(|l| l.starts_with("display: game setting ") && !l.trim_end().ends_with("ok")))
+            .copied()
+            .collect();
+        out.push(format!(
+            "game settings in {} stretched session(s): all matched the desktop in {}{}",
+            blocks.len(),
+            blocks.len() - off.len(),
+            if off.is_empty() { String::new() } else { "; run rs-display game to see what to change".into() }
+        ));
+    }
     // alpha.165: Alt+Tab across the stretched sessions: how fast the program came to the front, and in how many sessions
     // an Alt+Tab changed a display mode (the cause of a screen going black or stuttering)
     let tabs: Vec<(Option<f64>, bool)> = hist
@@ -627,6 +642,19 @@ mod tests {
             summary(h)
                 .iter()
                 .any(|l| l.starts_with("second screen in 2 stretched session(s) with two displays: went black in 1, never in 1"))
+        );
+    }
+
+    #[test]
+    fn game_settings_summary() {
+        let h = "== a\r\ndisplay: game setting resolution 1280x960: same as the desktop, ok\r\n== b\r\ndisplay: game setting letterbox: on, black bars at the sides; turn Letterbox off in the game for the stretch\r\n== c\r\nother\r\n";
+        assert!(
+            summary(h)
+                .iter()
+                .any(|l| l
+                    == "game settings in 2 stretched session(s): all matched the desktop in 1; run rs-display game to see what to change"),
+            "{:?}",
+            summary(h)
         );
     }
 

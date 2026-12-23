@@ -563,6 +563,8 @@ mod win {
                 let _ = ECORES.set(e);
             }
         }
+        // alpha.177: the game's own settings against the stretched desktop, kept for the report and `history`
+        let mut game_lines: Vec<String> = vec![];
         let size = o.displays.iter().find(|d| d.0.eq_ignore_ascii_case(game)).and_then(|(_, size)| {
             if size != "game" {
                 return Some(size.clone());
@@ -593,6 +595,7 @@ mod win {
                     {
                         for l in winrust_game::display::game_settings(&ini, w, h) {
                             println!("{game}: game setting {l}");
+                            game_lines.push(format!("display: game setting {l}"));
                         }
                     }
                 }
@@ -749,6 +752,7 @@ mod win {
             std::thread::sleep(TICK);
         }
         let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
+        lines.extend(game_lines);
         // alpha.151: what this session ran with, so `history` can compare frame times between option sets
         lines.push(format!(
             "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, gpu-scheduling {}, replay {}",
