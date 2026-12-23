@@ -1039,7 +1039,12 @@ pub fn m5_class(name: &str) -> String {
         }
         None => match M5_HANDLED.iter().find(|h| h.0.eq_ignore_ascii_case(name)) {
             Some((_, how)) => (*how).into(),
-            None => match NOT_WINDOWS.iter().find(|h| h.0.eq_ignore_ascii_case(name)) {
+            // alpha.181: the runner's provisioning program is named with a number after ".exe" (provjobd.exe1442077152)
+            None => match NOT_WINDOWS.iter().find(|h| {
+                h.0.eq_ignore_ascii_case(name)
+                    || name.get(..h.0.len()).is_some_and(|p| p.eq_ignore_ascii_case(h.0))
+                        && name[h.0.len()..].bytes().all(|b| b.is_ascii_digit())
+            }) {
                 Some((_, what)) => format!("not Windows: {what}"),
                 None => "candidate".into(),
             },
@@ -1435,6 +1440,8 @@ mod tests {
         assert_eq!(m5_class("runner.worker.exe"), "not Windows: GitHub Actions runner (CI only)");
         assert!(m5_class("smartscreen.exe").starts_with("stays: "));
         assert!(m5_class("WMIADAP.exe").starts_with("stays: "));
+        assert!(m5_class("provjobd.exe1442077152").starts_with("not Windows: "));
+        assert_eq!(m5_class("pwsh.exeX"), "candidate");
         assert!(is_shell("ShellHost.exe"));
         assert!(m5_class("rs-bench.exe").starts_with("not Windows: "));
         assert!(m5_class("msedgewebview2.exe").starts_with("host: web view"));

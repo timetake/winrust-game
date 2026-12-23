@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.181
+
+- CI 运行器的准备程序名字后面带一串数字（provjobd.exe1442077152），以前被当成候选；现在认得出。CI 上剩下的 Windows 替换候选应为 0。
+
 ## 2.0.0-alpha.180
 
 - 按需加回的名单分清“谁要的”：有启动触发器的服务（插设备、网络变化、策略事件时 Windows 自己去启动它，微软文档的 QueryServiceConfig2 / SERVICE_CONFIG_TRIGGER_INFO），被关掉后 Windows 自己也会去要它；`rs-bench asked` 现在在这种服务后面注明“可能是 Windows 自己要的，不一定是你用的程序”，免得为了日志里的记录把不需要的服务加回来。标注：已实现，单元测试和 CI 验证；你那边的名单要实机。
