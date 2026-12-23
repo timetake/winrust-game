@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.157
+
+- 回放跟着游戏走：`rs-session ... --replay [2m]`（30 秒到 5 分钟）在游戏开始时启动 rs-replay，游戏结束时停掉，中间用热键 Ctrl+Alt+F10 保存。每局的 `options:` 行记下 replay 开没开，`rs-session history` 就会把开回放和不开的局分开比较平均 FPS、1% Low：回放的性能损耗从正常玩里直接得出，不用专门测（你 12-16 列的第 4 项）。标注：已实现；CI 验证启动、停止和记录，损耗数字要实机。
+
 ## 2.0.0-alpha.156
 
 - 装上就开始攒数据：`rs-env install` 最后一步登记一个登录时运行的计划任务（`\WinRust Game\session auto`，最高权限），跑 `rs-session auto`，只测量、不改设置：每局的帧时间、拉伸时的切屏记录、没人用电脑时的空闲排序都自动记下，`rs-session history` 一条命令看结论。`rs-env restore` 第一步就删掉这个任务；不想要就加 `--no-measure`。CI 验证：装上后任务在、rs-session 在跑，还原后都没了，其他服务、任务、策略和装之前一样。标注：已实现；数据要你在自己电脑上正常用才会有。

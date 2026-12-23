@@ -12,6 +12,8 @@
 //!                       takes the list `rs-session history` gives (or pick them from
 //!                 session-report.txt); anti-cheat, sound, voice chat and graphics programs are refused
 //!   --verbose     every 5 s, the three busiest background programs
+//!   --replay [2m] rs-replay keeps the last 2m (30s to 5m) for the whole game, saved with its hotkey; the options line
+//!                 records it, so `history` shows frame times with and without recording (alpha.157)
 //! `rs-session auto [same options] [--borderless] [--idle-after 600] [--idle-secs 60]`
 //!   no game name: stays in the background (one check every 2 s, nothing else) and runs a session for whatever program
 //!   goes exclusive fullscreen, ending it when that program exits; then waits for the next one. `--borderless` also
@@ -382,6 +384,10 @@ mod win {
                     ecores: args.iter().any(|a| a == "--ecores"), // not in --all until measured
                     verbose: args.iter().any(|a| a == "--verbose"),
                     displays,
+                    replay: args
+                        .iter()
+                        .position(|a| a == "--replay")
+                        .map(|i| args.get(i + 1).filter(|v| !v.starts_with("--")).cloned().unwrap_or_else(|| "2m".into())),
                 };
                 match game {
                     Some(g) => run(g, &o),
@@ -435,6 +441,8 @@ mod win {
         verbose: bool,
         /// (game exe, desktop size): set the stretched desktop as soon as that game starts, before it goes fullscreen
         displays: Vec<(String, String)>,
+        /// alpha.157 --replay [len]: rs-replay records for the whole game (save with its hotkey), stopped at the end
+        replay: Option<String>,
     }
 
     /// alpha.153: milliseconds since the last keyboard or mouse input in this session.
@@ -556,6 +564,20 @@ mod win {
                 .spawn()
                 .ok()
         });
+        let replay = o.replay.as_ref().and_then(|len| {
+            let exe = std::env::current_exe().ok()?.with_file_name("rs-replay.exe");
+            let c = std::process::Command::new(&exe).args(["run", "--len", len]).stdout(std::process::Stdio::null()).spawn();
+            match c {
+                Ok(c) => {
+                    println!("{game}: rs-replay keeps the last {len} (save with its hotkey, ctrl+alt+f10)");
+                    Some(c)
+                }
+                Err(e) => {
+                    println!("{game}: rs-replay did not start ({e}); the session goes on without it");
+                    None
+                }
+            }
+        });
         let start = Instant::now();
         // alpha.150: the game's frame times for the whole session, from DXGI's own events (administrator only)
         let gpids = proc::pids(game);
@@ -665,10 +687,11 @@ mod win {
         let mut lines = background(&before, &snapshot(), began, start.elapsed().as_secs_f64(), game);
         // alpha.151: what this session ran with, so `history` can compare frame times between option sets
         lines.push(format!(
-            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}",
+            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, replay {}",
             o.ecores,
             if o.listed.is_empty() { "none".to_string() } else { o.listed.join(",") },
-            s.display
+            s.display,
+            o.replay.as_deref().unwrap_or("off")
         ));
         lines.extend(interrupts(&cores0, &cores()));
         lines.push(system_line(sys0, system()));
@@ -693,6 +716,15 @@ mod win {
             let _ = std::fs::remove_file(&stop);
             let log = std::fs::read_to_string(report_file().with_file_name("display-watch.txt")).unwrap_or_default();
             lines.extend(winrust_game::session::watch_lines(&log));
+        }
+        if let Some(mut r) = replay {
+            let exe = std::env::current_exe().map(|e| e.with_file_name("rs-replay.exe")).unwrap_or_default();
+            let _ = std::process::Command::new(&exe).arg("stop").output();
+            let t = Instant::now();
+            while r.try_wait().ok().flatten().is_none() && t.elapsed() < Duration::from_secs(15) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let _ = r.kill();
         }
         lines.push(winrust_game::session::frames_line(trace.map(|t| {
             let (ev, freq, _) = t.stop();

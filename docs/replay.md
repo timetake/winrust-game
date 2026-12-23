@@ -135,3 +135,7 @@ alpha.62 直接在编码器上开低延迟模式，编码器接受了，落后�
 ## alpha.147：保存最多等最新一段 15 秒
 
 保存时最新一段要先关上（编码器把手里的帧写完）。CI 虚拟机的软件编码器通常约 4 秒，但偶尔会卡住几分钟，保存就一直没有回应。现在最多等 15 秒：关不上就先存前面的部分，终端写 `the newest segment did not close within 15 s`，存出来的视频少最后几秒；那一段关好后照常留在环形缓存里，下次保存会带上。
+
+## alpha.157：跟着游戏会话自动录
+
+`rs-session auto --replay 2m`（或 `run 游戏.exe --replay 2m`）：每局开始自动开回放，结束自动停，热键 Ctrl+Alt+F10 存下最近的部分。开和不开各玩几局后，`rs-session history` 按 `replay 2m` / `replay off` 分组列出平均 FPS 和 1% Low，就是回放的实际损耗。
