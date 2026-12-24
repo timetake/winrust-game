@@ -773,11 +773,40 @@ pub fn dpc_summary(json: &str) -> Vec<String> {
     }
     if let Some(first) = json.split("\"worst\": [").nth(1).and_then(|w| w.lines().nth(1)) {
         out.push(format!("longest single run: {}", first.trim().trim_end_matches(',')));
+        // alpha.202: what that driver is, so the next step is clear (WinRust never removes or changes a driver)
+        let name = first.split("\"driver\": \"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("");
+        if let Some(what) = dpc_driver(name) {
+            out.push(format!("  {name}: {what}"));
+        }
     }
     if g("events_lost") > 0.0 {
         out.push(format!("{} events were lost: the counts are low, measure again", g("events_lost")));
     }
     out
+}
+
+/// alpha.202: what the drivers that most often head a DPC/ISR list are, and where to look. Facts about the file only;
+/// nothing here is changed by WinRust.
+pub fn dpc_driver(name: &str) -> Option<&'static str> {
+    const D: &[(&str, &str)] = &[
+        ("nvlddmkm.sys", "NVIDIA graphics driver; keep it, try the newest or a clean-installed driver"),
+        ("amdkmdag.sys", "AMD graphics driver; keep it, try the newest or a clean-installed driver"),
+        ("igdkmd64.sys", "Intel graphics driver; keep it, try the newest driver"),
+        ("igdkmdn64.sys", "Intel graphics driver; keep it, try the newest driver"),
+        ("dxgkrnl.sys", "Windows' DirectX graphics kernel; the graphics driver under it is the usual cause"),
+        ("ndis.sys", "Windows' network driver interface; the network adapter's driver is the usual cause (Wi-Fi more often than wired)"),
+        ("tcpip.sys", "Windows' TCP/IP stack; network traffic or the adapter's driver"),
+        ("storport.sys", "Windows' storage port driver; the disk controller or its driver"),
+        ("stornvme.sys", "Windows' NVMe driver; the SSD or its firmware"),
+        ("USBXHCI.SYS", "Windows' USB 3 host controller driver; a USB device on it (try the mouse or headset on another port)"),
+        ("UCX01000.SYS", "Windows' USB host controller extension; a USB device behind it"),
+        ("HDAudBus.sys", "Windows' HD Audio bus driver; the sound card's driver"),
+        ("portcls.sys", "Windows' audio port class driver; the sound device's driver"),
+        ("ACPI.sys", "Windows' ACPI driver; power management in the firmware (BIOS updates sometimes help)"),
+        ("Wdf01000.sys", "Windows' driver framework; the driver that uses it is the cause, look at the next entries"),
+        ("ntoskrnl.exe", "the Windows kernel itself"),
+    ];
+    D.iter().find(|d| d.0.eq_ignore_ascii_case(name)).map(|d| d.1)
 }
 
 /// One second of the system's memory counters (PDH, Memory object; Microsoft's descriptions in docs/physical-tests.md).
@@ -1508,6 +1537,7 @@ mod tests {
         assert!(s[0].starts_with("DPC: 1001 in 10 s, longest 240.0 us"), "{s:?}");
         assert!(s[0].ends_with("1 over Microsoft's 100 us limit"), "{s:?}");
         assert!(s[2].contains("nvlddmkm.sys"), "{s:?}");
+        assert!(s[3].starts_with("  nvlddmkm.sys: NVIDIA graphics driver"), "{s:?}");
         let e = dpc_report(5.0, &[], 3, "t");
         assert!(e.contains("\"worst\": []"));
         assert!(dpc_summary(&e).iter().any(|x| x.starts_with("3 events were lost")));

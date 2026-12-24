@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.202
+
+- DPC/ISR 结果（`rs-bench dpc`、`rs-session history` 的空闲快照那一行）在“最长一次”的驱动后面写明它是什么、该往哪里查：显卡、网卡、存储、USB、声卡、ACPI、驱动框架和内核本身，共 16 个常见驱动。只是说明，WinRust 不删也不改任何驱动。标注：已实现，单元测试；哪个驱动最慢要你的电脑。
+
 ## 2.0.0-alpha.201
 
 - `rs-session history` 多一行反作弊前提的现状（读 `rs-tune check`：内存完整性、安全启动、TPM 和 Vanguard 服务），有 PROBLEM 也一起列出；平时看一眼就知道精简没有碰到 Valorant 需要的东西。只读，什么都不改。CI 检查这一行存在。标注：已实现，CI 验证；你电脑上的状态要你自己看。
