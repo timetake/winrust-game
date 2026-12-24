@@ -342,6 +342,7 @@ mod win {
                 ) {
                     winrust_game::session::since_install(&b, &n).iter().for_each(|l| println!("{l}"));
                 }
+                let (mut problems, mut asked) = (0, 0);
                 // alpha.201: the anti-cheat prerequisites as they are now (rs-tune check, read-only), so trimming that
                 // touched them would show in normal use; rs-tune never changes them
                 if let Ok(out) =
@@ -353,7 +354,12 @@ mod win {
                     let mut l = t.lines().filter(|l| !l.trim().is_empty());
                     if let Some(first) = l.next() {
                         println!("anti-cheat prerequisites now: {first}");
-                        l.filter(|x| x.starts_with("PROBLEM") || x.starts_with("note")).for_each(|x| println!("  {x}"));
+                        for x in l.filter(|x| x.starts_with("PROBLEM") || x.starts_with("note")) {
+                            println!("  {x}");
+                            if x.starts_with("PROBLEM") {
+                                problems += 1;
+                            }
+                        }
                     }
                 }
                 // alpha.187: Windows' own boot times, read with the idle snapshot
@@ -374,10 +380,20 @@ mod win {
                         Some(_) => {
                             println!("turned-off services asked for (each line says how to add it back; or leave it off):");
                             l.iter().take(10).for_each(|x| println!("  {x}"));
+                            asked = l.len();
                         }
                         None => {}
                     }
                 }
+                // alpha.203: one closing line with what is worth a look, so the long list need not be read through
+                let mut look = vec![];
+                if problems > 0 {
+                    look.push(format!("{problems} anti-cheat problem(s) above"));
+                }
+                if asked > 0 {
+                    look.push(format!("{asked} turned-off service(s) a program asked for"));
+                }
+                println!("to look at: {}", if look.is_empty() { "nothing".to_string() } else { look.join("; ") });
                 0
             }
             Some("restore") => {
