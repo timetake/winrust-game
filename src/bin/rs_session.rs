@@ -364,12 +364,7 @@ mod win {
                 let (mut problems, mut asked) = (0, 0);
                 // alpha.201: the anti-cheat prerequisites as they are now (rs-tune check, read-only), so trimming that
                 // touched them would show in normal use; rs-tune never changes them
-                if let Ok(out) =
-                    std::process::Command::new(std::env::current_exe().map(|e| e.with_file_name("rs-tune.exe")).unwrap_or_default())
-                        .arg("check")
-                        .output()
-                {
-                    let t = String::from_utf8_lossy(&out.stdout);
+                if let Some(t) = sibling_out("rs-tune.exe", &["check"]) {
                     let mut l = t.lines().filter(|l| !l.trim().is_empty());
                     if let Some(first) = l.next() {
                         println!("anti-cheat prerequisites now: {first}");
@@ -410,12 +405,8 @@ mod win {
                 }
                 // alpha.221: a display below the highest refresh rate it offers (rs-display status, read only)
                 let mut slow = 0;
-                if let Ok(out) =
-                    std::process::Command::new(std::env::current_exe().map(|e| e.with_file_name("rs-display.exe")).unwrap_or_default())
-                        .arg("status")
-                        .output()
-                {
-                    for l in String::from_utf8_lossy(&out.stdout).lines().filter(|l| l.contains(" Hz, but offers ")) {
+                if let Some(t) = sibling_out("rs-display.exe", &["status"]) {
+                    for l in t.lines().filter(|l| l.contains(" Hz, but offers ")) {
                         println!("refresh rate: {}", l.trim());
                         slow += 1;
                     }
@@ -423,12 +414,8 @@ mod win {
                 // alpha.243: scheduled tasks nobody has looked at that start on their own and ran in the last week here
                 // (rs-tune tasks, read only): the ones worth a source next
                 let mut ran = vec![];
-                if let Ok(out) =
-                    std::process::Command::new(std::env::current_exe().map(|e| e.with_file_name("rs-tune.exe")).unwrap_or_default())
-                        .args(["tasks", "--untested", "--own"])
-                        .output()
-                {
-                    ran = winrust_game::tune::ran_this_week(&String::from_utf8_lossy(&out.stdout));
+                if let Some(t) = sibling_out("rs-tune.exe", &["tasks", "--untested", "--own"]) {
+                    ran = winrust_game::tune::ran_this_week(&t);
                     if !ran.is_empty() {
                         println!(
                             "scheduled tasks that start on their own, ran in the last 7 days and have no source yet: {}",
@@ -485,10 +472,8 @@ mod win {
                     ("inventory.json", "rs-vhd.exe", "inventory"),
                 ] {
                     // a file only when there is something in it (no game settings file: nothing for game-settings.txt)
-                    if let Ok(o) = std::process::Command::new(exe.with_file_name(prog)).arg(arg).output()
-                        && !o.stdout.is_empty()
-                    {
-                        let _ = std::fs::write(dir.join(file), o.stdout);
+                    if let Some(t) = sibling_out(prog, &[arg]).filter(|t| !t.is_empty()) {
+                        let _ = std::fs::write(dir.join(file), t);
                     }
                 }
                 let names: Vec<&str> = BUNDLE.iter().copied().filter(|f| dir.join(f).is_file()).collect();
@@ -731,6 +716,12 @@ mod win {
             std::thread::sleep(AUTO_TICK);
         }
         worst
+    }
+
+    /// The standard output of another WinRust program in this folder (read-only commands for `history`).
+    fn sibling_out(prog: &str, args: &[&str]) -> Option<String> {
+        let out = std::process::Command::new(std::env::current_exe().ok()?.with_file_name(prog)).args(args).output().ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
     /// alpha.209: what `bundle` puts in the zip (all under %LOCALAPPDATA%\WinRust, all written by WinRust itself).
