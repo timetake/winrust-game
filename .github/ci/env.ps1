@@ -160,6 +160,12 @@ $bad = StateDiff $s0 (State)
 if ($bad) { $bad; throw "restore left $(@($bad).Count) difference(s)" }
 $b2 = Bench 'after restore' env-restored.json
 & $bench diff env-before.json env-installed.json
+# alpha.247: which shell processes ran before and with WinRust's shell (names, working set), so a count that goes up is
+# explained (CI VM only; the shell plugins replace Explorer's taskbar, Start and Explorer windows)
+foreach ($f in 'env-before.json', 'env-installed.json') {
+  $j = Get-Content $f -Raw | ConvertFrom-Json
+  Write-Host "shell processes in ${f}: $(($j.shell | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', ')"
+}
 
 $svc = @($changed | Where-Object { $_.StartsWith('services ') -and $_.EndsWith('(=>)') }).Count
 $tsk = @($changed | Where-Object { $_.StartsWith('tasks ') -and $_.EndsWith('(=>)') }).Count

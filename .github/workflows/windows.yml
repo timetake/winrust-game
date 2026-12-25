@@ -305,7 +305,9 @@ jobs:
           if (@($fd | Select-String '^\s+starting at sign-in only (before|after) \(0\): none$').Count -ne 2) { $fd; throw 'rs-bench diff: startup.json not compared (alpha.94)' }
           if (-not ($fd | Select-String '^\s+switched on or off differently \(0\): none$')) { $fd; throw 'rs-bench diff: on/off changes (alpha.98)' }
           if (-not ($fd | Select-String '^\s+power plan: .+ on both$')) { $fd; throw 'rs-bench diff: power plan (alpha.101)' }
-          "drivers on this VM: $($dj.running) running, $($dj.start_with_windows) start with Windows, $($dj.running_not_microsoft) running not from Microsoft" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.247: $dj was reused for dpc.json and dwm.json above, so this line printed nothing; read drivers.json again
+          $drv = Get-Content drivers.json -Raw | ConvertFrom-Json
+          "drivers on this VM: $($drv.running) running, $($drv.start_with_windows) start with Windows, $($drv.running_not_microsoft) running not from Microsoft" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           $top = ($j.top_working_set | Select-Object -First 5 | ForEach-Object { "$($_.name) $($_.ws_mb) MB" }) -join ', '
           @"
