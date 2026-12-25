@@ -313,7 +313,7 @@ fn main() {
                     let names = match f {
                         "drivers.json" | "services.json" => list_diff(&a, &b),
                         "startup.json" => startup_diff(&a, &b),
-                        "idle.json" => power_diff(&a, &b).into_iter().collect(),
+                        "idle.json" => power_diff(&a, &b).into_iter().chain(winrust_game::bench::mem_diff(&a, &b)).collect(),
                         _ => vec![],
                     };
                     for l in names {
@@ -328,7 +328,12 @@ fn main() {
                 fail("the two folders have no result file in common");
             }
         }
-        Some("diff") if args.len() >= 3 => table(&read(&args[1]), &read(&args[2])),
+        Some("diff") if args.len() >= 3 => {
+            let (a, b) = (read(&args[1]), read(&args[2]));
+            table(&a, &b);
+            // alpha.205: two idle files also get the programs whose memory changed most
+            winrust_game::bench::mem_diff(&a, &b).iter().for_each(|l| println!("{l}"));
+        }
         // repeated runs on each side: rs-bench ab a1.json a2.json a3.json vs b1.json b2.json b3.json
         Some("ab") if args.iter().any(|a| a == "vs") => {
             // PresentMon CSVs are read straight away (with --app), JSON from `rs-bench frames` as they are

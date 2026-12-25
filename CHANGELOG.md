@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.205
+
+- `rs-bench diff` 比两次空闲测量（原版 Windows 对 WinRust，或改动前后）时，多列出内存变化最大的 8 个程序（从两边各自最大的 15 个里算，同名加在一起；一边不在前 15 就写明）。这样能直接看到省下的内存来自哪个程序，比如 explorer 换成 topbar。CI 检查同一份结果比自己时这一段写“none”。标注：已实现，单元测试 + CI；数字要你的电脑。
+
 ## 2.0.0-alpha.204
 
 - 空闲排名（rs-bench rank、history 的 M5 那一行）认得游戏电脑上常见的显卡和声卡厂商程序：NVIDIA app / GeForce Experience、NVIDIA 叠加层、AMD Software 和它的录制助手、Realtek 声卡助手，归为“不是 Windows”，不再算替换候选；NVIDIA 和 AMD 的那几行写明它们的即时回放和 rs-replay 是两套录制，要不要关由你定。另外认得 Game Bar 的 GameBarFTServer 和 Windows 设置（SystemSettings，WinRust 用 rust-settings）。

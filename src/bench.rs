@@ -570,6 +570,46 @@ pub fn list_diff(a: &str, b: &str) -> Vec<String> {
     names_diff(&running_names(a), &running_names(b), "running")
 }
 
+/// alpha.205: for two idle.json, the programs whose memory changed most, from each side's 15 largest (same program
+/// added up). A program outside one side's 15 largest counts as 0 there, which the line says.
+pub fn mem_diff(a: &str, b: &str) -> Vec<String> {
+    let sum = |j: &str| {
+        let mut m: Vec<(String, f64)> = vec![];
+        for (n, v) in entries(j, "top_working_set") {
+            let ws = v.iter().find(|x| x.0 == "ws_mb").map_or(0.0, |x| x.1);
+            match m.iter_mut().find(|x| x.0.eq_ignore_ascii_case(&n)) {
+                Some(x) => x.1 += ws,
+                None => m.push((n, ws)),
+            }
+        }
+        m
+    };
+    let (x, y) = (sum(a), sum(b));
+    if x.is_empty() || y.is_empty() {
+        return vec![];
+    }
+    let mut names: Vec<&String> = x.iter().map(|p| &p.0).collect();
+    names.extend(y.iter().map(|p| &p.0).filter(|n| !x.iter().any(|p| p.0.eq_ignore_ascii_case(n))));
+    let get = |v: &[(String, f64)], n: &str| v.iter().find(|p| p.0.eq_ignore_ascii_case(n)).map(|p| p.1);
+    let mut rows: Vec<(String, Option<f64>, Option<f64>)> = names.iter().map(|n| (n.to_string(), get(&x, n), get(&y, n))).collect();
+    rows.sort_by(|p, q| {
+        let d = |r: &(String, Option<f64>, Option<f64>)| (r.2.unwrap_or(0.0) - r.1.unwrap_or(0.0)).abs();
+        d(q).total_cmp(&d(p))
+    });
+    let mut out = vec!["programs whose memory changed most (from each side's 15 largest):".to_string()];
+    let mb = |v: Option<f64>| v.map_or("not in the 15 largest".to_string(), |v| format!("{v:.1} MB"));
+    for (n, p, q) in rows.into_iter().take(8) {
+        let d = q.unwrap_or(0.0) - p.unwrap_or(0.0);
+        if d.abs() >= 1.0 {
+            out.push(format!("  {n}: {} -> {} ({d:+.1} MB)", mb(p), mb(q)));
+        }
+    }
+    if out.len() == 1 {
+        out.push("  none by 1 MB or more".into());
+    }
+    out
+}
+
 /// For two idle.json (alpha.101): the active power plan on each side, when both name one.
 pub fn power_diff(a: &str, b: &str) -> Option<String> {
     let plan = |j: &str| -> Option<String> {
@@ -1497,6 +1537,12 @@ mod tests {
         assert!(m5_class("msedgewebview2.exe").starts_with("host: web view"));
         assert!(m5_class("PhoneExperienceHost.exe").starts_with("Store app in the background"));
         assert!(m5_class("nvcontainer.exe").starts_with("not Windows: NVIDIA app"));
+        let a = "{\n  \"top_working_set\": [\n    {\"name\": \"explorer.exe\", \"ws_mb\": 150.0},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 30.0},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 20.0}\n  ]\n}";
+        let b = "{\n  \"top_working_set\": [\n    {\"name\": \"topbar.exe\", \"ws_mb\": 20.0},\n    {\"name\": \"svchost.exe\", \"ws_mb\": 49.5}\n  ]\n}";
+        let d = mem_diff(a, b);
+        assert_eq!(d[1], "  explorer.exe: 150.0 MB -> not in the 15 largest (-150.0 MB)", "{d:?}");
+        assert_eq!(d[2], "  topbar.exe: not in the 15 largest -> 20.0 MB (+20.0 MB)", "{d:?}");
+        assert_eq!(d.len(), 3, "{d:?}");
         assert!(m5_class("rtkaudUService64.exe").starts_with("not Windows: Realtek"));
         assert!(m5_class("vgtray.exe").starts_with("stays: Vanguard"));
         assert!(m5_class("ApplicationFrameHost.exe").starts_with("host: "));
