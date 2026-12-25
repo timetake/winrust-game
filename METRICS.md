@@ -13,7 +13,7 @@
 | 已提交内存（commit） | GetPerformanceInfo | ≤ 基线的 70% |
 | 已用物理内存 | 总内存 − 可用 | ≤ 基线的 70% |
 | 运行中的服务数 | 服务管理器枚举 | ≤ 基线的 70% |
-| 开着的计划任务数（alpha.219） | 任务计划程序枚举（含隐藏的），`tasks_enabled` | 低于基线；每个关掉的都要有来源（`rs-tune tasks`） |
+| 开着的计划任务数（alpha.219） | 任务计划程序枚举（含隐藏的），`tasks_enabled` | 低于基线；每个关掉的都要有来源（`rs-tune tasks`；alpha.235 起 `--untested --own` 只列会自己按时间、开机、登录启动的，先看这些） |
 | WinRust 自己常驻的开销（alpha.200） | rs-session、rs-replay 的进程数和内存，`winrust_tools` | 算在上面的数里，越小越好 |
 | 空闲 CPU | GetSystemTimes，60 秒平均 | ≤ 0.5%，且不高于基线 |
 | DPC + 中断时间 | 每核 DPC/中断时间，60 秒平均 | 不高于基线 |
