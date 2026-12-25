@@ -483,8 +483,9 @@ mod win {
                     .collect();
                 let untested = rows.iter().filter(|r| r.2 == "untested").count();
                 println!(
-                    "{} enabled scheduled tasks; {untested} untested (neither in rs-tune's list nor kept on purpose); read only\n",
-                    rows.len()
+                    "{} enabled scheduled tasks; {untested} untested (neither in rs-tune's list nor kept on purpose), {} put there by apps; read only\n",
+                    rows.len(),
+                    rows.iter().filter(|r| r.2.starts_with("not Windows")).count()
                 );
                 for (p, k, c) in &rows {
                     println!("{c:<24} {k:<22} {p}");

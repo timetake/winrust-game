@@ -365,7 +365,7 @@ jobs:
 
           # alpha.215: every enabled task with its triggers and class, read only; the three turned on above are listed as rs-tune's
           $tl = & $t tasks
-          if ($LASTEXITCODE -or -not ($tl[0] -match '^\d+ enabled scheduled tasks; \d+ untested') -or -not ($tl -match '^rs-tune safe\s+.*\\Microsoft\\Windows\\Autochk\\Proxy$')) { $tl | Select-Object -First 30; throw 'rs-tune tasks' }
+          if ($LASTEXITCODE -or -not ($tl[0] -match '^\d+ enabled scheduled tasks; \d+ untested .*, \d+ put there by apps') -or -not ($tl -match '^rs-tune safe\s+.*\\Microsoft\\Windows\\Autochk\\Proxy$')) { $tl | Select-Object -First 30; throw 'rs-tune tasks' }
           "rs-tune tasks (CI VM): $($tl[0])" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           $tl | Where-Object { $_ -match '^untested' } | ForEach-Object { Write-Host $_ }
           & $t apply aggressive --yes

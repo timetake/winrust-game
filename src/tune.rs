@@ -211,6 +211,9 @@ pub fn task_class(path: &str) -> String {
     }
     match KEEP_TASKS.iter().find(|k| path.to_ascii_lowercase().starts_with(&k.0.to_ascii_lowercase())) {
         Some((_, why)) => format!("kept: {why}"),
+        // alpha.217: a task outside \Microsoft\ was put there by an installed program (an updater, a launcher):
+        // its own settings or uninstalling it decide, not rs-tune
+        None if !path.to_ascii_lowercase().starts_with(r"\microsoft\") => "not Windows (an app's)".into(),
         None => "untested".into(),
     }
 }
@@ -239,6 +242,25 @@ pub const KEEP_TASKS: &[(&str, &str)] = &[
     (r"\Microsoft\Windows\Registry\", "registry backup"),
     (r"\Microsoft\Windows\WindowsColorSystem\", "monitor colour profiles"),
     (r"\Microsoft\Windows\Bluetooth\", "devices"),
+    // alpha.217: seen in `rs-tune tasks` on the CI VM, all part of how Windows runs games, input, licensing or security
+    (r"\Microsoft\Windows\DirectX\", "DirectX (graphics adapter cache and shader database for games)"),
+    (r"\Microsoft\Windows\TextServicesFramework\", "text input and IME"),
+    (r"\Microsoft\Windows\input\", "input settings"),
+    (r"\Microsoft\Windows\SoftwareProtectionPlatform\", "Windows activation"),
+    (r"\Microsoft\Windows\License Manager\", "Store app licences"),
+    (r"\Microsoft\Windows\RecoveryEnvironment\", "Windows recovery (WinRE)"),
+    (r"\Microsoft\Windows\Windows Filtering Platform\", "firewall"),
+    (r"\Microsoft\Windows\ExploitGuard\", "security"),
+    (r"\Microsoft\Windows\AppID\", "security (app control)"),
+    (r"\Microsoft\Windows\Hotpatch\", "Windows Update"),
+    (r"\Microsoft\Windows\Time Zone\", "clock"),
+    (r"\Microsoft\Windows\BrokerInfrastructure\", "background tasks of apps"),
+    (r"\Microsoft\Windows\StateRepository\", "Store app registrations"),
+    (r"\Microsoft\Windows\capabilityaccessmanager\", "app permissions (camera, microphone)"),
+    (r"\Microsoft\Windows\Kernel\", "kernel"),
+    (r"\Microsoft\Windows\International\", "language settings"),
+    (r"\Microsoft\Windows\LanguageComponentsInstaller\", "language settings"),
+    (r"\Microsoft\Windows\MUI\", "language settings"),
 ];
 
 /// A documented policy value `rs-tune` sets (REG_DWORD). Sources: docs/trim2.md.
@@ -556,7 +578,9 @@ mod tests {
     fn task_classes() {
         assert_eq!(task_class(r"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator"), "rs-tune safe");
         assert_eq!(task_class(r"\Microsoft\Windows\TPM\Tpm-Maintenance"), "kept: anti-cheat (TPM)");
-        assert_eq!(task_class(r"\Vendor\Updater"), "untested");
+        assert_eq!(task_class(r"\Vendor\Updater"), "not Windows (an app's)");
+        assert_eq!(task_class(r"\Microsoft\Windows\Flighting\OneSettings\RefreshCache"), "untested");
+        assert!(task_class(r"\Microsoft\Windows\DirectX\DXGIAdapterCache").starts_with("kept: DirectX"));
         assert_eq!(trigger_kind(9), "logon");
     }
 
