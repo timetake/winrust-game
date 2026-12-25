@@ -893,11 +893,18 @@ mod win {
             .map_or(String::new(), |m| format!(", game-mode {m}"));
         // alpha.151: what this session ran with, so `history` can compare frame times between option sets
         lines.push(format!(
-            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, gpu-scheduling {}{mode}, replay {}",
+            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, gpu-scheduling {}, windows-game-mode {}{mode}, replay {}",
             o.ecores,
             if o.listed.is_empty() { "none".to_string() } else { o.listed.join(",") },
             s.display,
             winrust_game::gpu::scheduling_word(),
+            // alpha.213: Windows' Game Mode switch (Settings, Gaming, Game Mode), read only, so history compares it too;
+            // "default" when the switch was never touched
+            match winrust_common::reg::get_dword(r"HKCU\Software\Microsoft\GameBar", "AutoGameModeEnabled") {
+                Some(0) => "off",
+                Some(_) => "on",
+                None => "default",
+            },
             o.replay.as_deref().unwrap_or("off")
         ));
         lines.extend(interrupts(&cores0, &cores()));

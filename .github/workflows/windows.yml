@@ -690,7 +690,7 @@ jobs:
           if (-not $s.WaitForExit(60000)) { Get-Content rep.txt; throw 'rs-session --replay did not end after the game' }
           $rrep = Get-Content "$env:LOCALAPPDATA\WinRust\session-report.txt"
           Get-Content rep.txt, rep.err
-          if ($recDuring -lt 1 -or (Get-Process rs-replay -ErrorAction SilentlyContinue) -or -not ($rrep -match '^options: .*, gpu-scheduling (on|off|unsupported), replay 30s$')) { $rrep; throw "rs-session --replay: recorder running during the game $recDuring, left after it, or no options line" }
+          if ($recDuring -lt 1 -or (Get-Process rs-replay -ErrorAction SilentlyContinue) -or -not ($rrep -match '^options: .*, gpu-scheduling (on|off|unsupported), windows-game-mode (on|off|default), replay 30s$')) { $rrep; throw "rs-session --replay: recorder running during the game $recDuring, left after it, or no options line" }
           "rs-session --replay (CI): recorder ran during the game and stopped with it; $(($rrep -match '^options: ') -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           # auto mode: nothing is fullscreen on the CI VM, so it must sit idle, cheaply, and change nothing

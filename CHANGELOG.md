@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.213
+
+- 每局的选项行多记 Windows 自己的“游戏模式”开关（设置 > 游戏 > 游戏模式；从没动过记 default），只读不改；`rs-session history` 按选项比帧时间时也会比它，开和关各 3 局就有结论。标注：已实现，CI 验证；结论要你的电脑。
+
 ## 2.0.0-alpha.212
 
 - `rs-session history` 第一行写记了几局、最新和最早一局是什么时候，并提醒每个选项两边各 3 局才下结论，一眼看出数据够不够。README 补上 `rs-session bundle`。标注：已实现，单元测试 + CI。
