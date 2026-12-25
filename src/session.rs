@@ -159,6 +159,49 @@ pub fn since_install(before: &str, now: &str) -> Vec<String> {
     out
 }
 
+/// alpha.206: one line per idle snapshot for idle-history.txt: Unix time, then the at-rest numbers that trimming moves.
+pub fn idle_history_line(json: &str, unix: u64) -> Option<String> {
+    let n = crate::bench::json_numbers(json);
+    let get = |k: &str| n.iter().find(|x| x.0 == k).map(|x| x.1);
+    let v: Vec<String> = IDLE_KEYS.iter().map(|k| get(k).map(|x| format!("{x:.0}"))).collect::<Option<_>>()?;
+    Some(format!("{unix} {}", v.join(" ")))
+}
+
+const IDLE_KEYS: [&str; 5] = ["processes", "threads", "services_running", "commit_mb", "ram_used_mb"];
+
+/// The last `keep` lines of idle-history.txt with `line` added.
+pub fn idle_history_add(text: &str, line: &str, keep: usize) -> String {
+    let mut l: Vec<&str> = text.lines().filter(|x| !x.trim().is_empty()).collect();
+    l.push(line);
+    let start = l.len().saturating_sub(keep);
+    l[start..].iter().map(|x| format!("{x}\n")).collect()
+}
+
+/// alpha.206: how the at-rest numbers moved across the stored idle snapshots (oldest against newest), so something
+/// installed later that adds background programs shows up without a test.
+pub fn idle_trend(text: &str) -> Vec<String> {
+    let rows: Vec<Vec<f64>> = text
+        .lines()
+        .filter_map(|l| l.split_whitespace().map(|x| x.parse().ok()).collect::<Option<Vec<f64>>>())
+        .filter(|r| r.len() == 6)
+        .collect();
+    let (Some(a), Some(b)) = (rows.first(), rows.last()) else { return vec![] };
+    if rows.len() < 2 {
+        return vec![];
+    }
+    let days = (b[0] - a[0]) / 86400.0;
+    let mut out = vec![format!("idle snapshots over {days:.0} day(s) ({} snapshots, oldest -> newest):", rows.len())];
+    for (i, (label, unit)) in
+        [("processes", ""), ("threads", ""), ("services running", ""), ("memory committed", " MB"), ("RAM in use", " MB")]
+            .iter()
+            .enumerate()
+    {
+        let (x, y) = (a[i + 1], b[i + 1]);
+        out.push(format!("  {label}: {x:.0}{unit} -> {y:.0}{unit} ({:+.0}%)", (y - x) / x.max(1.0) * 100.0));
+    }
+    out
+}
+
 /// alpha.187: the boot times Windows itself measured (Diagnostics-Performance event 100, `rs-bench boot` JSON) as one
 /// history line, so a trimmed system's effect on boot shows from normal use.
 pub fn boot_line(json: &str) -> String {
@@ -836,6 +879,20 @@ mod tests {
                 .iter()
                 .any(|l| l.starts_with("second screen in 2 stretched session(s) with two displays: went black in 1, never in 1"))
         );
+    }
+
+    #[test]
+    fn idle_history() {
+        let j = "{\n  \"processes\": 150,\n  \"threads\": 1500,\n  \"services_running\": 90,\n  \"commit_mb\": 4000,\n  \"ram_used_mb\": 5000\n}";
+        assert_eq!(idle_history_line(j, 100).as_deref(), Some("100 150 1500 90 4000 5000"));
+        assert_eq!(idle_history_line("{}", 100), None);
+        let t = idle_history_add("1 a\n2 b\n3 c\n", "4 d", 3);
+        assert_eq!(t, "2 b\n3 c\n4 d\n");
+        let t = "100 150 1500 90 4000 5000\n172900 165 1600 95 4400 5200\n";
+        let tr = idle_trend(t);
+        assert_eq!(tr[0], "idle snapshots over 2 day(s) (2 snapshots, oldest -> newest):");
+        assert_eq!(tr[1], "  processes: 150 -> 165 (+10%)");
+        assert!(idle_trend("100 1 2 3 4 5\n").is_empty());
     }
 
     #[test]

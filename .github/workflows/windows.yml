@@ -681,7 +681,7 @@ jobs:
           "rs-session --replay (CI): recorder ran during the game and stopped with it; $(($rrep -match '^options: ') -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 
           # auto mode: nothing is fullscreen on the CI VM, so it must sit idle, cheaply, and change nothing
-          Remove-Item "$env:LOCALAPPDATA\WinRust\idle-auto.json", "$env:LOCALAPPDATA\WinRust\idle-rank.txt", "$env:LOCALAPPDATA\WinRust\asked.txt", "$env:LOCALAPPDATA\WinRust\dpc-auto.json", "$env:LOCALAPPDATA\WinRust\boot-auto.json" -ErrorAction SilentlyContinue
+          Remove-Item "$env:LOCALAPPDATA\WinRust\idle-auto.json", "$env:LOCALAPPDATA\WinRust\idle-rank.txt", "$env:LOCALAPPDATA\WinRust\asked.txt", "$env:LOCALAPPDATA\WinRust\dpc-auto.json", "$env:LOCALAPPDATA\WinRust\boot-auto.json", "$env:LOCALAPPDATA\WinRust\idle-history.txt" -ErrorAction SilentlyContinue
           $a = Start-Process $rs -ArgumentList 'auto', '--all', '--borderless', '--idle-after', '1', '--idle-secs', '5' -PassThru -NoNewWindow -RedirectStandardOutput auto.txt -RedirectStandardError auto.err
           Start-Sleep 25
           $a.Refresh()
@@ -697,9 +697,16 @@ jobs:
           $ia = "$env:LOCALAPPDATA\WinRust\idle-auto.json"; $ir = "$env:LOCALAPPDATA\WinRust\idle-rank.txt"
           if (-not (Test-Path $ia) -or -not (Select-String -Quiet '^by memory' $ir)) { Get-Content auto.txt; throw 'rs-session auto: no idle snapshot or ranking while nobody was at the PC' }
           "rs-session auto idle snapshot (CI VM): $((Get-Content $ir | Select-String '^candidates left').Line)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          # alpha.206: one line per snapshot in idle-history.txt; with an older line put in front, history shows the trend
+          $ih = "$env:LOCALAPPDATA\WinRust\idle-history.txt"
+          $line = @(Get-Content $ih -ErrorAction SilentlyContinue)
+          if ($line.Count -ne 1 -or ($line[0] -split ' ').Count -ne 6) { $line; throw 'rs-session auto: idle-history.txt should hold one line of 6 numbers' }
+          $f = $line[0] -split ' '; $f[0] = [string]([long]$f[0] - 172800); $f[1] = [string]([int]$f[1] + 10)
+          Set-Content $ih @(($f -join ' '), $line[0])
           # alpha.164: with the snapshot, rs-bench asked into asked.txt, and history shows it
           $hist = & $rs history | Out-String
           if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\asked.txt") -or $hist -notmatch 'turned-off services asked for') { Get-Content auto.txt; $hist; throw 'rs-session auto: no asked.txt, or history does not show it' }
+          if ($hist -notmatch '(?m)^idle snapshots over 2 day\(s\) \(2 snapshots') { $hist; throw 'rs-session history: no idle trend (alpha.206)' }
           # alpha.183: and a short DPC/ISR trace with it
           if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\dpc-auto.json") -or $hist -notmatch '(?m)^idle snapshot DPC/ISR: DPC: \d+ in 5 s') { Get-Content auto.txt; $hist; throw 'rs-session auto: no dpc-auto.json, or history does not show it' }
           "rs-session history idle DPC (CI VM): $(($hist -split "`n" | Where-Object { $_ -match '^idle snapshot DPC/ISR: DPC' }) -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY

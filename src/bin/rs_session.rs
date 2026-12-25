@@ -362,6 +362,10 @@ mod win {
                         }
                     }
                 }
+                // alpha.206: the at-rest numbers across the stored idle snapshots
+                if let Ok(t) = std::fs::read_to_string(report_file().with_file_name("idle-history.txt")) {
+                    winrust_game::session::idle_trend(&t).iter().for_each(|l| println!("{l}"));
+                }
                 // alpha.187: Windows' own boot times, read with the idle snapshot
                 if let Ok(j) = std::fs::read_to_string(report_file().with_file_name("boot-auto.json")) {
                     println!("{}", winrust_game::session::boot_line(&j));
@@ -550,6 +554,17 @@ mod win {
                 .stdout(std::process::Stdio::null())
                 .status()
                 .is_ok_and(|s| s.success());
+            // alpha.206: one line per snapshot in idle-history.txt (the last 60), for the trend in `history`
+            if ok && let Ok(j) = std::fs::read_to_string(&json) {
+                let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                if let Some(line) = winrust_game::session::idle_history_line(&j, unix) {
+                    let h = dir.join("idle-history.txt");
+                    let _ = std::fs::write(
+                        &h,
+                        winrust_game::session::idle_history_add(&std::fs::read_to_string(&h).unwrap_or_default(), &line, 60),
+                    );
+                }
+            }
             if ok && let Ok(out) = std::process::Command::new(&exe).arg("rank").arg(&json).output() {
                 let _ = std::fs::write(&rank, out.stdout);
                 println!("idle snapshot: {} and {}", json.display(), rank.display());
