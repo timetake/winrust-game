@@ -5,7 +5,7 @@
 //!                                                  start modes, disables scheduled tasks and sets policy values
 //! `rs-tune restore`                                puts back every recorded change, newest first
 //! `rs-tune restore <service>...`                    puts back only those services (alpha.196); the rest stays recorded
-//! `rs-tune tasks [--untested|--apps]`               every enabled scheduled task, its triggers and rs-tune's class (alpha.215)
+//! `rs-tune tasks [--untested [--own]|--apps]`       every enabled scheduled task, its triggers and rs-tune's class (alpha.215)
 //! `rs-tune check`                                  anti-cheat prerequisites; exit code 1 when one is broken or was lost
 //! `rs-tune startup`                                what starts with Windows and whether it is on (read-only)
 //!
@@ -405,18 +405,26 @@ mod win {
                     })
                     .collect();
                 let untested = rows.iter().filter(|r| r.2 == "untested").count();
+                // alpha.235: of those, the ones a timer, boot or logon starts; the rest run only on an event or when asked
+                let own = rows.iter().filter(|r| r.2 == "untested" && winrust_game::tune::self_starting(&r.1)).count();
                 println!(
-                    "{} enabled scheduled tasks; {untested} untested (neither in rs-tune's list nor kept on purpose), {} put there by apps; read only\n",
+                    "{} enabled scheduled tasks; {untested} untested (neither in rs-tune's list nor kept on purpose), {} put there by apps; read only",
                     rows.len(),
                     rows.iter().filter(|r| r.2.starts_with("not Windows")).count()
                 );
+                println!(
+                    "of the untested, {own} start on their own (a time, boot or logon), {} only on an event or when something asks (look at the first {own} first; `--untested --own` lists them)\n",
+                    untested - own
+                );
                 // alpha.222: --untested shows only those, --apps only the ones apps put there
                 let only = |c: &str| match args.get(1).map(String::as_str) {
+                    Some("--untested") if args.get(2).map(String::as_str) == Some("--own") => c == "untested",
                     Some("--untested") => c == "untested",
                     Some("--apps") => c.starts_with("not Windows"),
                     _ => true,
                 };
-                for (p, k, c) in rows.iter().filter(|r| only(&r.2)) {
+                let own_only = args.get(2).map(String::as_str) == Some("--own");
+                for (p, k, c) in rows.iter().filter(|r| only(&r.2) && (!own_only || winrust_game::tune::self_starting(&r.1))) {
                     println!("{c:<24} {k:<22} {p}");
                 }
             }

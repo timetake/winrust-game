@@ -204,6 +204,18 @@ pub fn trigger_kind(t: i32) -> &'static str {
     }
 }
 
+/// alpha.235: whether a task's triggers (as `rs-tune tasks` writes them) start it on their own (a time, boot, logon,
+/// idle or sign-in change) rather than only on an event or when something asks for it; those are the ones that can run
+/// while nobody asked, so the ones to look at first.
+pub fn self_starting(kinds: &str) -> bool {
+    kinds.split(',').any(|k| {
+        matches!(
+            k.trim(),
+            "time" | "daily" | "weekly" | "monthly" | "monthly-dow" | "idle" | "registration" | "boot" | "logon" | "session-change"
+        )
+    })
+}
+
 /// alpha.215: what rs-tune does with a task: the tier that disables it, kept (and why), or untested.
 pub fn task_class(path: &str) -> String {
     if let Some(t) = TASKS.iter().find(|t| t.path.eq_ignore_ascii_case(path)) {
@@ -593,6 +605,8 @@ mod tests {
         assert_eq!(task_class(r"\Microsoft\Windows\Flighting\OneSettings\RefreshCache"), "untested");
         assert!(task_class(r"\Microsoft\Windows\DirectX\DXGIAdapterCache").starts_with("kept: DirectX"));
         assert_eq!(trigger_kind(9), "logon");
+        assert!(self_starting("custom,daily") && self_starting("logon") && self_starting("registration,boot"));
+        assert!(!self_starting("on demand") && !self_starting("custom,custom") && !self_starting("event"));
     }
 
     #[test]

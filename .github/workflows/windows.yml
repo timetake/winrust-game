@@ -365,10 +365,13 @@ jobs:
 
           # alpha.215: every enabled task with its triggers and class, read only; the three turned on above are listed as rs-tune's
           $tl = & $t tasks
-          if ($LASTEXITCODE -or -not ($tl[0] -match '^\d+ enabled scheduled tasks; \d+ untested .*, \d+ put there by apps') -or -not ($tl -match '^rs-tune safe\s+.*\\Microsoft\\Windows\\Autochk\\Proxy$')) { $tl | Select-Object -First 30; throw 'rs-tune tasks' }
+          if ($LASTEXITCODE -or -not ($tl[0] -match '^\d+ enabled scheduled tasks; \d+ untested .*, \d+ put there by apps') -or -not ($tl[1] -match '^of the untested, \d+ start on their own \(a time, boot or logon\), \d+ only on an event') -or -not ($tl -match '^rs-tune safe\s+.*\\Microsoft\\Windows\\Autochk\\Proxy$')) { $tl | Select-Object -First 30; throw 'rs-tune tasks' }
           "rs-tune tasks (CI VM): $($tl[0])" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-          $tu = @(& $t tasks --untested | Select-Object -Skip 2)
+          $tu = @(& $t tasks --untested | Select-Object -Skip 3)
           if (@($tu | Where-Object { $_ -notmatch '^untested ' }).Count) { $tu; throw 'rs-tune tasks --untested shows other classes (alpha.222)' }
+          $to = @(& $t tasks --untested --own | Select-Object -Skip 3)
+          if (@($to | Where-Object { $_ -notmatch '^untested\s+\S*(time|daily|weekly|monthly|idle|registration|boot|logon|session-change)' }).Count -or $to.Count -ge $tu.Count) { $to; throw 'rs-tune tasks --untested --own (alpha.235)' }
+          Write-Host "rs-tune tasks (CI VM): $($tu.Count) untested, $($to.Count) of them start on their own"
           $tu | ForEach-Object { Write-Host $_ }
           & $t apply aggressive --yes
           if ($LASTEXITCODE) { throw "rs-tune apply exited with $LASTEXITCODE" }
