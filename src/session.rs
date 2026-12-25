@@ -592,6 +592,20 @@ pub fn summary(hist: &str) -> Vec<String> {
             grew.iter().map(|g| g.1 as f64).sum::<f64>() / n
         ));
     }
+    // alpha.225: the main screen's refresh rate across the sessions whose watch saw its signal change
+    let down = hist.lines().filter(|l| l.starts_with("display: main screen: went down")).collect::<Vec<_>>();
+    let stayed = hist.lines().filter(|l| l.starts_with("display: main screen: refresh rate stayed")).count();
+    if !down.is_empty() || stayed > 0 {
+        out.push(match down.first() {
+            Some(first) => format!(
+                "main screen refresh rate: went down in {} of {} session(s); newest: {}",
+                down.len(),
+                down.len() + stayed,
+                first.trim_start_matches("display: main screen: ")
+            ),
+            None => format!("main screen refresh rate: stayed the same in all {stayed} session(s) where its signal changed"),
+        });
+    }
     out
 }
 
@@ -1133,6 +1147,16 @@ mod tests {
         let c = super::history(&b, "== 12-14 12:00 c.exe\r\nz", 3);
         let d = super::history(&c, "== 12-14 13:00 d.exe\r\nw", 3);
         assert_eq!(d, "== 12-14 13:00 d.exe\r\nw\r\n== 12-14 12:00 c.exe\r\nz\r\n== 12-14 11:00 b.exe\r\ny\r\n");
+    }
+
+    #[test]
+    fn main_refresh_summary() {
+        let h = "== 2026-12-25 20:00 v.exe\r\ndisplay: main screen: went down to 60 Hz during the run (from 240 Hz); set the game to 240 Hz, or it plays slower than the monitor allows\r\n== 2026-12-24 20:00 v.exe\r\ndisplay: main screen: refresh rate stayed at 240 Hz\r\n";
+        let s = summary(h);
+        assert!(
+            s.iter().any(|l| l.starts_with("main screen refresh rate: went down in 1 of 2 session(s); newest: went down to 60 Hz")),
+            "{s:?}"
+        );
     }
 
     #[test]
