@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.250
+
+- 接着 249：PLA（性能日志和警报）的任务跟着 pla 服务，微软 IoT 文档把 pla 标成“不要禁用”，所以是 kept；Application Experience 里的 PcaPatchDbTask 跟着程序兼容性助手 PcaSvc（rs-tune 推荐档改成手动）。服务归属现在也认 rs-tune 自己的服务档和 IoT 文档的“不要禁用”列。只读。标注：已实现，CI 验证。
+
 ## 2.0.0-alpha.249
 
 - `rs-tune tasks`：文件夹以某个服务的功能命名的计划任务（Work Folders、Printing、Ras、UPnP、Windows Media Sharing、PushToInstall），归到那个服务名下：服务在 rs-vhd 的组里（来源是微软 IoT 文档的“OK to disable”）就写“follows Spooler (rs-vhd group printing)”，服务是故意留着的就写 kept 和理由。这些任务靠那个服务干活，跟着服务的决定走，不再算没人看过。只读，不改任何任务。另外又对了一遍微软 IoT《Guidance on configuring system services》整张“OK to disable”表，每个服务都已在组、rs-tune 档或“故意留着”里有归属。标注：已实现，CI 验证。

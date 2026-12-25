@@ -280,6 +280,9 @@ const TASK_SERVICE: &[(&str, &str)] = &[
     (r"\Microsoft\Windows\UPnP\", "upnphost"),
     (r"\Microsoft\Windows\Windows Media Sharing\", "WMPNetworkSvc"),
     (r"\Microsoft\Windows\PushToInstall\", "PushToInstall"),
+    // alpha.250: Performance Logs and Alerts, and the Program Compatibility Assistant's own database task
+    (r"\Microsoft\Windows\PLA\", "pla"),
+    (r"\Microsoft\Windows\Application Experience\PcaPatchDbTask", "PcaSvc"),
 ];
 
 fn follows_service(path: &str) -> Option<String> {
@@ -287,6 +290,12 @@ fn follows_service(path: &str) -> Option<String> {
     let svc = TASK_SERVICE.iter().find(|t| low.starts_with(&t.0.to_ascii_lowercase()))?.1;
     if let Some(g) = crate::inventory::GROUPS.iter().find(|g| g.services.iter().any(|s| s.eq_ignore_ascii_case(svc))) {
         return Some(format!("follows {svc} (rs-vhd group {})", g.name));
+    }
+    if let Some(t) = SERVICES.iter().find(|t| t.name.eq_ignore_ascii_case(svc)) {
+        return Some(format!("follows {svc} (rs-tune {}: {})", t.tier.name(), t.to));
+    }
+    if crate::inventory::DONT_DISABLE.iter().any(|d| d.eq_ignore_ascii_case(svc)) {
+        return Some(format!("kept: follows {svc} (Microsoft: don't disable)"));
     }
     crate::inventory::NOT_TAKEN.iter().find(|n| n.0.eq_ignore_ascii_case(svc)).map(|n| format!("kept: follows {svc}: {}", n.1))
 }
@@ -684,9 +693,11 @@ mod tests {
         assert_eq!(task_class(r"\Microsoft\Windows\Flighting\OneSettings\RefreshCache"), "untested");
         assert!(task_class(r"\Microsoft\Windows\DiskFootprint\Diagnostics").starts_with("kept: disk usage"));
         assert!(task_class(r"\Microsoft\Windows\Location\WindowsActionDialog").starts_with("kept: location"));
-        assert_eq!(task_class(r"\Microsoft\Windows\PLA\Diagnostics"), "untested");
+        assert_eq!(task_class(r"\Microsoft\Windows\Other\Diagnostics"), "untested");
         assert_eq!(task_class(r"\Microsoft\Windows\Printing\PrintJobCleanupTask"), "follows Spooler (rs-vhd group printing)");
         assert!(task_class(r"\Microsoft\Windows\PushToInstall\LoginCheck").starts_with("kept: follows PushToInstall: Store"));
+        assert_eq!(task_class(r"\Microsoft\Windows\PLA\GAEvents"), "kept: follows pla (Microsoft: don't disable)");
+        assert_eq!(task_class(r"\Microsoft\Windows\Application Experience\PcaPatchDbTask"), "follows PcaSvc (rs-tune recommended: demand)");
         assert!(TASK_SERVICE.iter().all(|t| follows_service(&format!("{}x", t.0)).is_some()), "every task folder's service is decided");
         assert!(task_class(r"\Microsoft\Windows\DirectX\DXGIAdapterCache").starts_with("kept: DirectX"));
         assert_eq!(trigger_kind(9), "logon");
