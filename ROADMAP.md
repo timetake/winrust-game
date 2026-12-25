@@ -205,6 +205,8 @@
 | 项 | 卡在哪 | 怎么推进 |
 |---|---|---|
 | 让商店应用不在后台运行（Privacy/LetAppsRunInBackground = 2） | 12-25 再查：微软《Remove background task resource restrictions》（2023-02-24）写明这组策略管的是 UWP 应用；微软支持文章《Windows background apps and your privacy》写“桌面应用不在已安装应用里，用应用自己的设置”。也就是说游戏、启动器、Discord、Vanguard 这些桌面程序都不受它影响。组策略对应的注册表位置仍没读到原文（Privacy CSP 页面能取到的部分在 LetAppsAccessGraphicsCaptureProgrammatic 处截断） | **暂不加**：对游戏的预期收益小，又没有原文注册表位置。以后读到原文、且实体机空闲数据显示商店应用的后台进程占得多，再按原文加 |
+| 更深的离线精简（M4） | 12-25 又对了微软弃用表（12-14 更新）和已移除表（8-25 更新）：只差 LPD/LPR 和 3D Builder，alpha.252 已加；26H2 新功能页、Search 策略页没有关后台的开关 | 新的弃用或移除公布后再加 |
+| Rust 替换（M5） | 要按你电脑上空闲时真正占内存和 CPU 最多的系统进程排序；CI 上剩下的全是运行器和云代理 | bundle 里的 idle-rank.txt |
 | Recall（屏幕快照）策略 | 12-25 读了微软《Manage Recall for Windows clients》（2025-12-10）：只在 Copilot+ PC 上有，默认不保存快照，要用户自己打开 | **不加**：游戏台式机一般没有它，有也默认关着 |
 | 关多平面叠加（MPO）治副屏闪 | NVIDIA 支持文章网页抓不到，没读到原文 | 读到原文、且你的录屏显示副屏闪时再加，默认不开 |
 | 计划任务里剩下的 untested（CI 虚拟机上 43 个，alpha.235 起分开：17 个会自己按时间、开机或登录启动，其余只在被请求时跑；alpha.236 把 VDI 表里看过的移出 untested） | 没有微软来源说可以关。12-25 又对了一遍现行的《Optimizing Windows configuration for VDI desktops》计划任务表（29 项，和 rs-tune 用的一致），这些都不在表里 | 用你 `rs-session bundle` 里的 tasks.txt（alpha.242 起有上次运行时间；history 列出最近 7 天跑过的），先找真的在跑的那几个的来源 |
