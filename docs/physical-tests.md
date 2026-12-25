@@ -11,10 +11,10 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 
 **第一次先做套件里的 FIRST-TEST.txt**（alpha.139）：约 30 分钟，空闲读数和 rank、双屏 4:3 切屏、回放，只测量、不安装。下面是完整清单。
 
-## 不专门测也行：装好以后平时就攒数据（alpha.153–207）
+## 不专门测也行：装好以后平时就攒数据（alpha.153–247）
 
 `rs-env install --yes` 装好以后，`rs-session auto` 在登录时自动运行：每局游戏记一份报告，没人用电脑时大约每 20 小时测一次空闲。
-攒几天以后，在管理员终端跑 `rs-session bundle`，把生成的 rs-session-data.zip 发我就行（里面有 `rs-session history` 的输出和它读的文件）。各行是什么：
+攒几天以后，在管理员终端跑 `rs-session bundle`，把生成的 rs-session-data.zip 发我就行（里面有 `rs-session history` 的输出和它读的文件，逐个说明见 [bundle.md](bundle.md)）。各行是什么：
 
 | 行 | 是什么 | 怎么看 |
 |---|---|---|
@@ -30,6 +30,8 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 | idle snapshot DPC/ISR | 空闲时最慢的驱动和它是什么 | 超过微软 100 us 的次数越少越好 |
 | turned-off services asked for | 被关掉但有程序要用的服务 | 每行写了怎么加回（`rs-tune restore <服务>`） |
 | refresh rate | 没跑在最高刷新率的屏 | 照提示在 设置 > 系统 > 屏幕 > 高级显示 里改 |
+| scheduled tasks that ... ran in the last 7 days | 没有来源、会自己启动、最近一周真的跑过的计划任务（alpha.243） | 下一批精简从这里找来源，你不用管 |
+| options: … compat-settings | 每局记下 Valorant 有没有“属性 > 兼容性”里的设置（alpha.239） | `rs-display game` 原样列出；够局数后按它比较 |
 | to look at | 最后一行：要看的事 | nothing 就是没事 |
 
 这些都只读，不改系统。数字只在你的电脑上算数。
