@@ -1183,7 +1183,9 @@ mod win {
         unsafe {
             // the output's streams: those of the newest-size segments, by kind (video, sound)
             let mut kinds = vec![];
+            doing("saving: reading the first segment's streams");
             read_types(&first.1, &mut kinds)?;
+            doing("saving: creating the output file");
             let w = MFCreateSinkWriterFromURL(&HSTRING::from(out.as_os_str()), None, None)?;
             let mut outs = vec![];
             for t in &kinds {
@@ -1196,9 +1198,14 @@ mod win {
             let mut held: Vec<(u32, i64, IMFSample)> = vec![]; // from the last key frame up to `from`
             let mut end = 0i64;
             // a lazy filter: the newest segment's turn comes only after the older ones are written
-            for (seg, path) in std::iter::once(first).chain(rest.filter(|f| ready(&f.0))) {
+            let n = files.len();
+            for (k, (seg, path)) in std::iter::once(first).chain(rest.filter(|f| ready(&f.0))).enumerate() {
+                // alpha.234: which file a save is on, so a save that gets no answer says whether it hangs opening a
+                // segment, reading it or finishing the output (CI saw two hangs in a row on 12-25, both before the newest)
+                doing(&format!("saving: opening segment {} of {n} ({})", k + 1, seg.index));
                 let mut types = vec![];
                 read_types(path, &mut types)?;
+                doing(&format!("saving: reading segment {} of {n} ({})", k + 1, seg.index));
                 let map: Vec<Option<(u32, bool)>> =
                     types.iter().map(|t| outs.iter().find(|o| o.0 == major(t)).map(|o| (o.1, o.0 == MFMediaType_Video))).collect();
                 read_all(path, |i, smp, ts| {
@@ -1246,6 +1253,7 @@ mod win {
                     w.WriteSample(s, &smp)
                 })?;
             }
+            doing("saving: finishing the output file");
             w.Finalize()?;
             Ok(end as f64 / SEC as f64)
         }
