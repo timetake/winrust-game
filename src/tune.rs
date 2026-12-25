@@ -265,9 +265,30 @@ pub fn task_class(path: &str) -> String {
         // name) was shown as untested; it is kept, with the reason written there
         None => match vdi_kept(path) {
             Some(why) => format!("kept: {why}"),
-            None => "untested".into(),
+            None => follows_service(path).unwrap_or_else(|| "untested".into()),
         },
     }
+}
+
+/// alpha.249: task folders that belong to one service's feature (the folder is named for it): such a task does its work
+/// through that service, so it goes with what is decided for the service (an rs-vhd group from Microsoft's IoT "OK to
+/// disable" list, or a service kept on purpose) rather than on its own.
+const TASK_SERVICE: &[(&str, &str)] = &[
+    (r"\Microsoft\Windows\Work Folders\", "workfolderssvc"),
+    (r"\Microsoft\Windows\Printing\", "Spooler"),
+    (r"\Microsoft\Windows\Ras\", "RasMan"),
+    (r"\Microsoft\Windows\UPnP\", "upnphost"),
+    (r"\Microsoft\Windows\Windows Media Sharing\", "WMPNetworkSvc"),
+    (r"\Microsoft\Windows\PushToInstall\", "PushToInstall"),
+];
+
+fn follows_service(path: &str) -> Option<String> {
+    let low = path.to_ascii_lowercase();
+    let svc = TASK_SERVICE.iter().find(|t| low.starts_with(&t.0.to_ascii_lowercase()))?.1;
+    if let Some(g) = crate::inventory::GROUPS.iter().find(|g| g.services.iter().any(|s| s.eq_ignore_ascii_case(svc))) {
+        return Some(format!("follows {svc} (rs-vhd group {})", g.name));
+    }
+    crate::inventory::NOT_TAKEN.iter().find(|n| n.0.eq_ignore_ascii_case(svc)).map(|n| format!("kept: follows {svc}: {}", n.1))
 }
 
 /// alpha.236: the reason from `NOT_TAKEN_TASKS` for a task path, matched by the task's own name; the two names that
@@ -664,6 +685,9 @@ mod tests {
         assert!(task_class(r"\Microsoft\Windows\DiskFootprint\Diagnostics").starts_with("kept: disk usage"));
         assert!(task_class(r"\Microsoft\Windows\Location\WindowsActionDialog").starts_with("kept: location"));
         assert_eq!(task_class(r"\Microsoft\Windows\PLA\Diagnostics"), "untested");
+        assert_eq!(task_class(r"\Microsoft\Windows\Printing\PrintJobCleanupTask"), "follows Spooler (rs-vhd group printing)");
+        assert!(task_class(r"\Microsoft\Windows\PushToInstall\LoginCheck").starts_with("kept: follows PushToInstall: Store"));
+        assert!(TASK_SERVICE.iter().all(|t| follows_service(&format!("{}x", t.0)).is_some()), "every task folder's service is decided");
         assert!(task_class(r"\Microsoft\Windows\DirectX\DXGIAdapterCache").starts_with("kept: DirectX"));
         assert_eq!(trigger_kind(9), "logon");
         assert!(self_starting("custom,daily") && self_starting("logon") && self_starting("registration,boot"));
