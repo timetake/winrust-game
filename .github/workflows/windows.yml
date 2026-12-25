@@ -638,6 +638,18 @@ jobs:
           if (-not ($vrep -match '^options: .*, game-mode exclusive, replay off$') -or -not ($vrep -match '^DWM during the game: [\d.]+% of one core$')) { $vrep; throw 'session report: no game-mode in the options line or no DWM line (alpha.184)' }
           $gsh = & $rs history | Out-String
           if ($gsh -notmatch 'game settings in \d+ stretched session\(s\): all matched the desktop in \d+') { $gsh; throw 'history: no game settings line (alpha.177)' }
+          # alpha.211 --display game:WxH: in windowed fullscreen the file has no size, so the given one stretches the desktop
+          $ini = Get-Content "$vdir\GameUserSettings.ini" -Raw
+          Set-Content "$vdir\GameUserSettings.ini" ($ini -replace 'FullscreenMode=0', 'FullscreenMode=1') -Encoding ascii -NoNewline
+          $s = Start-Process $rs -ArgumentList 'run', 'valorant-ci.exe', '--display', "game:$size" -PassThru -NoNewWindow -RedirectStandardOutput vdisp2.txt -RedirectStandardError vdisp2.err
+          Start-Sleep 2
+          $g = Start-Process "$env:RUNNER_TEMP\valorant-ci.exe" -ArgumentList '-n', '10', '127.0.0.1' -PassThru -WindowStyle Hidden
+          $g.WaitForExit()
+          if (-not $s.WaitForExit(30000)) { Get-Content vdisp2.txt; throw 'rs-session --display game:WxH did not end after the game' }
+          $vout2 = Get-Content vdisp2.txt
+          if ($s.ExitCode -or -not ($vout2 -match "desktop $size stretched") -or "$(& $d status)" -ne $d0) { $vout2; Get-Content vdisp2.err; throw 'rs-session --display game:WxH in windowed fullscreen' }
+          Set-Content "$vdir\GameUserSettings.ini" $ini -Encoding ascii -NoNewline
+          "rs-session --display game:$size (CI): windowed fullscreen in the file, desktop $size stretched from the fallback" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           Remove-Item -Recurse -Force "$env:LOCALAPPDATA\VALORANT"
           # alpha.150 end to end: a session on the stand-in presenter reports real frame numbers from DXGI events
           $pex = (Resolve-Path target\release\examples\present_test.exe -ErrorAction SilentlyContinue).Path

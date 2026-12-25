@@ -12,7 +12,7 @@
 //!                       takes the list `rs-session history` gives (or pick them from
 //!                 session-report.txt); anti-cheat, sound, voice chat and graphics programs are refused
 //!   --verbose     every 5 s, the three busiest background programs
-//!   --display 1280x960 | game  the stretched desktop for the game; `game` (alpha.162) takes the size Valorant's own
+//!   --display 1280x960 | game | game:1280x960  the stretched desktop for the game; `game` (alpha.162) takes the size Valorant's own
 //!                 settings file is set to, read when the game starts
 //!   --replay [2m] rs-replay keeps the last 2m (30s to 5m) for the whole game, saved with its hotkey; the options line
 //!                 records it, so `history` shows frame times with and without recording (alpha.157)
@@ -499,7 +499,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-session run <game.exe> [--display 1280x960|game] | auto [--borderless] [--display game.exe=1280x960|game]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--ecores] [--standby] [--all] | history | restore"
+                    "usage: rs-session run <game.exe> [--display 1280x960|game|game:1280x960] | auto [--borderless] [--display game.exe=1280x960|game|game:1280x960]  [--lean-shell] [--eco] [--eco-list a.exe,b.exe] [--ecores] [--standby] [--all] | history | restore"
                 );
                 2
             }
@@ -693,17 +693,17 @@ mod win {
         // alpha.177: the game's own settings against the stretched desktop, kept for the report and `history`
         let mut game_lines: Vec<String> = vec![];
         let size = o.displays.iter().find(|d| d.0.eq_ignore_ascii_case(game)).and_then(|(_, size)| {
-            if size != "game" {
+            if size != "game" && !size.starts_with("game:") {
                 return Some(size.clone());
             }
             let got = winrust_game::display::valorant_settings(game)
                 .and_then(|f| std::fs::read_to_string(f).ok())
                 .and_then(|t| winrust_game::display::game_size(&t));
-            match got {
-                Some((w, h)) => Some(format!("{w}x{h}")),
+            match winrust_game::session::display_size(size, got) {
+                Some(s) => Some(s),
                 None => {
                     println!(
-                        "{game}: --display game: no resolution in the game's settings file, or the game is in windowed fullscreen (which takes the desktop's size: give the size, like --display {game}=1280x960); desktop left as it is"
+                        "{game}: --display game: no resolution in the game's settings file, or the game is in windowed fullscreen (which takes the desktop's size: give a size for that case, like --display {game}=game:1280x960); desktop left as it is"
                     );
                     None
                 }

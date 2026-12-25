@@ -81,6 +81,17 @@ pub fn auto_game(quns: i32, borderless: bool, exe: &str) -> bool {
 }
 
 /// `--display` values: `1280x960` for `run`, `game.exe=1280x960` (any number of them) for `auto`.
+/// alpha.211: the desktop size a `--display` value asks for once the game's settings file is read: `game` takes the
+/// file's size, `game:WxH` the file's size or WxH when it has none, anything else is the size itself.
+pub fn display_size(value: &str, from_file: Option<(u32, u32)>) -> Option<String> {
+    match (value.strip_prefix("game:"), value == "game", from_file) {
+        (_, _, Some((w, h))) if value == "game" || value.starts_with("game:") => Some(format!("{w}x{h}")),
+        (Some(fallback), _, None) => Some(fallback.to_owned()),
+        (None, true, None) => None,
+        _ => Some(value.to_owned()),
+    }
+}
+
 pub fn display_for(args: &[String], game: Option<&str>) -> Result<Vec<(String, String)>, String> {
     let mut out = vec![];
     for (i, a) in args.iter().enumerate() {
@@ -94,8 +105,10 @@ pub fn display_for(args: &[String], game: Option<&str>) -> Result<Vec<(String, S
             _ => return Err(format!("--display {v}: use {}", if game.is_some() { "1280x960" } else { "game.exe=1280x960" })),
         };
         // alpha.162 `game`: the size the game itself is set to, read when it starts (Valorant's settings file)
-        if size != "game" {
-            crate::display::parse_size(size).ok_or(format!("--display {v}: not a size like 1280x960, or game"))?;
+        // alpha.211 `game:1280x960`: the game's size, or this one when the file has none (windowed fullscreen)
+        let fixed = size.strip_prefix("game:").unwrap_or(if size == "game" { "" } else { size });
+        if !fixed.is_empty() {
+            crate::display::parse_size(fixed).ok_or(format!("--display {v}: not a size like 1280x960, game or game:1280x960"))?;
         }
         out.push((exe, size.to_owned()));
     }
@@ -1105,6 +1118,17 @@ mod tests {
         let c = super::history(&b, "== 12-14 12:00 c.exe\r\nz", 3);
         let d = super::history(&c, "== 12-14 13:00 d.exe\r\nw", 3);
         assert_eq!(d, "== 12-14 13:00 d.exe\r\nw\r\n== 12-14 12:00 c.exe\r\nz\r\n== 12-14 11:00 b.exe\r\ny\r\n");
+    }
+
+    #[test]
+    fn display_values() {
+        let a = |v: &str| vec!["--display".to_string(), v.to_string()];
+        assert!(display_for(&a("game:1280x960"), Some("v.exe")).is_ok());
+        assert!(display_for(&a("game:12x"), Some("v.exe")).is_err());
+        assert_eq!(display_size("game:1280x960", None).as_deref(), Some("1280x960"));
+        assert_eq!(display_size("game:1280x960", Some((1440, 1080))).as_deref(), Some("1440x1080"));
+        assert_eq!(display_size("game", None), None);
+        assert_eq!(display_size("1280x960", Some((1, 1))).as_deref(), Some("1280x960"));
     }
 
     #[test]
