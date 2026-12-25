@@ -11,6 +11,28 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 
 **第一次先做套件里的 FIRST-TEST.txt**（alpha.139）：约 30 分钟，空闲读数和 rank、双屏 4:3 切屏、回放，只测量、不安装。下面是完整清单。
 
+## 不专门测也行：装好以后平时就攒数据（alpha.153–207）
+
+`rs-env install --yes` 装好以后，`rs-session auto` 在登录时自动运行：每局游戏记一份报告，没人用电脑时大约每 20 小时测一次空闲。
+攒几天以后，在管理员终端跑 `rs-session history`，把输出发我就行。各行是什么：
+
+| 行 | 是什么 | 怎么看 |
+|---|---|---|
+| 每个游戏的帧时间、1% Low，按选项分组 | 每局的 PresentMon/DXGI 帧数据 | 范围不重叠、碰巧的机会 1/20 以下才算真差别 |
+| Alt+Tab、副屏（拉伸和不拉伸分开） | 每局切屏多久、副屏有没有黑 | 4:3 拉伸那几局副屏应该一直不黑 |
+| DWM during the game | 游戏时桌面合成器用的 CPU | 独占全屏应接近 0 |
+| idle snapshot (M5) | 空闲时还剩哪些可替换的程序 | candidates left 越少越好 |
+| since rs-env install | 装之前和现在的进程、线程、内存，哪些服务不跑了 | 一次各测一次，只是参考 |
+| WinRust's own background tools | WinRust 自己常驻的开销 | 已经算在上面的数字里 |
+| idle snapshots over N day(s) | 最早和最新一次空闲的对比 | 后来装的软件让后台变多会在这里看到 |
+| anti-cheat prerequisites now | 内存完整性、安全启动、TPM、Vanguard 服务 | 有 PROBLEM 就先别玩，告诉我 |
+| boot | Windows 自己测的开机时间 | 和装之前比 |
+| idle snapshot DPC/ISR | 空闲时最慢的驱动和它是什么 | 超过微软 100 us 的次数越少越好 |
+| turned-off services asked for | 被关掉但有程序要用的服务 | 每行写了怎么加回（`rs-tune restore <服务>`） |
+| to look at | 最后一行：要看的事 | nothing 就是没事 |
+
+这些都只读，不改系统。数字只在你的电脑上算数。
+
 ## 原版 Win11 对 WinRust：三条命令（alpha.105）
 
 管理员终端，在套件文件夹里，PresentMon 命令行版放进同一个文件夹，Valorant 开着：

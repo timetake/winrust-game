@@ -267,6 +267,13 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     {
         out.push(format!("confirmed resolution {cx}x{cy}: not {x}x{y}; confirm the resolution in the game's menu, or it may go back"));
     }
+    // alpha.208: the same for the mode (UGameUserSettings keeps LastConfirmedFullscreenMode apart and goes back to it
+    // when a change of mode is not confirmed)
+    if let (Some(m), Some(c)) = (num("FullscreenMode"), num("LastConfirmedFullscreenMode"))
+        && m != c
+    {
+        out.push(format!("confirmed display mode {c}: not {m}; confirm the display mode in the game's menu, or it may go back"));
+    }
     out.push(match num("FullscreenMode") {
         Some(0) => "display mode: fullscreen (exclusive), ok".into(),
         Some(1) => "display mode: windowed fullscreen: the game takes the stretched desktop as it is, Alt+Tab changes no mode, ok".into(),
@@ -328,6 +335,13 @@ mod tests {
         assert!(bad[1].starts_with("display mode: windowed; set Fullscreen"));
         assert!(bad[2].starts_with("letterbox: on"));
         // windowed fullscreen: the desktop's size, whatever the file says
+        let m = game_settings(&format!("{ini}LastConfirmedFullscreenMode=1\r\n"), 1280, 960);
+        assert!(m.iter().any(|l| l.starts_with("confirmed display mode 1: not 0")), "{m:?}");
+        assert!(
+            !game_settings(&format!("{ini}LastConfirmedFullscreenMode=0\r\n"), 1280, 960)
+                .iter()
+                .any(|l| l.starts_with("confirmed display mode"))
+        );
         let wf = game_settings(&ini.replace("960", "1080").replace("Mode=0", "Mode=1"), 1280, 960);
         assert!(wf.iter().all(|l| l.ends_with("ok")), "{wf:?}");
         assert!(game_settings(&ini.replace("Mode=0", "Mode=1"), 2560, 1440)[0].contains("which is not 4:3"));

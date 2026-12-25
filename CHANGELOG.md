@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.208
+
+- `rs-display game` 也查显示模式有没有确认：Unreal 的设置文件把上次确认过的模式（LastConfirmedFullscreenMode）单独存着，改了没确认会退回去；和 FullscreenMode 对不上就提示在游戏菜单里确认一次。和 alpha.167 的分辨率确认一样，只读。
+- physical-tests.md 加一节“不专门测也行”：`rs-session history` 每一行是什么、怎么看。标注：已实现，单元测试；你的设置文件要你的电脑。
+
 ## 2.0.0-alpha.207
 
 - `rs-session history` 里“多局都在后台忙的程序”每一行后面写明它是什么（和空闲排名同一套分类）：Windows 本身要留的（比如 audiodg 音频）、厂商程序（比如 NVIDIA app 的即时回放，和 rs-replay 是两套录制）、WinRust 已有办法处理的。没分类的不写。标注：已实现，单元测试；哪些程序在忙要你的电脑。
