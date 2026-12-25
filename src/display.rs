@@ -365,8 +365,40 @@ fn hz((w, h, mhz): (u32, u32, u64)) -> String {
     format!("{w}x{h}@{}.{:03}", mhz / 1000, mhz % 1000)
 }
 
+/// alpha.237: the game's compatibility settings as Windows keeps them (AppCompatFlags\Layers values: the program's full
+/// path and the settings set for it, such as the ones ticked under Properties > Compatibility), copied as they are and
+/// not interpreted; `entries` are (where, path, value).
+pub fn compat_line(exe: &str, entries: &[(String, String, String)]) -> String {
+    let low = exe.to_ascii_lowercase();
+    let hits: Vec<String> = entries
+        .iter()
+        .filter(|e| e.1.to_ascii_lowercase().ends_with(&format!("\\{low}")))
+        .map(|e| format!("{}: {} = {}", e.0, e.1, e.2.trim()))
+        .collect();
+    if hits.is_empty() {
+        format!("compatibility settings for {exe}: none")
+    } else {
+        format!("compatibility settings for {exe}: {}", hits.join("; "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn compat_line_picks_the_game() {
+        let e = vec![
+            (
+                "HKCU".to_string(),
+                r"C:\Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe".to_string(),
+                "~ DISABLEDXMAXIMIZEDWINDOWEDMODE ".to_string(),
+            ),
+            ("HKCU".to_string(), r"C:\Tools\other.exe".to_string(), "~ RUNASADMIN".to_string()),
+        ];
+        let l = compat_line("VALORANT-Win64-Shipping.exe", &e);
+        assert!(l.ends_with(r"VALORANT-Win64-Shipping.exe = ~ DISABLEDXMAXIMIZEDWINDOWEDMODE") && !l.contains("other.exe"));
+        assert_eq!(compat_line("x.exe", &e), "compatibility settings for x.exe: none");
+    }
+
     #[test]
     fn unreal_settings_against_desktop() {
         use super::*;

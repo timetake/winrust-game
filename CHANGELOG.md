@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.237
+
+- `rs-display game` 在游戏设置文件的检查后面，再写出 Windows 给 Valorant 记的“兼容性”设置（右键属性 > 兼容性里勾的框，存在 AppCompatFlags\Layers，当前用户和整机两处），原样照抄，不解读、不改。勾了会改变游戏怎么进全屏的框（比如“禁用全屏优化”）就不会被漏掉。不算设置不符，退出码不变。标注：已实现（只读），CI 验证；那些框对 Alt+Tab 和帧时间的影响需实体机检查。
+
 ## 2.0.0-alpha.236
 
 - 修正：微软 VDI 表里 rs-tune 看过、故意留着的 19 个任务（理由在 `NOT_TAKEN_TASKS`，例如 DiskFootprint\Diagnostics、Location\WindowsActionDialog）在 `rs-tune tasks` 里被算成 untested，现在显示 kept 和理由。名字可能撞车的两个（Diagnostics、Scheduled）还要在 VDI 表指的文件夹里才算。只读，不改任何任务。标注：已实现，CI 验证。
