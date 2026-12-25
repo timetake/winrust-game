@@ -302,7 +302,9 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
 pub fn refresh_note(name: &str, hz_milli: u64, max: Option<u32>, w: u32, h: u32) -> Option<String> {
     let max = max?;
     let now = (hz_milli as f64 / 1000.0).round() as u32;
-    (max > now + 1).then(|| {
+    // alpha.246: 0 or 1 Hz is no rate the screen runs at (DEVMODE's dmDisplayFrequency uses them for "the hardware's
+    // default"; the CI VM reports 1 Hz), so no advice then
+    (now > 1 && max > now + 1).then(|| {
         format!("{name}: runs at {now} Hz, but offers {max} Hz at {w}x{h}; pick {max} Hz in Settings, System, Display, Advanced display")
     })
 }
@@ -339,7 +341,8 @@ pub fn second_screens(d: &[Disp], log: &[(u128, Option<String>)]) -> String {
 /// monitor allows, and every switch is a black screen. None when the main display's signal never changed.
 pub fn main_refresh(d: &[Disp], log: &[(u128, Option<String>)]) -> Option<String> {
     let main = d.iter().find(|x| (x.desk.x, x.desk.y) == (0, 0))?;
-    let rate = |s: &str| s.trim().rsplit_once('@').and_then(|(_, r)| r.parse::<f64>().ok());
+    // alpha.246: a rate of 0 or 1 Hz (a mode being set, or a display that gives none) is no rate
+    let rate = |s: &str| s.trim().rsplit_once('@').and_then(|(_, r)| r.parse::<f64>().ok()).filter(|r| *r >= 2.0);
     let mut from = None;
     let mut lowest: Option<f64> = None;
     for l in log.iter().filter_map(|(_, l)| l.as_deref()) {
@@ -622,6 +625,9 @@ mod tests {
         let same = [(1, Some("DISPLAY1: SIGNAL 2560x1440@240.000 -> 1280x960@239.970".to_string()))];
         assert_eq!(main_refresh(&ds, &same).as_deref(), Some("main screen: refresh rate stayed at 240 Hz"));
         assert_eq!(main_refresh(&ds, &[]), None);
+        // alpha.246: a 0 Hz moment while a mode is set is not a drop
+        let blip = [(1, Some("DISPLAY1: SIGNAL 2560x1440@240.000 -> 2560x1440@0.000".to_string()))];
+        assert_eq!(main_refresh(&ds, &blip), None);
     }
 
     #[test]
@@ -630,5 +636,6 @@ mod tests {
         assert_eq!(refresh_note("D1", 239_970, Some(240), 2560, 1440), None);
         assert_eq!(refresh_note("D1", 60_000, Some(61), 1920, 1080), None);
         assert_eq!(refresh_note("D1", 60_000, None, 1920, 1080), None);
+        assert_eq!(refresh_note("D1", 1_000, Some(64), 1024, 768), None);
     }
 }
