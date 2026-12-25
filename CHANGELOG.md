@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.238
+
+- `rs-session bundle` 的 zip 里加 game-settings.txt：Valorant 自己的显示设置和桌面对不对得上，以及 alpha.237 的兼容性设置。没有 Valorant 设置文件时不放这个文件。标注：已实现，CI 验证。
+
 ## 2.0.0-alpha.237
 
 - `rs-display game` 在游戏设置文件的检查后面，再写出 Windows 给 Valorant 记的“兼容性”设置（右键属性 > 兼容性里勾的框，存在 AppCompatFlags\Layers，当前用户和整机两处），原样照抄，不解读、不改。勾了会改变游戏怎么进全屏的框（比如“禁用全屏优化”）就不会被漏掉。不算设置不符，退出码不变。标注：已实现（只读），CI 验证；那些框对 Alt+Tab 和帧时间的影响需实体机检查。

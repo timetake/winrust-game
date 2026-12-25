@@ -451,8 +451,13 @@ mod win {
                     ("startup.txt", "rs-tune.exe", "startup"),
                     ("displays.txt", "rs-display.exe", "status"),
                     ("anti-cheat.txt", "rs-tune.exe", "check"),
+                    // alpha.238: Valorant's own display settings against the desktop, and its compatibility settings
+                    ("game-settings.txt", "rs-display.exe", "game"),
                 ] {
-                    if let Ok(o) = std::process::Command::new(exe.with_file_name(prog)).arg(arg).output() {
+                    // a file only when there is something in it (no game settings file: nothing for game-settings.txt)
+                    if let Ok(o) = std::process::Command::new(exe.with_file_name(prog)).arg(arg).output()
+                        && !o.stdout.is_empty()
+                    {
                         let _ = std::fs::write(dir.join(file), o.stdout);
                     }
                 }
@@ -475,7 +480,7 @@ mod win {
                 println!("{} file(s) in {}: {}", names.len(), out.display(), names.join(", "));
                 // alpha.233: what the zip holds, so it is clear before it is sent
                 println!(
-                    "it holds program, service and task names, sign-in programs with their command lines, display settings and the measured numbers; no documents, passwords or browsing data"
+                    "it holds program, service and task names, sign-in programs with their command lines, display settings (Windows' and the game's) and the measured numbers; no documents, passwords or browsing data"
                 );
                 0
             }
@@ -705,6 +710,7 @@ mod win {
         "startup.txt",
         "displays.txt",
         "anti-cheat.txt",
+        "game-settings.txt",
         "session-history.txt",
         "session-report.txt",
         "idle-auto.json",
