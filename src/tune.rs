@@ -261,6 +261,17 @@ pub const KEEP_TASKS: &[(&str, &str)] = &[
     (r"\Microsoft\Windows\International\", "language settings"),
     (r"\Microsoft\Windows\LanguageComponentsInstaller\", "language settings"),
     (r"\Microsoft\Windows\MUI\", "language settings"),
+    // alpha.223: third batch from the CI VM's list: networking, storage, Task Manager and security
+    (r"\Microsoft\Windows\Wininet\", "networking (internet cache)"),
+    (r"\Microsoft\Windows\WlanSvc\", "Wi-Fi"),
+    (r"\Microsoft\Windows\WwanSvc\", "mobile broadband"),
+    (r"\Microsoft\Windows\Network Connectivity Status Indicator\", "networking (connection status)"),
+    (r"\Microsoft\Windows\SpacePort\", "storage (Storage Spaces)"),
+    (r"\Microsoft\Windows\Storage Tiers Management\", "storage"),
+    (r"\Microsoft\Windows\Task Manager\", "Task Manager"),
+    (r"\Microsoft\Windows\EDP\", "security (data protection)"),
+    (r"\Microsoft\Windows\PCRPF\", "security (TPM measurements for BitLocker)"),
+    (r"\Microsoft\Windows\Management\Provisioning\", "device setup"),
 ];
 
 /// A documented policy value `rs-tune` sets (REG_DWORD). Sources: docs/trim2.md.
