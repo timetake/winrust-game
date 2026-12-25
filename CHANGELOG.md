@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.204
+
+- 空闲排名（rs-bench rank、history 的 M5 那一行）认得游戏电脑上常见的显卡和声卡厂商程序：NVIDIA app / GeForce Experience、NVIDIA 叠加层、AMD Software 和它的录制助手、Realtek 声卡助手，归为“不是 Windows”，不再算替换候选；NVIDIA 和 AMD 的那几行写明它们的即时回放和 rs-replay 是两套录制，要不要关由你定。另外认得 Game Bar 的 GameBarFTServer 和 Windows 设置（SystemSettings，WinRust 用 rust-settings）。
+- 让商店应用不在后台运行的策略：微软的隐私连接文档（MDM 版）写了 Privacy/LetAppsRunInBackground 设成 2，但组策略对应的注册表位置在我能读到的微软原文里没有找到，所以还是没加。标注：已实现（分类），单元测试；排名要你的电脑。
+
 ## 2.0.0-alpha.203
 
 - `rs-session history` 最后一行写“to look at:”：有几条反作弊问题、几个被关掉但有程序要用的服务；都没有就写 nothing。长列表不用从头看到尾。CI 检查这一行存在。标注：已实现，CI 验证。

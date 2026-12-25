@@ -1021,6 +1021,9 @@ pub const M5_HANDLED: &[(&str, &str)] = &[
         "Store app in the background (Phone Link): Settings, Apps, Installed apps, its Advanced options, Background app permissions: Never",
     ),
     ("GameBar.exe", "Xbox Game Bar: runs when opened with Win+G; rs-replay records and takes screenshots without it"),
+    // alpha.204
+    ("GameBarFTServer.exe", "part of Xbox Game Bar, runs while it is open; rs-replay records and takes screenshots without it"),
+    ("SystemSettings.exe", "Windows Settings: runs while it is open; WinRust installs rust-settings (rs-env install)"),
     ("SearchProtocolHost.exe", "Windows Search indexer worker: rs-tune turns the WSearch service off"),
     ("SearchFilterHost.exe", "Windows Search indexer worker: rs-tune turns the WSearch service off"),
 ];
@@ -1040,6 +1043,17 @@ pub const NOT_WINDOWS: &[(&str, &str)] = &[
     ("rs-session.exe", "WinRust Game's own session watcher (rs-session auto)"),
     ("rs-replay.exe", "WinRust Game's own replay recorder"),
     ("rs-bench.exe", "WinRust Game's own measuring tool, the one taking this snapshot"),
+    // alpha.204: what graphics and audio vendors install beside their drivers on a game PC. Not Windows, so not
+    // WinRust's to replace; the vendors' own recorders run beside rs-replay, which is the user's choice to keep or not
+    (
+        "nvcontainer.exe",
+        "NVIDIA app or GeForce Experience; its overlay and instant replay record like rs-replay (turn instant replay off there if rs-replay records)",
+    ),
+    ("NVIDIA Overlay.exe", "NVIDIA app's in-game overlay; its instant replay records like rs-replay"),
+    ("AMDRSServ.exe", "AMD Software; its instant replay (ReLive) records like rs-replay (turn it off there if rs-replay records)"),
+    ("RadeonSoftware.exe", "AMD Software's window and tray icon"),
+    ("AMDRSSrcExt.exe", "AMD Software's recording helper"),
+    ("RtkAudUService64.exe", "Realtek audio driver's helper (installed with the driver)"),
 ];
 
 /// The objects of a one-object-per-line array in our own JSON (`"key": [` ... `  ]`): each object's name and numbers.
@@ -1482,6 +1496,8 @@ mod tests {
         assert!(m5_class("rs-bench.exe").starts_with("not Windows: "));
         assert!(m5_class("msedgewebview2.exe").starts_with("host: web view"));
         assert!(m5_class("PhoneExperienceHost.exe").starts_with("Store app in the background"));
+        assert!(m5_class("nvcontainer.exe").starts_with("not Windows: NVIDIA app"));
+        assert!(m5_class("rtkaudUService64.exe").starts_with("not Windows: Realtek"));
         assert!(m5_class("vgtray.exe").starts_with("stays: Vanguard"));
         assert!(m5_class("ApplicationFrameHost.exe").starts_with("host: "));
         assert!(m5_class("SearchProtocolHost.exe").contains("WSearch"));
