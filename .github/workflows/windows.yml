@@ -707,6 +707,11 @@ jobs:
           $hist = & $rs history | Out-String
           if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\asked.txt") -or $hist -notmatch 'turned-off services asked for') { Get-Content auto.txt; $hist; throw 'rs-session auto: no asked.txt, or history does not show it' }
           if ($hist -notmatch '(?m)^idle snapshots over 2 day\(s\) \(2 snapshots') { $hist; throw 'rs-session history: no idle trend (alpha.206)' }
+          # alpha.209: everything history reads, in one zip to send
+          & $rs bundle bundle.zip
+          $bl = @(tar.exe -tf bundle.zip)
+          if ($LASTEXITCODE -or $bl -notcontains 'history.txt' -or $bl -notcontains 'idle-history.txt' -or $bl -notcontains 'idle-auto.json') { $bl; throw 'rs-session bundle: zip without history.txt, idle-history.txt or idle-auto.json' }
+          "rs-session bundle (CI VM): $($bl -join ', ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           # alpha.183: and a short DPC/ISR trace with it
           if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\dpc-auto.json") -or $hist -notmatch '(?m)^idle snapshot DPC/ISR: DPC: \d+ in 5 s') { Get-Content auto.txt; $hist; throw 'rs-session auto: no dpc-auto.json, or history does not show it' }
           "rs-session history idle DPC (CI VM): $(($hist -split "`n" | Where-Object { $_ -match '^idle snapshot DPC/ISR: DPC' }) -join '')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY

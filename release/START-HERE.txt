@@ -52,5 +52,6 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
                                       空闲时哪些进程值得替换；被关掉但有程序要用的服务；
                                       装前和现在的进程、线程、内存，以及哪些服务不跑了
      rs-tune restore <服务>           只把这一个服务加回来（history 里每行都写了该用哪条命令）
+     rs-session bundle                把这些数据打成 rs-session-data.zip，发我这一个文件就行
 
 说明文档：physical-tests.md（实体机测试的完整顺序）。

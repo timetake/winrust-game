@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.209
+
+- `rs-session bundle [文件.zip]`：把 `rs-session history` 的输出和它读的那些文件（每局报告、空闲快照和趋势、装前测量、被要过的服务、DPC、开机时间）打成一个 zip，默认 rs-session-data.zip。平时攒的数据一个文件发我就行。只收 WinRust 自己写的这几个文件，别的不碰。CI 检查 zip 里有这些文件。标注：已实现，CI 验证。
+
 ## 2.0.0-alpha.208
 
 - `rs-display game` 也查显示模式有没有确认：Unreal 的设置文件把上次确认过的模式（LastConfirmedFullscreenMode）单独存着，改了没确认会退回去；和 FullscreenMode 对不上就提示在游戏菜单里确认一次。和 alpha.167 的分辨率确认一样，只读。

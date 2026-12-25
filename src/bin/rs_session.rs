@@ -28,6 +28,8 @@
 //! data what to pause next), also in %LOCALAPPDATA%\WinRust\session-report.txt.
 //! `rs-session history`  across the last 20 games in session-history.txt: the background programs busy in at least half
 //!                       of them, with the `--eco-list` that would quiet them (v1.3, read-only)
+//! `rs-session bundle [file.zip]`  (alpha.209) the `history` output and the files it reads, in one zip to send
+//!                       (default rs-session-data.zip in the current folder); read-only, nothing else is collected
 //! `rs-session restore`  undoes what a session that did not end normally left behind
 //!
 //! Each change is written to %LOCALAPPDATA%\WinRust\session.txt as it is made and the file is deleted at the end.
@@ -400,6 +402,34 @@ mod win {
                 println!("to look at: {}", if look.is_empty() { "nothing".to_string() } else { look.join("; ") });
                 0
             }
+            Some("bundle") => {
+                let out = std::path::PathBuf::from(args.get(1).map_or("rs-session-data.zip", String::as_str));
+                let dir = report_file().with_file_name("");
+                let Ok(exe) = std::env::current_exe() else { return 1 };
+                let hist = std::process::Command::new(&exe).arg("history").output().map(|o| o.stdout).unwrap_or_default();
+                if std::fs::write(dir.join("history.txt"), &hist).is_err() {
+                    eprintln!("cannot write {}", dir.join("history.txt").display());
+                    return 1;
+                }
+                let names: Vec<&str> = BUNDLE.iter().copied().filter(|f| dir.join(f).is_file()).collect();
+                let out = std::path::absolute(&out).unwrap_or(out);
+                let _ = std::fs::remove_file(&out);
+                let ok = std::process::Command::new("tar.exe")
+                    .arg("-a")
+                    .arg("-cf")
+                    .arg(&out)
+                    .arg("-C")
+                    .arg(&dir)
+                    .args(&names)
+                    .status()
+                    .is_ok_and(|s| s.success());
+                if !ok {
+                    eprintln!("tar.exe could not write {}", out.display());
+                    return 1;
+                }
+                println!("{} file(s) in {}: {}", names.len(), out.display(), names.join(", "));
+                0
+            }
             Some("restore") => {
                 let mut s = State::parse(&std::fs::read_to_string(state_file()).unwrap_or_default());
                 if s.is_empty() {
@@ -618,6 +648,20 @@ mod win {
         }
         worst
     }
+
+    /// alpha.209: what `bundle` puts in the zip (all under %LOCALAPPDATA%\WinRust, all written by WinRust itself).
+    const BUNDLE: &[&str] = &[
+        "history.txt",
+        "session-history.txt",
+        "session-report.txt",
+        "idle-auto.json",
+        "idle-rank.txt",
+        "idle-history.txt",
+        "idle-before-install.json",
+        "asked.txt",
+        "dpc-auto.json",
+        "boot-auto.json",
+    ];
 
     /// Games `auto` starts a session for by name, whatever their window mode (Valorant's game process).
     const KNOWN_GAMES: &[&str] = &["VALORANT-Win64-Shipping.exe"];

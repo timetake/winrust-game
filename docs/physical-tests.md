@@ -14,7 +14,7 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 ## 不专门测也行：装好以后平时就攒数据（alpha.153–207）
 
 `rs-env install --yes` 装好以后，`rs-session auto` 在登录时自动运行：每局游戏记一份报告，没人用电脑时大约每 20 小时测一次空闲。
-攒几天以后，在管理员终端跑 `rs-session history`，把输出发我就行。各行是什么：
+攒几天以后，在管理员终端跑 `rs-session bundle`，把生成的 rs-session-data.zip 发我就行（里面有 `rs-session history` 的输出和它读的文件）。各行是什么：
 
 | 行 | 是什么 | 怎么看 |
 |---|---|---|
