@@ -431,6 +431,13 @@ mod win {
                 if slow > 0 {
                     look.push(format!("{slow} display(s) below their highest refresh rate"));
                 }
+                // alpha.240: the newest game had Properties > Compatibility settings (alpha.239), which can change how it
+                // goes fullscreen; rs-display game lists them as Windows keeps them
+                if winrust_game::session::newest_option(&std::fs::read_to_string(&hist).unwrap_or_default(), "compat-settings").as_deref()
+                    == Some("set")
+                {
+                    look.push("the game has compatibility settings (rs-display game lists them)".to_string());
+                }
                 println!("to look at: {}", if look.is_empty() { "nothing".to_string() } else { look.join("; ") });
                 0
             }

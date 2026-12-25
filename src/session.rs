@@ -609,6 +609,13 @@ pub fn summary(hist: &str) -> Vec<String> {
     out
 }
 
+/// alpha.240: one option's value in the newest session that recorded it (the history is newest first).
+pub fn newest_option(hist: &str, key: &str) -> Option<String> {
+    hist.lines()
+        .filter_map(|l| l.strip_prefix("options: "))
+        .find_map(|o| o.trim().split(", ").find_map(|p| p.strip_prefix(key)?.strip_prefix(' ').map(str::to_owned)))
+}
+
 /// alpha.210: the newest games `busy` looks at.
 const BUSY_GAMES: usize = 20;
 
@@ -923,6 +930,14 @@ pub fn frames_line(ms: Result<Vec<f64>, String>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn newest_option_reads_the_newest() {
+        let h = "== b\r\noptions: eco true, compat-settings set, replay off\r\n== a\r\noptions: eco false, compat-settings none\r\n";
+        assert_eq!(newest_option(h, "compat-settings").as_deref(), Some("set"));
+        assert_eq!(newest_option(h, "eco").as_deref(), Some("true"));
+        assert_eq!(newest_option("== a\r\noptions: eco false\r\n", "compat-settings"), None);
+    }
+
     #[test]
     fn second_screen_summary() {
         use super::*;

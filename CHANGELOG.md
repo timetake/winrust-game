@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.240
+
+- `rs-session history` 最后的“to look at”行：最近一局记下游戏有兼容性设置时，提一句“游戏有兼容性设置（rs-display game 会列出来）”。这些框可能改变游戏怎么进全屏，跟 Alt+Tab 和副屏闪有关，所以放进要看的那一行。标注：已实现，CI 验证（单元测试）；影响需实体机。
+
 ## 2.0.0-alpha.239
 
 - 每局选项行加 `compat-settings none|set`：游戏有没有“属性 > 兼容性”里的设置（alpha.237 读的同一处）。`rs-session history` 按选项比较帧时间和 Alt+Tab 时就能分开有没有勾这些框的局。只读。标注：已实现，CI 验证；有没有差别要实体机攒够局数才知道。
