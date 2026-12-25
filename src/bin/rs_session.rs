@@ -331,7 +331,20 @@ mod win {
                 if let Some(l) = winrust_game::session::span(&std::fs::read_to_string(&hist).unwrap_or_default()) {
                     println!("{l}");
                 }
+                // alpha.226: summary lines that belong in the closing "to look at" line
+                let mut game_look = vec![];
                 for l in summary(&std::fs::read_to_string(&hist).unwrap_or_default()) {
+                    if l.starts_with("main screen refresh rate: went down") {
+                        game_look.push("the game lowered the main screen's refresh rate".to_string());
+                    }
+                    if l.starts_with("second screen in ")
+                        && l.split("went black in ")
+                            .nth(1)
+                            .and_then(|r| r.split(',').next()?.trim().parse::<u32>().ok())
+                            .is_some_and(|n| n > 0)
+                    {
+                        game_look.push("the second screen went black in a session".to_string());
+                    }
                     println!("{l}");
                 }
                 // alpha.155: the last idle snapshot's M5 ranking (rs-session auto, alpha.153)
@@ -408,7 +421,7 @@ mod win {
                     }
                 }
                 // alpha.203: one closing line with what is worth a look, so the long list need not be read through
-                let mut look = vec![];
+                let mut look = game_look;
                 if problems > 0 {
                     look.push(format!("{problems} anti-cheat problem(s) above"));
                 }
