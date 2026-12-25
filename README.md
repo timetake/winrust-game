@@ -41,7 +41,7 @@ rs-tune apply recommended          只打印计划；加 --yes（管理员）才
 rs-tune restore                    按日志全部恢复
 rs-tune restore <服务> ...         只恢复这几个服务（rs-session history 列出的“被要过的服务”），其余照旧
 rs-tune tasks [--untested [--own]|--apps]  列出所有开着的计划任务、什么时候触发、rs-tune 怎么处理（只读；untested 是下一步要看的，--own 只列其中会自己按时间、开机或登录启动的）
-rs-session bundle [文件.zip]       history 的输出和它读的文件打成一个 zip，发一个文件就行
+rs-session bundle [文件.zip]       history 的输出和它读的文件打成一个 zip，发一个文件就行（里面有什么见 docs/bundle.md）
 rs-replay tidy --keep 20g [--yes]  回放文件夹超过 20 GB 时列出（加 --yes 才删）最旧的回放和截图
 rs-tune startup                    开机自启项和开/关状态（只读，关哪个由你在任务管理器里决定）
 ```

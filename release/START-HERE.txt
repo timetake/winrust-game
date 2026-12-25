@@ -9,6 +9,7 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
      rs-env install --session "--display VALORANT-Win64-Shipping.exe=game:1280x960 --replay 2m" --yes   装上，重启
      （之后正常玩几天，什么都不用做）
      rs-session bundle               生成 rs-session-data.zip，发我这一个文件（在管理员终端里运行，约一分钟）
+                                     （里面有什么、没有什么：docs/bundle.md）
      rs-env restore --yes            不想要了，一条命令还原
 
 1. 下载
