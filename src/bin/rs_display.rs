@@ -227,6 +227,20 @@ mod win {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
+        // alpha.232: the two Windows switches each session records, read only, so one status shows all that bears on
+        // the game's presentation
+        println!(
+            "optimizations for windowed games: {}; Game Mode: {}",
+            winrust_game::gpu::windowed_optimizations(
+                winrust_common::reg::get_text(r"HKCU\Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings")
+                    .as_deref()
+            ),
+            match winrust_common::reg::get_dword(r"HKCU\Software\Microsoft\GameBar", "AutoGameModeEnabled") {
+                Some(0) => "off",
+                Some(_) => "on",
+                None => "default",
+            }
+        );
     }
 
     fn tearing() -> Option<bool> {

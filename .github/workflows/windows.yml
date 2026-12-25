@@ -425,6 +425,7 @@ jobs:
           if (@($s0 | Where-Object { $_ -match ' scaling \S+  HDR off  MPO (yes|no)$' }).Count -ne @($s0 | Where-Object { $_ -match ' desktop ' }).Count) { $s0; throw 'rs-display status: every display should end with HDR off and MPO yes or no on the CI VM (alpha.89)' }
           # alpha.103: one line on whether tearing (variable refresh in windowed games) is allowed
           if (-not ($s0 | Select-String '^tearing allowed \(variable refresh in windowed games\): (yes|no)$')) { $s0; throw 'rs-display status: tearing line (alpha.103)' }
+          if (-not ($s0 | Select-String '^optimizations for windowed games: (on|off|default); Game Mode: (on|off|default)$')) { $s0; throw 'rs-display status: switches line (alpha.232)' }
           # v1.4 watch: running while set and restore happen, it must log both changes and use no CPU in between
           $w = Start-Process $d -ArgumentList 'watch', '--secs', '20' -PassThru -NoNewWindow -RedirectStandardOutput watch.txt
           Start-Sleep 3

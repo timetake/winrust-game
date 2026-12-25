@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.232
+
+- `rs-display status` 也写出“窗口化游戏优化”和游戏模式两个开关（和每局选项行里记的一样，只读），一次 status 就能看全和游戏画面呈现有关的设置。标注：已实现，CI 验证。
+
 ## 2.0.0-alpha.231
 
 - `rs-session bundle` 的 zip 里再放 `rs-display status`（每块屏的分辨率、刷新率、HDR、MPO）和 `rs-tune check`（反作弊前提）的输出，查 4:3 拉伸和副屏问题时不用另外跑命令。只读。CI 检查 zip 里有 displays.txt。标注：已实现，CI 验证。
