@@ -186,7 +186,7 @@
 
 | 项 | 卡在哪 | 怎么推进 |
 |---|---|---|
-| 让商店应用不在后台运行（Privacy/LetAppsRunInBackground = 2） | 微软 MDM 文档写了值，但组策略对应的注册表位置在能读到的原文里没找到 | 读到 Privacy CSP 该节全文后按原文加，推荐档 |
+| 让商店应用不在后台运行（Privacy/LetAppsRunInBackground = 2） | 12-25 再查：微软《Remove background task resource restrictions》（2023-02-24）写明这组策略管的是 UWP 应用；微软支持文章《Windows background apps and your privacy》写“桌面应用不在已安装应用里，用应用自己的设置”。也就是说游戏、启动器、Discord、Vanguard 这些桌面程序都不受它影响。组策略对应的注册表位置仍没读到原文（Privacy CSP 页面能取到的部分在 LetAppsAccessGraphicsCaptureProgrammatic 处截断） | **暂不加**：对游戏的预期收益小，又没有原文注册表位置。以后读到原文、且实体机空闲数据显示商店应用的后台进程占得多，再按原文加 |
 | 关多平面叠加（MPO）治副屏闪 | NVIDIA 支持文章网页抓不到，没读到原文 | 读到原文、且你的录屏显示副屏闪时再加，默认不开 |
 | 计划任务里剩下的 untested（CI 虚拟机上 43 个） | 没有微软来源说可以关 | 用你 `rs-session bundle` 里的 tasks.txt，对照来源一个个看 |
 | 帧时间、1% Low、副屏、刷新率的结论 | 要你的电脑 | `rs-env install` 以后正常玩，攒几局后 `rs-session bundle` 发我 |
