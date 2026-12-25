@@ -6,6 +6,8 @@
 //!   (at most the --len it runs with): keep 5 min, save 30 s when that is enough
 //! `rs-replay stop`   end a running rs-replay
 //! `rs-replay probe <file.mp4>`  frames, key frames, length and size of an MP4
+//! `rs-replay tidy --keep 20g [--dir D] [--yes]`  (alpha.230) the oldest replays and screenshots that go beyond the size;
+//!                         lists them, deletes them only with --yes
 //!
 //! Capture is DXGI Desktop Duplication: the image Windows already composed, nothing is injected into the game.
 //! Frames go to the GPU's H.264 encoder through Media Foundation (a software encoder where there is none) and to disk
@@ -120,6 +122,8 @@ mod win {
                 0
             }
             Some("run") => run(&args[1..]),
+            // alpha.230: keep the replay folder under a size; without --yes it only lists what would go
+            Some("tidy") => tidy(&args[1..]),
             Some("save") => save_cmd(&args[1..]),
             Some("stop") => signal(STOP_EV).map_or(1, |_| 0),
             // alpha.173: a screenshot of the main screen from the frames rs-replay already has (no Game Bar)
@@ -146,7 +150,7 @@ mod win {
             },
             _ => {
                 eprintln!(
-                    "usage: rs-replay run [--len 30s..5m] [--fps N] [--mbps N] [--dir D] [--hotkey K] [--shot-hotkey K] [--sound off] | save | shot | stop | probe <file>"
+                    "usage: rs-replay run [--len 30s..5m] [--fps N] [--mbps N] [--dir D] [--hotkey K] [--shot-hotkey K] [--sound off] | save | shot | stop | probe <file> | tidy --keep 20g [--dir D] [--yes]"
                 );
                 2
             }
@@ -1000,6 +1004,49 @@ mod win {
             frame.Commit()?;
             enc.Commit()
         }
+    }
+
+    fn tidy(args: &[String]) -> i32 {
+        let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1));
+        let Some(keep) = get("--keep").and_then(|v| winrust_game::replay::parse_keep(v)) else {
+            eprintln!("usage: rs-replay tidy --keep 20g [--dir D] [--yes]");
+            return 2;
+        };
+        let dir = get("--dir")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(r"Videos\Replays"));
+        let files: Vec<(String, u64, u64)> = std::fs::read_dir(&dir)
+            .map(|r| {
+                r.flatten()
+                    .filter_map(|e| {
+                        let m = e.metadata().ok()?;
+                        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+                        Some((e.file_name().to_string_lossy().into_owned(), m.len(), t))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let plan = winrust_game::replay::tidy_plan(&files, keep);
+        let yes = args.iter().any(|a| a == "--yes");
+        for n in &plan {
+            if yes {
+                match std::fs::remove_file(dir.join(n)) {
+                    Ok(()) => println!("deleted {n}"),
+                    Err(e) => eprintln!("rs-replay: {n}: {e}"),
+                }
+            } else {
+                println!("would delete {n}");
+            }
+        }
+        println!(
+            "{} file(s) {} to keep {} within {} MB{}",
+            plan.len(),
+            if yes { "deleted" } else { "to delete" },
+            dir.display(),
+            keep >> 20,
+            if yes || plan.is_empty() { "" } else { "; add --yes to delete them" }
+        );
+        0
     }
 
     fn file_name() -> String {

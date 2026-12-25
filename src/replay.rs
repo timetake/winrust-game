@@ -403,6 +403,36 @@ mod tests {
     }
 }
 
+/// alpha.230: `--keep 20g` / `500m`: a size in bytes.
+pub fn parse_keep(v: &str) -> Option<u64> {
+    let v = v.trim().to_ascii_lowercase();
+    let (n, mul) = match v.strip_suffix('g') {
+        Some(n) => (n, 1u64 << 30),
+        None => (v.strip_suffix('m')?, 1u64 << 20),
+    };
+    n.parse::<u64>().ok().filter(|n| *n > 0).map(|n| n * mul)
+}
+
+/// alpha.230: which replays and screenshots to delete so the rest fit in `keep` bytes, oldest first; files are
+/// (name, bytes, modified as any increasing number). Only WinRust's own replay-*.mp4 and shot-*.png are considered.
+pub fn tidy_plan(files: &[(String, u64, u64)], keep: u64) -> Vec<String> {
+    let mut f: Vec<&(String, u64, u64)> = files
+        .iter()
+        .filter(|x| (x.0.starts_with("replay-") && x.0.ends_with(".mp4")) || (x.0.starts_with("shot-") && x.0.ends_with(".png")))
+        .collect();
+    f.sort_by_key(|x| x.2);
+    let mut total: u64 = f.iter().map(|x| x.1).sum();
+    let mut out = vec![];
+    for x in f {
+        if total <= keep {
+            break;
+        }
+        total -= x.1;
+        out.push(x.0.clone());
+    }
+    out
+}
+
 /// alpha.229: the program part of a replay's file name, from the foreground program's exe: "-VALORANT" for
 /// VALORANT-Win64-Shipping.exe; empty for the desktop, WinRust's own programs or no program.
 pub fn name_part(exe: Option<&str>) -> String {
@@ -435,6 +465,18 @@ pub fn space_note(free_bytes: u64, mbps: u32, len_s: u32) -> Option<String> {
 
 #[cfg(test)]
 mod space_tests {
+    #[test]
+    fn tidy() {
+        assert_eq!(super::parse_keep("20g"), Some(20 << 30));
+        assert_eq!(super::parse_keep("500M"), Some(500 << 20));
+        assert_eq!(super::parse_keep("0g"), None);
+        let f = |n: &str, b: u64, t: u64| (n.to_string(), b, t);
+        let files = [f("replay-3.mp4", 300, 3), f("replay-1.mp4", 300, 1), f("shot-2.png", 10, 2), f("notes.txt", 999, 0)];
+        assert_eq!(super::tidy_plan(&files, 300), ["replay-1.mp4", "shot-2.png"]);
+        assert_eq!(super::tidy_plan(&files, 400), ["replay-1.mp4"]);
+        assert!(super::tidy_plan(&files, 1000).is_empty());
+    }
+
     #[test]
     fn name_part() {
         assert_eq!(super::name_part(Some("VALORANT-Win64-Shipping.exe")), "-VALORANT");

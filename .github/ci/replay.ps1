@@ -179,6 +179,19 @@ try {
 $results | ForEach-Object { [pscustomobject]$_ } | Format-List | Out-String -Width 200 | Write-Host
 $results | ConvertTo-Json | Set-Content replay-ci.json
 
+# alpha.230: tidy keeps the folder under a size, oldest first, and deletes only with --yes
+$td = Join-Path $env:RUNNER_TEMP 'tidy'; New-Item -ItemType Directory -Force $td | Out-Null
+foreach ($n in 'replay-1.mp4', 'replay-2.mp4', 'shot-3.png', 'keep-me.txt') {
+  [IO.File]::WriteAllBytes((Join-Path $td $n), (New-Object byte[] (600KB)))
+  Start-Sleep -Milliseconds 1100
+}
+$dry = & $exe tidy --keep 1m --dir $td
+if ($LASTEXITCODE -or -not ($dry -match '^would delete replay-1.mp4$') -or -not (Test-Path (Join-Path $td 'replay-1.mp4'))) { $dry; throw 'rs-replay tidy dry run' }
+$wet = & $exe tidy --keep 1m --dir $td --yes
+$left = @(Get-ChildItem $td | ForEach-Object Name)
+if ($LASTEXITCODE -or ($left -contains 'replay-1.mp4') -or ($left -contains 'replay-2.mp4') -or -not ($left -contains 'shot-3.png') -or -not ($left -contains 'keep-me.txt')) { $wet; $left; throw 'rs-replay tidy --yes' }
+Write-Host "rs-replay tidy: $($wet -join ' | ')"
+
 $md = "### rs-replay on the CI VM (software encoder, not a performance result)`n`n"
 $md += "| length | sound | saved s | sound s | peak | frames | key frames | size | save ms | closing ms | joining ms | side by side ms | joining MB/s | target | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
 foreach ($r in $results) { $md += "| $($r.len) | $($r.sound) | $($r.seconds) | $($r.audio_s) | $($r.audio_peak) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.save_close_ms) | $($r.save_join_ms) | $($r.save_overlap_ms) | $($r.join_mbps) | $($r.save_target) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
