@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.252
+
+- `rs-vhd --trim`：再对了一遍微软《Deprecated features in the Windows client》（2026-12-14 更新），2025–2026 年列入的应用和可选功能都已在 --trim 里，只差行式打印机协议（LPD Print Service、LPR Port Monitor，2025 年 2 月再次提醒弃用）。现在加上，镜像里开着才关（Windows 11 默认就是关的，所以通常什么都不改）。标注：已实现，CI 验证（单元测试）；镜像效果需实体机。
+
 ## 2.0.0-alpha.251
 
 - `rs-session history` 的“since rs-env install”每一行带上 METRICS.md 的目标和达到没有：进程 ≤ 装前 60%，线程、运行中的服务、已提交内存、已用内存 ≤ 70%，计划任务只要变少。装前装后各测一次，只是初步看，不是结论。标注：已实现，CI 验证；数字要实体机（重启后）。

@@ -114,7 +114,7 @@ pub const TRIM_APPS: [(&str, &str); 20] = [
 /// v1.1 second step: optional features turned off in the image (DISM /Disable-Feature; payload kept, so each can be
 /// turned back on in "Turn Windows features on or off"). Only what Microsoft lists as deprecated or removed, with
 /// where it says so (learn.microsoft.com/windows/whats-new/deprecated-features and removed-features).
-pub const TRIM_FEATURES: [(&str, &str); 3] = [
+pub const TRIM_FEATURES: [(&str, &str); 5] = [
     (
         "MicrosoftWindowsPowerShellV2Root",
         "Windows PowerShell 2.0 engine: deprecated since Windows 10 1709, removed from Windows 11 24H2 in August 2025",
@@ -124,6 +124,10 @@ pub const TRIM_FEATURES: [(&str, &str); 3] = [
         "Windows-Defender-ApplicationGuard",
         "Microsoft Defender Application Guard: no longer available from Windows 11 24H2 (turned off if an older image has it on)",
     ),
+    // alpha.252: Line Printer Daemon (LPR/LPD), on the deprecated list again in February 2025 (deprecated since Windows
+    // Server 2012); off by default in Windows 11, so this only turns them off in an image that has them on
+    ("Printing-Foundation-LPDPrintService", "LPD Print Service: Line Printer Daemon, deprecated (reminder February 2025)"),
+    ("Printing-Foundation-LPRPortMonitor", "LPR Port Monitor: Line Printer Daemon, deprecated (reminder February 2025)"),
 ];
 
 /// v1.1 second step: Features on Demand removed from the image (DISM /Remove-Capability; each can be added back in
@@ -470,6 +474,8 @@ mod tests {
                  Capability Identity : VBSCRIPT~~~~\r\nState : Installed\r\n\r\n\
                  Capability Identity : WMIC~~~~\r\nState : Installed\r\n";
         assert_eq!(caps_to_remove(c), ["App.StepsRecorder~~~~0.0.1.0", "Microsoft.Windows.WordPad~~~~0.0.1.0", "WMIC~~~~"]);
+        let lpd = "Feature Name : Printing-Foundation-LPDPrintService\r\nState : Enabled\r\n\r\nFeature Name : Printing-Foundation-LPRPortMonitor\r\nState : Disabled\r\n";
+        assert_eq!(features_to_disable(lpd), ["Printing-Foundation-LPDPrintService"]);
         let t = "Feature Name : TelnetClient\r\nState : Disabled\r\n";
         assert!(features_to_disable(t).is_empty());
         assert_eq!(features_to_disable(&t.replace("Disabled", "Enabled")), ["TelnetClient"]);

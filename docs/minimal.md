@@ -113,6 +113,7 @@ rs-bench asked                           在镜像里运行：被关掉、但有
 | 预装应用 | Family Safety | 2026 年 11 月：计划在以后的版本里移除 |
 | 预装应用 | Mixed Reality Portal | 2023 年 12 月弃用，Windows 11 24H2 已移除（只有旧镜像带着） |
 | 可选功能 | Telnet Client | 2026 年 11 月：以后的版本里移除（默认关闭，只在镜像里开着时关掉） |
+| 可选功能 | LPD Print Service、LPR Port Monitor（行式打印机协议） | 2025 年 2 月再次列入弃用（Windows Server 2012 起弃用）；默认关闭，只在镜像里开着时关掉（alpha.252） |
 | 按需功能 | WMIC | 已弃用，24H2 起不再作为按需功能提供（只有旧镜像带着） |
 | 预装应用（alpha.122） | Paint 3D（Microsoft.MSPaint） | 2024 年 8 月弃用，2024 年 11 月 4 日从商店下架；新版画图 Microsoft.Paint 不动 |
 | 可选功能（alpha.122） | Microsoft Defender Application Guard | 2024 年 10 月更新：Windows 11 24H2 起不再提供（只在旧镜像开着时关掉） |
