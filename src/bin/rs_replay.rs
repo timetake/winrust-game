@@ -1221,6 +1221,24 @@ mod win {
             eprintln!("rs-replay: {}: {e}", ring.display());
             return 1;
         }
+        // alpha.228: room for the saves (the replay folder's drive) and for the ring (the temporary folder's drive)
+        for (what, at) in [("the replay folder", o.dir.clone()), ("the recording buffer", ring.clone())] {
+            let probe = if at.exists() { at.clone() } else { at.ancestors().find(|p| p.exists()).map_or(at.clone(), Path::to_path_buf) };
+            let w: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(probe.as_os_str()).chain([0]).collect();
+            let mut free = 0u64;
+            if unsafe {
+                windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+                    w.as_ptr(),
+                    &mut free,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            } != 0
+                && let Some(n) = winrust_game::replay::space_note(free, o.mbps, o.len as u32)
+            {
+                eprintln!("rs-replay: {what} ({}): {n}", at.display());
+            }
+        }
         let hotkey = unsafe { RegisterHotKey(std::ptr::null_mut(), 1, o.hotkey.0 | MOD_NOREPEAT, o.hotkey.1) } != 0;
         let shot_key = unsafe { RegisterHotKey(std::ptr::null_mut(), 2, o.shot_key.0 | MOD_NOREPEAT, o.shot_key.1) } != 0;
         if !hotkey {

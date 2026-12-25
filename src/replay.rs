@@ -402,3 +402,27 @@ mod tests {
         }
     }
 }
+
+/// alpha.228: a warning when a drive has room for fewer than three saves of `len_s` seconds at `mbps` (with sound),
+/// so a save does not fail in the middle of a game for want of space. None when there is room.
+pub fn space_note(free_bytes: u64, mbps: u32, len_s: u32) -> Option<String> {
+    let one = (mbps as u64 * 1_000_000 / 8 + 24_000) * len_s as u64;
+    (free_bytes < one * 3).then(|| {
+        format!(
+            "only {} MB free, room for {} save(s) of about {} MB each; free some space or use --dir on another drive",
+            free_bytes / 1_000_000,
+            free_bytes / one.max(1),
+            one / 1_000_000
+        )
+    })
+}
+
+#[cfg(test)]
+mod space_tests {
+    #[test]
+    fn space_note() {
+        // 20 Mbit/s for 120 s: about 302 MB a save
+        assert!(super::space_note(500_000_000, 20, 120).unwrap().starts_with("only 500 MB free, room for 1 save(s) of about 302 MB each"));
+        assert_eq!(super::space_note(10_000_000_000, 20, 120), None);
+    }
+}
