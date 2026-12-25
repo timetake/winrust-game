@@ -479,6 +479,10 @@ mod win {
                     ("anti-cheat.txt", "rs-tune.exe", "check"),
                     // alpha.238: Valorant's own display settings against the desktop, and its compatibility settings
                     ("game-settings.txt", "rs-display.exe", "game"),
+                    // alpha.244: what this Windows is made of (packages, features, apps, services, drivers and their
+                    // dependencies; rs-vhd inventory, read only, needs an admin terminal, takes about a minute), so the
+                    // minimal-system work can start from this PC and not only the CI image
+                    ("inventory.json", "rs-vhd.exe", "inventory"),
                 ] {
                     // a file only when there is something in it (no game settings file: nothing for game-settings.txt)
                     if let Ok(o) = std::process::Command::new(exe.with_file_name(prog)).arg(arg).output()
@@ -506,7 +510,7 @@ mod win {
                 println!("{} file(s) in {}: {}", names.len(), out.display(), names.join(", "));
                 // alpha.233: what the zip holds, so it is clear before it is sent
                 println!(
-                    "it holds program, service and task names, sign-in programs with their command lines, display settings (Windows' and the game's) and the measured numbers; no documents, passwords or browsing data"
+                    "it holds program, service and task names, sign-in programs with their command lines, display settings (Windows' and the game's), Windows' own packages, features and drivers, and the measured numbers; no documents, passwords or browsing data"
                 );
                 0
             }
@@ -737,6 +741,7 @@ mod win {
         "displays.txt",
         "anti-cheat.txt",
         "game-settings.txt",
+        "inventory.json",
         "session-history.txt",
         "session-report.txt",
         "idle-auto.json",

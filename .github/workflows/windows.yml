@@ -743,7 +743,7 @@ jobs:
           # alpha.209: everything history reads, in one zip to send
           & $rs bundle bundle.zip
           $bl = @(tar.exe -tf bundle.zip)
-          if ($LASTEXITCODE -or $bl -notcontains 'history.txt' -or $bl -notcontains 'idle-history.txt' -or $bl -notcontains 'idle-auto.json' -or $bl -notcontains 'tasks.txt' -or $bl -notcontains 'displays.txt') { $bl; throw 'rs-session bundle: zip without history.txt, idle-history.txt or idle-auto.json' }
+          if ($LASTEXITCODE -or $bl -notcontains 'history.txt' -or $bl -notcontains 'idle-history.txt' -or $bl -notcontains 'idle-auto.json' -or $bl -notcontains 'tasks.txt' -or $bl -notcontains 'displays.txt' -or $bl -notcontains 'inventory.json') { $bl; throw 'rs-session bundle: zip without history.txt, idle-history.txt or idle-auto.json' }
           # alpha.238: no Valorant settings file here any more, so no game-settings.txt either
           if ($bl -contains 'game-settings.txt') { $bl; throw 'rs-session bundle: game-settings.txt without a game settings file (alpha.238)' }
           "rs-session bundle (CI VM): $($bl -join ', ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
