@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.248
+
+- 输出接到中途不再读的地方（`| more` 提前关掉、`| Select-Object -First 5`）时，程序安静地以 0 结束，不再打印一段 panic、看起来像崩溃。CI 输出里 `rs-display status | Select-Object -First 1` 就出现过这段。只认这一种 panic，别的照旧报。标注：已实现，CI 验证。
+
 ## 2.0.0-alpha.247
 
 - 代码简化：`rs-session` 里 history 和 bundle 调用其他 WinRust 程序的四处重复写法合成一个小函数，行为不变。CI 汇总里“驱动数”那行一直是空的（变量被后面的步骤覆盖），已修；CI 装卸任务写出装上前后的外壳进程名单，并说明 CI 不能注销再登录，所以“装上以后”那一行还有 Explorer 的任务栏、开始菜单和搜索，进程数不代表重启后的电脑。标注：简化和 CI 修正，CI 验证。

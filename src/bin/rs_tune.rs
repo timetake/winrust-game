@@ -14,6 +14,7 @@
 
 #[cfg(windows)]
 fn main() {
+    winrust_game::quiet_closed_pipe();
     std::process::exit(win::main(std::env::args().skip(1).collect()));
 }
 

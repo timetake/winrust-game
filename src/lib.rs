@@ -4,6 +4,20 @@
 /// result file or a support question names the exact build (both come from build.rs).
 pub const BUILD: &str = concat!(env!("CARGO_PKG_VERSION"), " (commit ", env!("WINRUST_COMMIT"), ", ", env!("WINRUST_RUSTC"), ")");
 
+/// alpha.248: a program whose output is piped into something that stops reading (`| more` closed, `| Select-Object
+/// -First 5`) ends quietly with 0 instead of printing a panic: Rust's println! panics on a closed pipe, and with
+/// panic = "abort" that shows as a crash. Every other panic keeps the default message.
+pub fn quiet_closed_pipe() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info.payload().downcast_ref::<String>().map(String::as_str).or_else(|| info.payload().downcast_ref::<&str>().copied());
+        if msg.is_some_and(|m| m.starts_with("failed printing to stdout")) {
+            std::process::exit(0);
+        }
+        default(info);
+    }));
+}
+
 pub mod bench;
 pub mod display;
 pub mod env;

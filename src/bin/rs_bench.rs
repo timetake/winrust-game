@@ -79,6 +79,7 @@ fn frames_json(path: &str, app: Option<&str>) -> String {
 }
 
 fn main() {
+    winrust_game::quiet_closed_pipe();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--version") => println!("rs-bench {}", winrust_game::BUILD),

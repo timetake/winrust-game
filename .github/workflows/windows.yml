@@ -461,6 +461,9 @@ jobs:
           $ka = & $d set $size --keep-aspect
           if ($LASTEXITCODE -gt 1 -or -not ($ka | Select-String "^primary desktop $size \(.*\), aspect kept \(bars at the sides\); applied in")) { $ka; throw 'rs-display set --keep-aspect' }
           "keep-aspect on the VM: $((& $d status | Select-String ' desktop ' | Select-Object -First 1) -replace '.*(scaling \S+( \S+)?).*', '$1')"
+          # alpha.248: output piped into something that stops reading ends quietly (that line above used to print a panic)
+          & $d status 2> pipe-err.txt | Select-Object -First 1 | Out-Null
+          if (Select-String -Quiet 'panicked' pipe-err.txt) { Get-Content pipe-err.txt; throw 'rs-display status: panic on a closed pipe (alpha.248)' }
           & $d restore
           if ("$(& $d status)" -ne "$s0") { throw 'display configuration differs after restore (keep-aspect)' }
           # alpha.107 switchtest.cmd: the three parts with 2 s watches, no key presses (stdin empty), then the report
