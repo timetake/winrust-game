@@ -243,37 +243,6 @@ mod win {
         );
     }
 
-    /// alpha.237: every AppCompatFlags\Layers value (program path, settings) for this user and for the machine, read only.
-    fn layers() -> Vec<(String, String, String)> {
-        use windows_sys::Win32::System::Registry::*;
-        let mut out = vec![];
-        let key: Vec<u16> = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers".encode_utf16().chain([0]).collect();
-        for (root, rn) in [(HKEY_CURRENT_USER, "HKCU"), (HKEY_LOCAL_MACHINE, "HKLM")] {
-            let mut hk: HKEY = std::ptr::null_mut();
-            if unsafe { RegOpenKeyExW(root, key.as_ptr(), 0, KEY_READ, &mut hk) } != 0 {
-                continue;
-            }
-            for i in 0.. {
-                let (mut name, mut data) = ([0u16; 1024], [0u16; 1024]);
-                let (mut nl, mut dl, mut ty) = (name.len() as u32, size_of_val(&data) as u32, 0u32);
-                let r = unsafe {
-                    RegEnumValueW(hk, i, name.as_mut_ptr(), &mut nl, std::ptr::null(), &mut ty, data.as_mut_ptr().cast(), &mut dl)
-                };
-                if r != 0 {
-                    break;
-                }
-                if ty != REG_SZ {
-                    continue;
-                }
-                let d = &data[..(dl as usize / 2).min(data.len())];
-                let v = String::from_utf16_lossy(&d[..d.iter().position(|&c| c == 0).unwrap_or(d.len())]);
-                out.push((rn.to_string(), String::from_utf16_lossy(&name[..nl as usize]), v));
-            }
-            unsafe { RegCloseKey(hk) };
-        }
-        out
-    }
-
     fn tearing() -> Option<bool> {
         use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_FEATURE_PRESENT_ALLOW_TEARING, IDXGIFactory5};
         let mut allow = 0i32;
@@ -617,7 +586,7 @@ mod win {
                 lines.iter().for_each(|l| println!("  {l}"));
                 // alpha.237: Properties > Compatibility settings for the game, as Windows keeps them (not counted as a
                 // mismatch: shown so a ticked box that changes how the game goes fullscreen is not missed)
-                println!("{}", winrust_game::display::compat_line("VALORANT-Win64-Shipping.exe", &layers()));
+                println!("{}", winrust_game::display::compat_line("VALORANT-Win64-Shipping.exe", &winrust_game::display::layers()));
                 return Ok(i32::from(!lines.iter().all(|l| l.ends_with("ok"))));
             }
             Some("watch") => {

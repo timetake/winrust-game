@@ -949,7 +949,7 @@ mod win {
             .map_or(String::new(), |m| format!(", game-mode {m}"));
         // alpha.151: what this session ran with, so `history` can compare frame times between option sets
         lines.push(format!(
-            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, gpu-scheduling {}, windows-game-mode {}, windowed-optimizations {}{mode}, replay {}",
+            "options: lean-shell {lean}, eco {eco}, ecores {}, standby {standby}, eco-list {}, display {}, gpu-scheduling {}, windows-game-mode {}, windowed-optimizations {}, compat-settings {}{mode}, replay {}",
             o.ecores,
             if o.listed.is_empty() { "none".to_string() } else { o.listed.join(",") },
             s.display,
@@ -965,6 +965,9 @@ mod win {
             winrust_game::gpu::windowed_optimizations(
                 winrust_common::reg::get_text(r"HKCU\Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings").as_deref()
             ),
+            // alpha.239: whether the game has Properties > Compatibility settings (AppCompatFlags\Layers), so history
+            // compares sessions with and without them
+            winrust_game::display::compat_word(game, &winrust_game::display::layers()),
             o.replay.as_deref().unwrap_or("off")
         ));
         lines.extend(interrupts(&cores0, &cores()));

@@ -365,6 +365,42 @@ fn hz((w, h, mhz): (u32, u32, u64)) -> String {
     format!("{w}x{h}@{}.{:03}", mhz / 1000, mhz % 1000)
 }
 
+/// alpha.237: every AppCompatFlags\Layers value (program path, settings) for this user and for the machine, read only.
+#[cfg(windows)]
+pub fn layers() -> Vec<(String, String, String)> {
+    use windows_sys::Win32::System::Registry::*;
+    let mut out = vec![];
+    let key: Vec<u16> = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers".encode_utf16().chain([0]).collect();
+    for (root, rn) in [(HKEY_CURRENT_USER, "HKCU"), (HKEY_LOCAL_MACHINE, "HKLM")] {
+        let mut hk: HKEY = std::ptr::null_mut();
+        if unsafe { RegOpenKeyExW(root, key.as_ptr(), 0, KEY_READ, &mut hk) } != 0 {
+            continue;
+        }
+        for i in 0.. {
+            let (mut name, mut data) = ([0u16; 1024], [0u16; 1024]);
+            let (mut nl, mut dl, mut ty) = (name.len() as u32, size_of_val(&data) as u32, 0u32);
+            let r =
+                unsafe { RegEnumValueW(hk, i, name.as_mut_ptr(), &mut nl, std::ptr::null(), &mut ty, data.as_mut_ptr().cast(), &mut dl) };
+            if r != 0 {
+                break;
+            }
+            if ty != REG_SZ {
+                continue;
+            }
+            let d = &data[..(dl as usize / 2).min(data.len())];
+            let v = String::from_utf16_lossy(&d[..d.iter().position(|&c| c == 0).unwrap_or(d.len())]);
+            out.push((rn.to_string(), String::from_utf16_lossy(&name[..nl as usize]), v));
+        }
+        unsafe { RegCloseKey(hk) };
+    }
+    out
+}
+
+/// alpha.239: whether Windows keeps any compatibility settings for the game (a word for the session's options line).
+pub fn compat_word(exe: &str, entries: &[(String, String, String)]) -> &'static str {
+    if compat_line(exe, entries).ends_with(": none") { "none" } else { "set" }
+}
+
 /// alpha.237: the game's compatibility settings as Windows keeps them (AppCompatFlags\Layers values: the program's full
 /// path and the settings set for it, such as the ones ticked under Properties > Compatibility), copied as they are and
 /// not interpreted; `entries` are (where, path, value).
@@ -397,6 +433,7 @@ mod tests {
         let l = compat_line("VALORANT-Win64-Shipping.exe", &e);
         assert!(l.ends_with(r"VALORANT-Win64-Shipping.exe = ~ DISABLEDXMAXIMIZEDWINDOWEDMODE") && !l.contains("other.exe"));
         assert_eq!(compat_line("x.exe", &e), "compatibility settings for x.exe: none");
+        assert_eq!((compat_word("VALORANT-Win64-Shipping.exe", &e), compat_word("x.exe", &e)), ("set", "none"));
     }
 
     #[test]

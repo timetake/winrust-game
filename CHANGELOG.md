@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.239
+
+- 每局选项行加 `compat-settings none|set`：游戏有没有“属性 > 兼容性”里的设置（alpha.237 读的同一处）。`rs-session history` 按选项比较帧时间和 Alt+Tab 时就能分开有没有勾这些框的局。只读。标注：已实现，CI 验证；有没有差别要实体机攒够局数才知道。
+
 ## 2.0.0-alpha.238
 
 - `rs-session bundle` 的 zip 里加 game-settings.txt：Valorant 自己的显示设置和桌面对不对得上，以及 alpha.237 的兼容性设置。没有 Valorant 设置文件时不放这个文件。标注：已实现，CI 验证。
