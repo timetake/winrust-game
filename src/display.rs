@@ -329,6 +329,33 @@ pub fn second_screens(d: &[Disp], log: &[(u128, Option<String>)]) -> String {
     }
 }
 
+/// alpha.224: whether the main display (at 0,0) was switched to a lower refresh rate during the run, from its SIGNAL
+/// changes in the watch log: an exclusive-fullscreen game set to 60 Hz on a 240 Hz monitor runs slower than the
+/// monitor allows, and every switch is a black screen. None when the main display's signal never changed.
+pub fn main_refresh(d: &[Disp], log: &[(u128, Option<String>)]) -> Option<String> {
+    let main = d.iter().find(|x| (x.desk.x, x.desk.y) == (0, 0))?;
+    let rate = |s: &str| s.trim().rsplit_once('@').and_then(|(_, r)| r.parse::<f64>().ok());
+    let mut from = None;
+    let mut lowest: Option<f64> = None;
+    for l in log.iter().filter_map(|(_, l)| l.as_deref()) {
+        let Some(rest) = l.strip_prefix(&format!("{}: ", main.name)) else { continue };
+        let Some(sig) = rest.split(", ").find_map(|p| p.strip_prefix("SIGNAL ")) else { continue };
+        let Some((a, b)) = sig.split_once(" -> ") else { continue };
+        from = from.or(rate(a));
+        if let Some(r) = rate(b) {
+            lowest = Some(lowest.map_or(r, |x: f64| x.min(r)));
+        }
+    }
+    let (f, low) = (from?, lowest?);
+    Some(if low + 1.0 < f {
+        format!(
+            "main screen: went down to {low:.0} Hz during the run (from {f:.0} Hz); set the game to {f:.0} Hz, or it plays slower than the monitor allows"
+        )
+    } else {
+        format!("main screen: refresh rate stayed at {f:.0} Hz")
+    })
+}
+
 fn hz((w, h, mhz): (u32, u32, u64)) -> String {
     format!("{w}x{h}@{}.{:03}", mhz / 1000, mhz % 1000)
 }
@@ -496,6 +523,25 @@ mod tests {
         // and back
         resize(&mut v, 0, 1920, 1080);
         assert_eq!((v[1].x, v[3].y), (1920, 1080));
+    }
+
+    #[test]
+    fn main_refresh_drop() {
+        let d = |name: &str, x: i32| Disp {
+            name: name.into(),
+            desk: View { x, y: 0, w: 2560, h: 1440 },
+            signal: (2560, 1440, 240_000),
+            scaling: "x",
+        };
+        let ds = [d("DISPLAY1", 0), d("DISPLAY2", 2560)];
+        let log = [
+            (1, Some("DISPLAY1: SIGNAL 2560x1440@240.000 -> 1280x960@60.000".to_string())),
+            (2, Some("DISPLAY1: SIGNAL 1280x960@60.000 -> 2560x1440@240.000".to_string())),
+        ];
+        assert!(main_refresh(&ds, &log).unwrap().starts_with("main screen: went down to 60 Hz during the run (from 240 Hz)"));
+        let same = [(1, Some("DISPLAY1: SIGNAL 2560x1440@240.000 -> 1280x960@239.970".to_string()))];
+        assert_eq!(main_refresh(&ds, &same).as_deref(), Some("main screen: refresh rate stayed at 240 Hz"));
+        assert_eq!(main_refresh(&ds, &[]), None);
     }
 
     #[test]

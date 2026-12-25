@@ -35,7 +35,9 @@ mod win {
     use std::time::Instant;
     use windows_sys::Win32::Devices::Display::*;
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
-    use winrust_game::display::{Disp, View, alt_tabs, aspect, changes, hdr_changes, parse_size, resize, second_screens, verdict};
+    use winrust_game::display::{
+        Disp, View, alt_tabs, aspect, changes, hdr_changes, main_refresh, parse_size, resize, second_screens, verdict,
+    };
 
     type Config = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
 
@@ -504,6 +506,10 @@ mod win {
         }
         alt_tabs(&presses, &LOG.lock().unwrap()).iter().for_each(|l| say(l));
         say(&second_screens(&last, &LOG.lock().unwrap()));
+        // alpha.224: whether the main screen was switched to a lower refresh rate (a game set to 60 Hz on a fast monitor)
+        if let Some(l) = main_refresh(&last, &LOG.lock().unwrap()) {
+            say(&l);
+        }
         Ok(0)
     }
 
