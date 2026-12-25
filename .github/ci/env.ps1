@@ -182,4 +182,8 @@ service ($(($s0.services -split ';').Count)), task ($(($s0.tasks -split ';').Cou
 $(Row 'stock' $b0)
 $(Row 'whole environment (no sign-out on CI)' $b1)
 $(Row 'after restore' $b2)
+
+The "whole environment" row still has Explorer's taskbar, Start and search running beside WinRust's shell (CI cannot sign
+out and in again; the Winlogon shell value takes effect at the next sign-in), so its process count is not what a PC shows
+after a restart. That needs the PC (rs-session history, "since rs-env install").
 "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
