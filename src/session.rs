@@ -599,7 +599,10 @@ fn busy(hist: &str) -> Vec<String> {
     }
     let mut out = vec![format!("{games} game(s); busy in the background (1% of one core or more) in at least half of them:")];
     for (exe, k, sum) in &often {
-        out.push(format!("  {exe:<32} in {k} of {games}, {:.1}% on average", sum / *k as f64));
+        // alpha.207: what the program is (M5 classes), so a vendor recorder or a part of Windows is told apart
+        let class = crate::bench::m5_class(exe);
+        let note = if class == "candidate" { String::new() } else { format!("  ({class})") };
+        out.push(format!("  {exe:<32} in {k} of {games}, {:.1}% on average{note}", sum / *k as f64));
     }
     let quiet: Vec<&str> = often
         .iter()
@@ -1104,7 +1107,7 @@ mod tests {
             vec![
                 "3 game(s); busy in the background (1% of one core or more) in at least half of them:",
                 "  chrome.exe                       in 2 of 3, 4.0% on average",
-                "  audiodg.exe                      in 2 of 3, 2.0% on average",
+                "  audiodg.exe                      in 2 of 3, 2.0% on average  (stays: audio)",
                 "  to quiet them: --eco-list chrome.exe (only if nothing in the game needs them)",
             ]
         );
