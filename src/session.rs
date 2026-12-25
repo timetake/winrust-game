@@ -400,6 +400,20 @@ pub fn history(old: &str, new: &str, keep: usize) -> String {
 
 /// v1.3: across the games in session-history.txt, the background programs that were busy (1% of one core or more) in at
 /// least half of them, most often first: firmer ground for `--eco-list` than a single game.
+/// alpha.212: how much the history holds, newest and oldest game, so it is clear whether the verdicts below can be
+/// there yet (each option needs 3 games a side).
+pub fn span(hist: &str) -> Option<String> {
+    let heads: Vec<&str> = hist.lines().filter_map(|l| l.strip_prefix("== ")).collect();
+    let when = |h: &str| h.rsplit_once(' ').map_or(h.to_string(), |(t, _)| t.to_string());
+    Some(format!(
+        "{} game(s) recorded, newest {} , oldest {} (each option needs 3 games a side for a verdict)",
+        heads.len(),
+        when(heads.first()?),
+        when(heads.last()?)
+    ))
+    .map(|s| s.replace(" ,", ","))
+}
+
 pub fn summary(hist: &str) -> Vec<String> {
     let mut out = busy(hist);
     out.extend(frames_by_options(hist));
@@ -1118,6 +1132,16 @@ mod tests {
         let c = super::history(&b, "== 12-14 12:00 c.exe\r\nz", 3);
         let d = super::history(&c, "== 12-14 13:00 d.exe\r\nw", 3);
         assert_eq!(d, "== 12-14 13:00 d.exe\r\nw\r\n== 12-14 12:00 c.exe\r\nz\r\n== 12-14 11:00 b.exe\r\ny\r\n");
+    }
+
+    #[test]
+    fn history_span() {
+        let h = "== 2026-12-25 20:00 VALORANT-Win64-Shipping.exe\r\nx\r\n== 2026-12-20 19:00 VALORANT-Win64-Shipping.exe\r\n";
+        assert_eq!(
+            span(h).as_deref(),
+            Some("2 game(s) recorded, newest 2026-12-25 20:00, oldest 2026-12-20 19:00 (each option needs 3 games a side for a verdict)")
+        );
+        assert_eq!(span(""), None);
     }
 
     #[test]

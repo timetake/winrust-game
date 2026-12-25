@@ -327,6 +327,9 @@ mod win {
             }
             Some("history") => {
                 let hist = report_file().with_file_name("session-history.txt");
+                if let Some(l) = winrust_game::session::span(&std::fs::read_to_string(&hist).unwrap_or_default()) {
+                    println!("{l}");
+                }
                 for l in summary(&std::fs::read_to_string(&hist).unwrap_or_default()) {
                     println!("{l}");
                 }

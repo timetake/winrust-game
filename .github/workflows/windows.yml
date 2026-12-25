@@ -637,6 +637,7 @@ jobs:
           $vrep = Get-Content "$env:LOCALAPPDATA\WinRust\session-report.txt"
           if (-not ($vrep -match '^options: .*, game-mode exclusive, replay off$') -or -not ($vrep -match '^DWM during the game: [\d.]+% of one core$')) { $vrep; throw 'session report: no game-mode in the options line or no DWM line (alpha.184)' }
           $gsh = & $rs history | Out-String
+          if ($gsh -notmatch '(?m)^\d+ game\(s\) recorded, newest ') { $gsh; throw 'history: no span line (alpha.212)' }
           if ($gsh -notmatch 'game settings in \d+ stretched session\(s\): all matched the desktop in \d+') { $gsh; throw 'history: no game settings line (alpha.177)' }
           # alpha.211 --display game:WxH: in windowed fullscreen the file has no size, so the given one stretches the desktop
           $ini = Get-Content "$vdir\GameUserSettings.ini" -Raw
