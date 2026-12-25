@@ -88,7 +88,7 @@ pub fn diskpart_detach(file: &str) -> String {
 /// the snipping tool, Camera and Media Player stay. Each can be put back from the Microsoft Store. The last four are
 /// apps Microsoft lists as deprecated (learn.microsoft.com/windows/whats-new/deprecated-features); newer images may not
 /// have them, which is fine.
-pub const TRIM_APPS: [(&str, &str); 20] = [
+pub const TRIM_APPS: [(&str, &str); 21] = [
     ("Microsoft.BingNews", "News"),
     ("Microsoft.BingWeather", "Weather"),
     ("Microsoft.MicrosoftSolitaireCollection", "Solitaire"),
@@ -106,6 +106,8 @@ pub const TRIM_APPS: [(&str, &str); 20] = [
     ("Microsoft.Getstarted", "Tips (deprecated November 2023)"),
     ("Microsoft.549981C3F5F10", "Cortana (deprecated June 2023)"),
     ("Microsoft.Microsoft3DViewer", "3D Viewer (taken off the Store July 2026)"),
+    // alpha.252: on Microsoft's removed-features list (no longer supported, off the Store; only older images have it)
+    ("Microsoft.3DBuilder", "3D Builder (removed, July 2024; only older images have it)"),
     ("MicrosoftCorporationII.MicrosoftFamily", "Family Safety (planned for removal, November 2026)"),
     ("Microsoft.MixedReality.Portal", "Mixed Reality Portal (removed in Windows 11 24H2; only older images have it)"),
     ("Microsoft.MSPaint", "Paint 3D (deprecated August 2024, gone from the Store; the new Paint, Microsoft.Paint, stays)"),

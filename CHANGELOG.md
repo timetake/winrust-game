@@ -2,7 +2,7 @@
 
 ## 2.0.0-alpha.252
 
-- `rs-vhd --trim`：再对了一遍微软《Deprecated features in the Windows client》（2026-12-14 更新），2025–2026 年列入的应用和可选功能都已在 --trim 里，只差行式打印机协议（LPD Print Service、LPR Port Monitor，2025 年 2 月再次提醒弃用）。现在加上，镜像里开着才关（Windows 11 默认就是关的，所以通常什么都不改）。标注：已实现，CI 验证（单元测试）；镜像效果需实体机。
+- `rs-vhd --trim`：再对了一遍微软《Deprecated features in the Windows client》（2026-12-14 更新），2025–2026 年列入的应用和可选功能都已在 --trim 里，只差行式打印机协议（LPD Print Service、LPR Port Monitor，2025 年 2 月再次提醒弃用）。现在加上，镜像里开着才关（Windows 11 默认就是关的，所以通常什么都不改）。《Features and functionality removed》（2026-08-25 更新）里还有 3D Builder（2024 年 7 月下架），只有旧镜像带着，也加进要删的预装应用。标注：已实现，CI 验证（单元测试）；镜像效果需实体机。
 
 ## 2.0.0-alpha.251
 
