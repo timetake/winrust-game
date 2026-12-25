@@ -66,6 +66,28 @@ mod win {
     const MOD_NOREPEAT: u32 = 0x4000;
 
     static STOP: AtomicBool = AtomicBool::new(false);
+    // alpha.241: where the recording loop is (a STAGES index) and when it last went round (seconds since 1970), for a save
+    // that gets no answer; CI saw one where the worker never got the save (12-25, alpha.239)
+    static STAGE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static BEAT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    const STAGES: &[&str] = &[
+        "starting",
+        "checking for a save",
+        "opening capture",
+        "waiting for a frame",
+        "starting a segment",
+        "handing a frame to the encoder",
+        "adding sound",
+        "handing a finished segment to the worker",
+    ];
+
+    fn stage(i: usize) {
+        STAGE.store(i, Ordering::Relaxed);
+    }
+
+    fn unix_now() -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    }
 
     unsafe extern "system" fn on_ctrl(_: u32) -> i32 {
         STOP.store(true, Ordering::SeqCst);
@@ -219,6 +241,15 @@ mod win {
             if let Some((at, what)) = std::fs::read_to_string(ring_dir().join("worker.txt")).ok().as_deref().and_then(|t| t.split_once(' '))
             {
                 eprintln!("rs-replay: the recorder's worker: {what} (for {} s)", now.saturating_sub(at.parse().unwrap_or(now)));
+            }
+            // alpha.241: and where the recording loop itself is
+            if let Some((at, what)) =
+                std::fs::read_to_string(ring_dir().join("recorder.txt")).ok().as_deref().and_then(|t| t.split_once(' '))
+            {
+                eprintln!(
+                    "rs-replay: the recording loop: {what} (last went round {} s ago)",
+                    now.saturating_sub(at.parse().unwrap_or(now))
+                );
             }
             return 1;
         }
@@ -1321,6 +1352,16 @@ mod win {
         let (tx, rx) = mpsc::channel();
         let (len, dir, saved) = (o.len, o.dir.clone(), saved_ev as usize);
         let worker = std::thread::spawn(move || worker(rx, len, dir, saved));
+        // alpha.241: every 5 s, where the recording loop is (one small file write; read only by a save that gets no answer)
+        std::thread::spawn(|| {
+            while !STOP.load(Ordering::SeqCst) {
+                let _ = std::fs::write(
+                    ring_dir().join("recorder.txt"),
+                    format!("{} {}", BEAT.load(Ordering::Relaxed), STAGES.get(STAGE.load(Ordering::Relaxed)).unwrap_or(&"?")),
+                );
+                std::thread::sleep(std::time::Duration::from_secs(5));
+            }
+        });
         let t0 = qpc();
         let now = || qpc() - t0;
         let (atx, arx) = mpsc::channel();
@@ -1359,6 +1400,8 @@ mod win {
         );
 
         while !STOP.load(Ordering::SeqCst) && !fired(stop_ev) {
+            BEAT.store(unix_now(), Ordering::Relaxed);
+            stage(1);
             let mut save = fired(save_ev);
             want_shot |= fired(shot_ev);
             unsafe {
@@ -1387,6 +1430,7 @@ mod win {
             }
 
             let Some(c) = cap.as_ref() else {
+                stage(2);
                 match open() {
                     Ok(c) => {
                         restarts += 1;
@@ -1406,6 +1450,7 @@ mod win {
             // a new frame, or none within 100 ms
             let (mut info, mut res) = (DXGI_OUTDUPL_FRAME_INFO::default(), None);
             let mut frame = None;
+            stage(3);
             match unsafe { c.dup.AcquireNextFrame(100, &mut info, &mut res) } {
                 Ok(()) => {
                     let t = now();
@@ -1455,9 +1500,11 @@ mod win {
             let Some(t) = frame else { continue };
 
             if enc.as_ref().is_some_and(|e| t - e.seg.start >= SEGMENT as i64 * SEC) {
+                stage(7);
                 finish(&mut enc, &mut pending, t);
             }
             if enc.is_none() {
+                stage(4);
                 let path = ring.join(format!("seg-{index:06}.mp4"));
                 match new_writer(&path, c, &o) {
                     Ok((w, audio)) => {
@@ -1482,6 +1529,7 @@ mod win {
             }
             let Some(e) = enc.as_mut() else { break };
             let spent = Instant::now();
+            stage(5);
             let wrote = write(e, &c.pool[next_tex], t, period);
             cost.add(spent.elapsed().as_micros() as u64);
             match wrote {
@@ -1497,6 +1545,7 @@ mod win {
                         }
                         e.sampled = true;
                     }
+                    stage(6);
                     if let Err(err) = feed_audio(e, &mut pending, now()) {
                         eprintln!("rs-replay: sound: {err}");
                     }
