@@ -281,6 +281,11 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
         Some(m) => format!("display mode: FullscreenMode={m}, unknown"),
         None => "display mode: not in the file".into(),
     });
+    // alpha.227: Unreal's own frame cap (FrameRateLimit, 0 = none), shown when the file sets one, so a cap below the
+    // monitor's refresh rate is not taken for a slow system
+    if let Some(f) = get("FrameRateLimit").and_then(|v| v.parse::<f64>().ok()).filter(|f| *f > 0.0) {
+        out.push(format!("frame rate limit: {f:.0} fps in the game's settings file; below the monitor's refresh rate it caps the game (not part of the stretch check), ok"));
+    }
     if let Some(l) = get("bShouldLetterbox") {
         out.push(if l.eq_ignore_ascii_case("false") {
             "letterbox: off, the picture fills the screen (stretched), ok".into()
@@ -373,6 +378,12 @@ mod tests {
         assert!(bad[1].starts_with("display mode: windowed; set Fullscreen"));
         assert!(bad[2].starts_with("letterbox: on"));
         // windowed fullscreen: the desktop's size, whatever the file says
+        assert!(
+            game_settings(&format!("{ini}FrameRateLimit=144.000000\r\n"), 1280, 960)
+                .iter()
+                .any(|l| l.starts_with("frame rate limit: 144 fps"))
+        );
+        assert!(!game_settings(&format!("{ini}FrameRateLimit=0.000000\r\n"), 1280, 960).iter().any(|l| l.starts_with("frame rate limit")));
         let m = game_settings(&format!("{ini}LastConfirmedFullscreenMode=1\r\n"), 1280, 960);
         assert!(m.iter().any(|l| l.starts_with("confirmed display mode 1: not 0")), "{m:?}");
         assert!(

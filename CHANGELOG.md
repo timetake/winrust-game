@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.227
+
+- `rs-display game` 在游戏设置文件里有帧数上限（Unreal 的 FrameRateLimit，0 是不限）时写出来：上限低于屏幕刷新率时帧数上不去，不是系统慢。只读。标注：已实现，单元测试。
+
 ## 2.0.0-alpha.226
 
 - `rs-session history` 最后一行“to look at”也算上游戏里的两件事：游戏把主屏切到了更低的刷新率、副屏在某局里黑过。都没有才写 nothing。标注：已实现，CI 验证。
