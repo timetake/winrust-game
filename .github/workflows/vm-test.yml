@@ -1,0 +1,30 @@
+# P0 (2026-12-25): Windows 11 VM test bench on a Linux runner (KVM). Step 1 proves the bench itself: QEMU with KVM,
+# a TPM 2.0 and Secure Boot firmware start, with no disk yet. The Windows 11 image comes next.
+name: vm-test
+on:
+  push:
+    paths: ['.github/workflows/vm-test.yml', '.github/ci/vm-up.sh']
+  workflow_dispatch:
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: QEMU, swtpm, OVMF
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools socat netpbm >/dev/null
+          sudo chmod 666 /dev/kvm
+          qemu-system-x86_64 --version | head -1
+      - name: Boot the firmware with KVM, TPM 2.0 and Secure Boot (no disk)
+        run: |
+          out=$(.github/ci/vm-up.sh - 20 "$PWD/firmware.ppm")
+          echo "$out"
+          echo "$out" | grep -q '"enabled": true' || { echo 'KVM not in use'; exit 1; }
+          echo "$out" | grep -q 'tpm-tis' || { echo 'no TPM'; exit 1; }
+          pnmtopng firmware.ppm > firmware.png
+          { echo "### VM bench (Linux runner, KVM)"; echo; echo "$out" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vm-bench-screen
+          path: firmware.png
