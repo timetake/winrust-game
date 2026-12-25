@@ -228,6 +228,17 @@ pub const KEEP_TASKS: &[(&str, &str)] = &[
     (r"\Microsoft\XblGameSave\", "Xbox game saves"),
     (r"\Microsoft\Windows\Plug and Play\", "devices"),
     (r"\Microsoft\Windows\Shell\", "desktop"),
+    // alpha.216: more of what Windows needs to stay working, safe and up to date (kept, so `rs-tune tasks` leaves fewer
+    // to look at; nothing here is ever disabled)
+    (r"\Microsoft\Windows\BitLocker\", "BitLocker"),
+    (r"\Microsoft\Windows\CertificateServicesClient\", "certificates (sign-in, TLS)"),
+    (r"\Microsoft\Windows\Chkdsk\", "disk checks"),
+    (r"\Microsoft\Windows\Servicing\", "Windows Update (component servicing)"),
+    (r"\Microsoft\Windows\WaaSMedic\", "Windows Update"),
+    (r"\Microsoft\Windows\Device Setup\", "drivers for new devices"),
+    (r"\Microsoft\Windows\Registry\", "registry backup"),
+    (r"\Microsoft\Windows\WindowsColorSystem\", "monitor colour profiles"),
+    (r"\Microsoft\Windows\Bluetooth\", "devices"),
 ];
 
 /// A documented policy value `rs-tune` sets (REG_DWORD). Sources: docs/trim2.md.

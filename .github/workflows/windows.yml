@@ -367,6 +367,7 @@ jobs:
           $tl = & $t tasks
           if ($LASTEXITCODE -or -not ($tl[0] -match '^\d+ enabled scheduled tasks; \d+ untested') -or -not ($tl -match '^rs-tune safe\s+.*\\Microsoft\\Windows\\Autochk\\Proxy$')) { $tl | Select-Object -First 30; throw 'rs-tune tasks' }
           "rs-tune tasks (CI VM): $($tl[0])" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          $tl | Where-Object { $_ -match '^untested' } | ForEach-Object { Write-Host $_ }
           & $t apply aggressive --yes
           if ($LASTEXITCODE) { throw "rs-tune apply exited with $LASTEXITCODE" }
           $changed = Compare-Object ($before -split "`n") ((Modes) -split "`n") | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject
