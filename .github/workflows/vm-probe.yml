@@ -1,0 +1,34 @@
+# P0 (2026-12-25): can GitHub's hosted runners run a Windows 11 virtual machine for a full install / boot / sign-in /
+# restart / restore test? This only looks (read-only) and writes what it finds to the run summary.
+name: vm-probe
+on:
+  push:
+    paths: ['.github/workflows/vm-probe.yml']
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          $cs = Get-CimInstance Win32_ComputerSystem
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $hv = Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All -ErrorAction SilentlyContinue
+          $lines = @(
+            "windows runner: $($cs.Model), $($cpu.Name), $($cs.NumberOfLogicalProcessors) logical, $([math]::Round($cs.TotalPhysicalMemory/1GB)) GB",
+            "hypervisor present (this VM runs under one): $($cs.HypervisorPresent)",
+            "virtualization visible to this VM (VirtualizationFirmwareEnabled): $($cpu.VirtualizationFirmwareEnabled); VM monitor mode extensions: $($cpu.VMMonitorModeExtensions); SLAT: $($cpu.SecondLevelAddressTranslationExtensions)",
+            "Hyper-V feature: $(if ($hv) { $hv.State } else { 'not offered' })"
+          )
+          $lines += "systeminfo Hyper-V lines: " + ((systeminfo | Select-String -Pattern 'Hyper-V|hypervisor' | ForEach-Object { $_.Line.Trim() }) -join ' | ')
+          $lines | ForEach-Object { Write-Host $_; Add-Content $env:GITHUB_STEP_SUMMARY "- $_" }
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          {
+            echo "- linux runner: $(nproc) CPUs, $(free -g | awk '/Mem:/{print $2}') GB, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
+            echo "- /dev/kvm: $(ls -l /dev/kvm 2>&1)"
+            echo "- CPU flags vmx/svm: $(grep -c -E 'vmx|svm' /proc/cpuinfo)"
+            echo "- free disk on /: $(df -h / | awk 'NR==2{print $4}')"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
