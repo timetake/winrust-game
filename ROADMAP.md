@@ -206,7 +206,7 @@
 | 让商店应用不在后台运行（Privacy/LetAppsRunInBackground = 2） | 12-25 再查：微软《Remove background task resource restrictions》（2023-02-24）写明这组策略管的是 UWP 应用；微软支持文章《Windows background apps and your privacy》写“桌面应用不在已安装应用里，用应用自己的设置”。也就是说游戏、启动器、Discord、Vanguard 这些桌面程序都不受它影响。组策略对应的注册表位置仍没读到原文（Privacy CSP 页面能取到的部分在 LetAppsAccessGraphicsCaptureProgrammatic 处截断） | **暂不加**：对游戏的预期收益小，又没有原文注册表位置。以后读到原文、且实体机空闲数据显示商店应用的后台进程占得多，再按原文加 |
 | 关多平面叠加（MPO）治副屏闪 | NVIDIA 支持文章网页抓不到，没读到原文 | 读到原文、且你的录屏显示副屏闪时再加，默认不开 |
 | 计划任务里剩下的 untested（CI 虚拟机上 43 个，alpha.235 起分开：17 个会自己按时间、开机或登录启动，其余只在被请求时跑；alpha.236 把 VDI 表里看过的移出 untested） | 没有微软来源说可以关。12-25 又对了一遍现行的《Optimizing Windows configuration for VDI desktops》计划任务表（29 项，和 rs-tune 用的一致），这些都不在表里 | 用你 `rs-session bundle` 里的 tasks.txt（alpha.242 起有上次运行时间；history 列出最近 7 天跑过的），先找真的在跑的那几个的来源 |
-| WinRust 外壳到底少几个进程 | 12-25 CI 输出写出：装上以后（CI 不能注销再登录）Explorer、SearchHost、StartMenuExperienceHost、ShellHost 还在，旁边多了 reshell、rs-shell、rust-explorer、topbar，所以 CI 上外壳进程 4 → 8～10。换外壳要下次登录才生效 | 需实体机检查：重启后 `rs-session history` 的“since rs-env install”一节会写出真实进程数 |
+| WinRust 外壳到底少几个进程 | 12-25 CI 输出写出：装上以后（CI 不能注销再登录）还有一个 explorer.exe（187 MB）、SearchHost、StartMenuExperienceHost、ShellHost，旁边多了 reshell、rs-shell、rust-explorer、topbar，所以 CI 上外壳进程 4 → 8～10。按 docs/shell-swap.md，StartMenuExperienceHost 和 SearchHost 登录后也会被 ShellAppRuntime 拉起来（只在游戏会话里结束），所以重启后也未必少；外壳省的是内存（explorer 157 MB → 四个部件约 73 MB），不是进程数 | 需实体机检查：重启后 `rs-session history` 的“since rs-env install”一节会写出真实进程数 |
 | 帧时间、1% Low、副屏、刷新率的结论 | 要你的电脑 | `rs-env install` 以后正常玩，攒几局后 `rs-session bundle` 发我 |
 
 ## 已完成：游戏库（附属功能，已暂停）
