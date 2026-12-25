@@ -42,3 +42,25 @@ pub fn scheduling() -> Vec<(bool, bool)> {
 pub fn scheduling_word() -> &'static str {
     crate::gpu_word(&scheduling())
 }
+
+/// alpha.214: Windows 11's "Optimizations for windowed games" (Settings, System, Display, Graphics), which moves
+/// windowed and windowed-fullscreen DirectX 10/11 games to the flip presentation model; read from the user's
+/// DirectXUserGlobalSettings text ("SwapEffectUpgradeEnable=1;..."). "default" when the switch was never touched.
+pub fn windowed_optimizations(settings: Option<&str>) -> &'static str {
+    match settings.and_then(|t| t.split(';').find_map(|p| p.trim().strip_prefix("SwapEffectUpgradeEnable="))) {
+        Some("1") => "on",
+        Some("0") => "off",
+        _ => "default",
+    }
+}
+
+#[cfg(test)]
+mod windowed_tests {
+    #[test]
+    fn windowed_optimizations() {
+        assert_eq!(super::windowed_optimizations(Some("VRROptimizeEnable=0;SwapEffectUpgradeEnable=1;")), "on");
+        assert_eq!(super::windowed_optimizations(Some("SwapEffectUpgradeEnable=0;")), "off");
+        assert_eq!(super::windowed_optimizations(Some("VRROptimizeEnable=1;")), "default");
+        assert_eq!(super::windowed_optimizations(None), "default");
+    }
+}
