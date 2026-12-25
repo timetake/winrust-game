@@ -403,6 +403,22 @@ mod tests {
     }
 }
 
+/// alpha.229: the program part of a replay's file name, from the foreground program's exe: "-VALORANT" for
+/// VALORANT-Win64-Shipping.exe; empty for the desktop, WinRust's own programs or no program.
+pub fn name_part(exe: Option<&str>) -> String {
+    let Some(e) = exe else { return String::new() };
+    let stem = e.strip_suffix(".exe").or_else(|| e.strip_suffix(".EXE")).unwrap_or(e);
+    let stem = stem.split("-Win64-").next().unwrap_or(stem);
+    let low = stem.to_ascii_lowercase();
+    if ["explorer", "topbar", "rs-shell", "rust-explorer", "searchhost", "shellexperiencehost"].contains(&low.as_str())
+        || low.starts_with("rs-")
+    {
+        return String::new();
+    }
+    let clean: String = stem.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(40).collect();
+    if clean.is_empty() { String::new() } else { format!("-{clean}") }
+}
+
 /// alpha.228: a warning when a drive has room for fewer than three saves of `len_s` seconds at `mbps` (with sound),
 /// so a save does not fail in the middle of a game for want of space. None when there is room.
 pub fn space_note(free_bytes: u64, mbps: u32, len_s: u32) -> Option<String> {
@@ -419,6 +435,15 @@ pub fn space_note(free_bytes: u64, mbps: u32, len_s: u32) -> Option<String> {
 
 #[cfg(test)]
 mod space_tests {
+    #[test]
+    fn name_part() {
+        assert_eq!(super::name_part(Some("VALORANT-Win64-Shipping.exe")), "-VALORANT");
+        assert_eq!(super::name_part(Some("cs2.exe")), "-cs2");
+        assert_eq!(super::name_part(Some("explorer.exe")), "");
+        assert_eq!(super::name_part(Some("rs-session.exe")), "");
+        assert_eq!(super::name_part(None), "");
+    }
+
     #[test]
     fn space_note() {
         // 20 Mbit/s for 120 s: about 302 MB a save

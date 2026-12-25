@@ -1005,7 +1005,25 @@ mod win {
     fn file_name() -> String {
         let mut t: SYSTEMTIME = unsafe { std::mem::zeroed() };
         unsafe { GetLocalTime(&mut t) };
-        format!("replay-{:04}{:02}{:02}-{:02}{:02}{:02}.mp4", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+        // alpha.229: the foreground program's name (from the process list by its window's id; no handle to it)
+        let mut pid = 0u32;
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
+                windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow(),
+                &mut pid,
+            )
+        };
+        let fg = winrust_common::proc::list().into_iter().find(|p| p.0 == pid).map(|p| p.1);
+        format!(
+            "replay-{:04}{:02}{:02}-{:02}{:02}{:02}{}.mp4",
+            t.wYear,
+            t.wMonth,
+            t.wDay,
+            t.wHour,
+            t.wMinute,
+            t.wSecond,
+            winrust_game::replay::name_part(fg.as_deref())
+        )
     }
 
     struct Probe {
