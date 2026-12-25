@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.218
+
+- `rs-session bundle` 的 zip 里再放 `rs-tune tasks`（所有开着的计划任务和分类）和 `rs-tune startup`（登录时启动的程序）的输出。你发这一个 zip，我就能照你电脑上实际在跑的东西挑下一步精简。只读。CI 检查 zip 里有 tasks.txt。标注：已实现，CI 验证。
+
 ## 2.0.0-alpha.217
 
 - `rs-tune tasks` 第二批：照 CI 虚拟机上实际列出的任务，把 DirectX（显卡缓存和游戏着色器库）、输入法和输入设置、Windows 激活、商店应用许可、恢复环境、防火墙、安全、时区、语言等标成“留着”（rs-tune 从不关）；不在 \Microsoft\ 下面的任务是装的软件自己放的（各家更新程序、启动器），单独归为“不是 Windows”，由那个软件自己的设置或卸载决定。剩下的 untested 才是以后有依据再考虑的。标注：已实现，单元测试 + CI。

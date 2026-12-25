@@ -28,7 +28,8 @@
 //! data what to pause next), also in %LOCALAPPDATA%\WinRust\session-report.txt.
 //! `rs-session history`  across the last 60 games in session-history.txt (20 before alpha.210): the background programs busy in at least half
 //!                       of them, with the `--eco-list` that would quiet them (v1.3, read-only)
-//! `rs-session bundle [file.zip]`  (alpha.209) the `history` output and the files it reads, in one zip to send
+//! `rs-session bundle [file.zip]`  (alpha.209) the `history` output and the files it reads, in one zip to send;
+//!                       alpha.218: also `rs-tune tasks` and `rs-tune startup`
 //!                       (default rs-session-data.zip in the current folder); read-only, nothing else is collected
 //! `rs-session restore`  undoes what a session that did not end normally left behind
 //!
@@ -414,6 +415,13 @@ mod win {
                     eprintln!("cannot write {}", dir.join("history.txt").display());
                     return 1;
                 }
+                // alpha.218: with it, the scheduled tasks and the sign-in programs as rs-tune lists them (read only), so
+                // the next trimming can be chosen from what this PC runs
+                for (file, arg) in [("tasks.txt", "tasks"), ("startup.txt", "startup")] {
+                    if let Ok(o) = std::process::Command::new(exe.with_file_name("rs-tune.exe")).arg(arg).output() {
+                        let _ = std::fs::write(dir.join(file), o.stdout);
+                    }
+                }
                 let names: Vec<&str> = BUNDLE.iter().copied().filter(|f| dir.join(f).is_file()).collect();
                 let out = std::path::absolute(&out).unwrap_or(out);
                 let _ = std::fs::remove_file(&out);
@@ -655,6 +663,8 @@ mod win {
     /// alpha.209: what `bundle` puts in the zip (all under %LOCALAPPDATA%\WinRust, all written by WinRust itself).
     const BUNDLE: &[&str] = &[
         "history.txt",
+        "tasks.txt",
+        "startup.txt",
         "session-history.txt",
         "session-report.txt",
         "idle-auto.json",
