@@ -420,6 +420,22 @@ mod win {
                         slow += 1;
                     }
                 }
+                // alpha.243: scheduled tasks nobody has looked at that start on their own and ran in the last week here
+                // (rs-tune tasks, read only): the ones worth a source next
+                let mut ran = vec![];
+                if let Ok(out) =
+                    std::process::Command::new(std::env::current_exe().map(|e| e.with_file_name("rs-tune.exe")).unwrap_or_default())
+                        .args(["tasks", "--untested", "--own"])
+                        .output()
+                {
+                    ran = winrust_game::tune::ran_this_week(&String::from_utf8_lossy(&out.stdout));
+                    if !ran.is_empty() {
+                        println!(
+                            "scheduled tasks that start on their own, ran in the last 7 days and have no source yet: {}",
+                            ran.iter().take(8).cloned().collect::<Vec<_>>().join(", ")
+                        );
+                    }
+                }
                 // alpha.203: one closing line with what is worth a look, so the long list need not be read through
                 let mut look = game_look;
                 if problems > 0 {
@@ -430,6 +446,9 @@ mod win {
                 }
                 if slow > 0 {
                     look.push(format!("{slow} display(s) below their highest refresh rate"));
+                }
+                if !ran.is_empty() {
+                    look.push(format!("{} scheduled task(s) without a source ran this week", ran.len()));
                 }
                 // alpha.240: the newest game had Properties > Compatibility settings (alpha.239), which can change how it
                 // goes fullscreen; rs-display game lists them as Windows keeps them

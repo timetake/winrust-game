@@ -228,6 +228,24 @@ pub fn ran_word(last: Option<f64>, now: f64) -> String {
     }
 }
 
+/// alpha.243: from `rs-tune tasks --untested --own` output, the task paths that ran today or fewer than 7 days ago.
+pub fn ran_this_week(out: &str) -> Vec<String> {
+    out.lines()
+        .filter(|l| l.starts_with("untested "))
+        .filter_map(|l| {
+            let i = l.find(r"\")?;
+            let (head, path) = l.split_at(i);
+            let recent = head.contains(" today ")
+                || head
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .windows(3)
+                    .any(|w| w[1] == "d" && w[2] == "ago" && w[0].parse::<u32>().is_ok_and(|d| d < 7));
+            recent.then(|| path.trim().to_string())
+        })
+        .collect()
+}
+
 /// Now as an OLE date (days since 1899-12-30), for `ran_word`.
 pub fn ole_now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() / 86400.0 + 25569.0)
@@ -650,6 +668,8 @@ mod tests {
         assert_eq!(trigger_kind(9), "logon");
         assert!(self_starting("custom,daily") && self_starting("logon") && self_starting("registration,boot"));
         assert_eq!((ran_word(Some(46000.5), 46000.9), ran_word(Some(46000.0), 46003.2)), ("today".into(), "3 d ago".into()));
+        let out = "header\n\nuntested                 daily                  today      \\Microsoft\\Windows\\A\\B\nuntested                 logon                  12 d ago   \\Microsoft\\Windows\\C\nuntested                 boot                   3 d ago    \\Microsoft\\Windows\\D\n";
+        assert_eq!(ran_this_week(out), vec![r"\Microsoft\Windows\A\B".to_string(), r"\Microsoft\Windows\D".to_string()]);
         assert_eq!((ran_word(Some(0.0), 46000.0), ran_word(None, 46000.0)), ("never".into(), "never".into()));
         assert!(!self_starting("on demand") && !self_starting("custom,custom") && !self_starting("event"));
     }
