@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.231
+
+- `rs-session bundle` 的 zip 里再放 `rs-display status`（每块屏的分辨率、刷新率、HDR、MPO）和 `rs-tune check`（反作弊前提）的输出，查 4:3 拉伸和副屏问题时不用另外跑命令。只读。CI 检查 zip 里有 displays.txt。标注：已实现，CI 验证。
+
 ## 2.0.0-alpha.230
 
 - `rs-replay tidy --keep 20g`：回放文件夹超过这个大小时，从最旧的回放和截图开始列出要删的；加 `--yes` 才真删，只动 WinRust 自己的 replay-*.mp4 和 shot-*.png，别的文件不碰。每段回放几百 MB，攒多了很占盘。CI 验证先列不删、加 --yes 才删、其他文件留着。标注：已实现，CI 验证。

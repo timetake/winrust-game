@@ -730,7 +730,7 @@ jobs:
           # alpha.209: everything history reads, in one zip to send
           & $rs bundle bundle.zip
           $bl = @(tar.exe -tf bundle.zip)
-          if ($LASTEXITCODE -or $bl -notcontains 'history.txt' -or $bl -notcontains 'idle-history.txt' -or $bl -notcontains 'idle-auto.json' -or $bl -notcontains 'tasks.txt') { $bl; throw 'rs-session bundle: zip without history.txt, idle-history.txt or idle-auto.json' }
+          if ($LASTEXITCODE -or $bl -notcontains 'history.txt' -or $bl -notcontains 'idle-history.txt' -or $bl -notcontains 'idle-auto.json' -or $bl -notcontains 'tasks.txt' -or $bl -notcontains 'displays.txt') { $bl; throw 'rs-session bundle: zip without history.txt, idle-history.txt or idle-auto.json' }
           "rs-session bundle (CI VM): $($bl -join ', ')" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           # alpha.183: and a short DPC/ISR trace with it
           if (-not (Test-Path "$env:LOCALAPPDATA\WinRust\dpc-auto.json") -or $hist -notmatch '(?m)^idle snapshot DPC/ISR: DPC: \d+ in 5 s') { Get-Content auto.txt; $hist; throw 'rs-session auto: no dpc-auto.json, or history does not show it' }

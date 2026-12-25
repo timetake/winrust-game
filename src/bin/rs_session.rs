@@ -445,8 +445,14 @@ mod win {
                 }
                 // alpha.218: with it, the scheduled tasks and the sign-in programs as rs-tune lists them (read only), so
                 // the next trimming can be chosen from what this PC runs
-                for (file, arg) in [("tasks.txt", "tasks"), ("startup.txt", "startup")] {
-                    if let Ok(o) = std::process::Command::new(exe.with_file_name("rs-tune.exe")).arg(arg).output() {
+                // alpha.231: and the displays (sizes, refresh rates, HDR, MPO) and the anti-cheat prerequisites
+                for (file, prog, arg) in [
+                    ("tasks.txt", "rs-tune.exe", "tasks"),
+                    ("startup.txt", "rs-tune.exe", "startup"),
+                    ("displays.txt", "rs-display.exe", "status"),
+                    ("anti-cheat.txt", "rs-tune.exe", "check"),
+                ] {
+                    if let Ok(o) = std::process::Command::new(exe.with_file_name(prog)).arg(arg).output() {
                         let _ = std::fs::write(dir.join(file), o.stdout);
                     }
                 }
@@ -693,6 +699,8 @@ mod win {
         "history.txt",
         "tasks.txt",
         "startup.txt",
+        "displays.txt",
+        "anti-cheat.txt",
         "session-history.txt",
         "session-report.txt",
         "idle-auto.json",
