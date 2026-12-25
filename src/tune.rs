@@ -185,6 +185,36 @@ pub const NOT_TAKEN_TASKS: &[(&str, &str)] = &[
 ];
 
 /// Task folders `rs-tune` never touches, with the reason. A task under one of them in `TASKS` is a bug.
+/// alpha.215: Task Scheduler's trigger types (TASK_TRIGGER_TYPE2) as short words.
+pub fn trigger_kind(t: i32) -> &'static str {
+    match t {
+        0 => "event",
+        1 => "time",
+        2 => "daily",
+        3 => "weekly",
+        4 => "monthly",
+        5 => "monthly-dow",
+        6 => "idle",
+        7 => "registration",
+        8 => "boot",
+        9 => "logon",
+        11 => "session-change",
+        12 => "custom",
+        _ => "other",
+    }
+}
+
+/// alpha.215: what rs-tune does with a task: the tier that disables it, kept (and why), or untested.
+pub fn task_class(path: &str) -> String {
+    if let Some(t) = TASKS.iter().find(|t| t.path.eq_ignore_ascii_case(path)) {
+        return format!("rs-tune {}", t.tier.name());
+    }
+    match KEEP_TASKS.iter().find(|k| path.to_ascii_lowercase().starts_with(&k.0.to_ascii_lowercase())) {
+        Some((_, why)) => format!("kept: {why}"),
+        None => "untested".into(),
+    }
+}
+
 pub const KEEP_TASKS: &[(&str, &str)] = &[
     (r"\Microsoft\Windows\Defrag\", "SSD TRIM / defrag"),
     (r"\Microsoft\Windows\TPM\", "anti-cheat (TPM)"),
@@ -509,6 +539,14 @@ mod tests {
         assert_eq!(task_line("\\a|b"), None);
         assert!(startup_on(None) && startup_on(Some(&[2, 0])) && startup_on(Some(&[6])));
         assert!(!startup_on(Some(&[3, 0])) && !startup_on(Some(&[7])));
+    }
+
+    #[test]
+    fn task_classes() {
+        assert_eq!(task_class(r"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator"), "rs-tune safe");
+        assert_eq!(task_class(r"\Microsoft\Windows\TPM\Tpm-Maintenance"), "kept: anti-cheat (TPM)");
+        assert_eq!(task_class(r"\Vendor\Updater"), "untested");
+        assert_eq!(trigger_kind(9), "logon");
     }
 
     #[test]

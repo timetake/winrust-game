@@ -363,6 +363,10 @@ jobs:
           if ((TaskStates) -ne $tasks0) { throw 'apply without --yes changed a task' }
           if ((Pols) -ne $pols0) { throw 'apply without --yes set a policy' }
 
+          # alpha.215: every enabled task with its triggers and class, read only; the three turned on above are listed as rs-tune's
+          $tl = & $t tasks
+          if ($LASTEXITCODE -or -not ($tl[0] -match '^\d+ enabled scheduled tasks; \d+ untested') -or -not ($tl -match '^rs-tune safe\s+.*\\Microsoft\\Windows\\Autochk\\Proxy$')) { $tl | Select-Object -First 30; throw 'rs-tune tasks' }
+          "rs-tune tasks (CI VM): $($tl[0])" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           & $t apply aggressive --yes
           if ($LASTEXITCODE) { throw "rs-tune apply exited with $LASTEXITCODE" }
           $changed = Compare-Object ($before -split "`n") ((Modes) -split "`n") | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject

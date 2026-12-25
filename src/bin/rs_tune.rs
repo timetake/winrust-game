@@ -5,6 +5,7 @@
 //!                                                  start modes, disables scheduled tasks and sets policy values
 //! `rs-tune restore`                                puts back every recorded change, newest first
 //! `rs-tune restore <service>...`                    puts back only those services (alpha.196); the rest stays recorded
+//! `rs-tune tasks`                                   every enabled scheduled task, its triggers and rs-tune's class (alpha.215)
 //! `rs-tune check`                                  anti-cheat prerequisites; exit code 1 when one is broken or was lost
 //! `rs-tune startup`                                what starts with Windows and whether it is on (read-only)
 //!
@@ -67,7 +68,7 @@ mod win {
     mod tasks {
         use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
         use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
-        use windows::Win32::System::TaskScheduler::{IRegisteredTask, ITaskService, TaskScheduler};
+        use windows::Win32::System::TaskScheduler::{IRegisteredTask, ITaskService, TASK_ENUM_HIDDEN, TASK_TRIGGER_TYPE2, TaskScheduler};
         use windows::Win32::System::Variant::VARIANT;
         use windows::core::BSTR;
 
@@ -94,6 +95,49 @@ mod win {
             }
             pub fn set(&self, path: &str, on: bool) -> bool {
                 self.get(path).is_some_and(|t| unsafe { t.SetEnabled(if on { VARIANT_TRUE } else { VARIANT_FALSE }) }.is_ok())
+            }
+            /// alpha.215: every enabled task (hidden ones too) with the kinds of its triggers, read only.
+            pub fn all_enabled(&self) -> Vec<(String, Vec<&'static str>)> {
+                let mut out = vec![];
+                let mut folders = vec![String::from("\\")];
+                while let Some(f) = folders.pop() {
+                    let Ok(folder) = (unsafe { self.0.GetFolder(&BSTR::from(f.as_str())) }) else { continue };
+                    if let Ok(subs) = unsafe { folder.GetFolders(0) } {
+                        let n = unsafe { subs.Count() }.unwrap_or(0);
+                        for i in 1..=n {
+                            if let Ok(sub) = unsafe { subs.get_Item(&VARIANT::from(i)) }
+                                && let Ok(p) = unsafe { sub.Path() }
+                            {
+                                folders.push(String::from_utf16_lossy(&p));
+                            }
+                        }
+                    }
+                    let Ok(tasks) = (unsafe { folder.GetTasks(TASK_ENUM_HIDDEN.0) }) else { continue };
+                    let n = unsafe { tasks.Count() }.unwrap_or(0);
+                    for i in 1..=n {
+                        let Ok(t) = (unsafe { tasks.get_Item(&VARIANT::from(i)) }) else { continue };
+                        if !unsafe { t.Enabled() }.is_ok_and(|v| v.as_bool()) {
+                            continue;
+                        }
+                        let Ok(path) = (unsafe { t.Path() }) else { continue };
+                        let mut kinds = vec![];
+                        if let Ok(trig) = unsafe { t.Definition() }.and_then(|d| unsafe { d.Triggers() }) {
+                            let mut c = 0;
+                            let _ = unsafe { trig.Count(&mut c) };
+                            for j in 1..=c {
+                                if let Ok(x) = unsafe { trig.get_Item(j) } {
+                                    let mut ty = TASK_TRIGGER_TYPE2(0);
+                                    if unsafe { x.Type(&mut ty) }.is_ok() {
+                                        kinds.push(winrust_game::tune::trigger_kind(ty.0));
+                                    }
+                                }
+                            }
+                        }
+                        out.push((String::from_utf16_lossy(&path), kinds));
+                    }
+                }
+                out.sort();
+                out
             }
         }
     }
@@ -426,8 +470,28 @@ mod win {
                     println!("{:<3} {:<22} {:<28} {cmd}", if *on { "on" } else { "off" }, at, name);
                 }
             }
+            // alpha.215: every enabled scheduled task with what starts it and what rs-tune does with it, read only, so
+            // the next trimming is chosen from what this machine runs (the next step after the 15 sourced tasks)
+            Some("tasks") => {
+                let ts = Tasks::open().ok_or("cannot open Task Scheduler")?;
+                let all = ts.all_enabled();
+                let rows: Vec<(String, String, String)> = all
+                    .iter()
+                    .map(|(p, k)| {
+                        (p.clone(), if k.is_empty() { "on demand".to_string() } else { k.join(",") }, winrust_game::tune::task_class(p))
+                    })
+                    .collect();
+                let untested = rows.iter().filter(|r| r.2 == "untested").count();
+                println!(
+                    "{} enabled scheduled tasks; {untested} untested (neither in rs-tune's list nor kept on purpose); read only\n",
+                    rows.len()
+                );
+                for (p, k, c) in &rows {
+                    println!("{c:<24} {k:<22} {p}");
+                }
+            }
             _ => {
-                eprintln!("usage: rs-tune list [tier] | apply <safe|recommended|aggressive> [--yes] | restore | check | startup");
+                eprintln!("usage: rs-tune list [tier] | apply <safe|recommended|aggressive> [--yes] | restore | check | startup | tasks");
                 return Ok(2);
             }
         }
