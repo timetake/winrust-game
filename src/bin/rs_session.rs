@@ -26,7 +26,7 @@
 //!   (alpha.183), which `history` shows
 //! At the end of every session: background CPU per program during the game, busiest first (v1.3, to decide from real
 //! data what to pause next), also in %LOCALAPPDATA%\WinRust\session-report.txt.
-//! `rs-session history`  across the last 20 games in session-history.txt: the background programs busy in at least half
+//! `rs-session history`  across the last 60 games in session-history.txt (20 before alpha.210): the background programs busy in at least half
 //!                       of them, with the `--eco-list` that would quiet them (v1.3, read-only)
 //! `rs-session bundle [file.zip]`  (alpha.209) the `history` output and the files it reads, in one zip to send
 //!                       (default rs-session-data.zip in the current folder); read-only, nothing else is collected
@@ -946,7 +946,8 @@ mod win {
             println!("{l}");
         }
         let _ = std::fs::write(report_file(), format!("{game}\r\n{}\r\n", lines.join("\r\n")));
-        // the last 20 sessions, newest first, so the choice of --eco-list can rest on more than one game
+        // the last 60 sessions (alpha.210; 20 before), newest first, so the choice of --eco-list can rest on more than one game
+        // and each option still has 3 sessions a side for the frame-time verdict after a few weeks of normal play
         let st = unsafe {
             let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = std::mem::zeroed();
             windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
@@ -955,7 +956,7 @@ mod win {
         let head = format!("== {}-{:02}-{:02} {:02}:{:02} {game}", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
         let hist = report_file().with_file_name("session-history.txt");
         let old = std::fs::read_to_string(&hist).unwrap_or_default();
-        let _ = std::fs::write(&hist, history(&old, &format!("{head}\r\n{}", lines.join("\r\n")), 20));
+        let _ = std::fs::write(&hist, history(&old, &format!("{head}\r\n{}", lines.join("\r\n")), 60));
         println!(
             "{game} ended after {}: session off; shell processes ended {ended}, efficiency mode undone for {n}, standby purges {purged}{}",
             secs(start),

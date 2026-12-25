@@ -567,11 +567,19 @@ pub fn summary(hist: &str) -> Vec<String> {
     out
 }
 
+/// alpha.210: the newest games `busy` looks at.
+const BUSY_GAMES: usize = 20;
+
 fn busy(hist: &str) -> Vec<String> {
     let mut games = 0usize;
     let mut seen: Vec<(String, usize, f64)> = vec![]; // program, games busy in, sum of %
     for l in hist.lines() {
         if l.starts_with("== ") {
+            // alpha.210: the history keeps 60 games now; what is busy in the background is judged on the newest 20
+            // (newest first), so a program removed weeks ago drops out of the --eco-list
+            if games == BUSY_GAMES {
+                break;
+            }
             games += 1;
             continue;
         }
@@ -1097,6 +1105,20 @@ mod tests {
         let c = super::history(&b, "== 12-14 12:00 c.exe\r\nz", 3);
         let d = super::history(&c, "== 12-14 13:00 d.exe\r\nw", 3);
         assert_eq!(d, "== 12-14 13:00 d.exe\r\nw\r\n== 12-14 12:00 c.exe\r\nz\r\n== 12-14 11:00 b.exe\r\ny\r\n");
+    }
+
+    #[test]
+    fn busy_newest_twenty() {
+        let mut h = String::new();
+        for i in 0..20 {
+            h += &format!("== 12-{i:02} g.exe\r\n  new.exe 6.0 s    1.0%\r\n");
+        }
+        for i in 0..30 {
+            h += &format!("== 11-{i:02} g.exe\r\n  old.exe 6.0 s    1.0%\r\n");
+        }
+        let b = busy(&h);
+        assert!(b[0].starts_with("20 game(s)"), "{b:?}");
+        assert!(b.iter().any(|l| l.contains("new.exe")) && !b.iter().any(|l| l.contains("old.exe")), "{b:?}");
     }
 
     #[test]
