@@ -5,7 +5,7 @@
 //!                                                  start modes, disables scheduled tasks and sets policy values
 //! `rs-tune restore`                                puts back every recorded change, newest first
 //! `rs-tune restore <service>...`                    puts back only those services (alpha.196); the rest stays recorded
-//! `rs-tune tasks`                                   every enabled scheduled task, its triggers and rs-tune's class (alpha.215)
+//! `rs-tune tasks [--untested|--apps]`               every enabled scheduled task, its triggers and rs-tune's class (alpha.215)
 //! `rs-tune check`                                  anti-cheat prerequisites; exit code 1 when one is broken or was lost
 //! `rs-tune startup`                                what starts with Windows and whether it is on (read-only)
 //!
@@ -410,7 +410,13 @@ mod win {
                     rows.len(),
                     rows.iter().filter(|r| r.2.starts_with("not Windows")).count()
                 );
-                for (p, k, c) in &rows {
+                // alpha.222: --untested shows only those, --apps only the ones apps put there
+                let only = |c: &str| match args.get(1).map(String::as_str) {
+                    Some("--untested") => c == "untested",
+                    Some("--apps") => c.starts_with("not Windows"),
+                    _ => true,
+                };
+                for (p, k, c) in rows.iter().filter(|r| only(&r.2)) {
                     println!("{c:<24} {k:<22} {p}");
                 }
             }

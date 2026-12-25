@@ -11,7 +11,7 @@ components, better frame times, while keeping the NT kernel, drivers, DirectX an
 - [METRICS.md](METRICS.md)：可量化指标；CI 结果和实体机结果分开
 - [ROADMAP.md](ROADMAP.md)：版本路线图和每项的验证程度
 
-**现状：** v2.0.0-alpha.221。整套环境一条命令装上、一条命令还原：`rs-env`（已实现，CI 验证，收益待实体机，见 [docs/env.md](docs/env.md)）。方式 B 第二个系统 `rs-vhd`（v1.1 起 `--trim` 第一次开机前离线删预装应用，v1.2 起同时离线写入推荐档的服务和策略；已实现，CI 验证创建和删除，启动待实体机；`rs-vhd next --yes --restart` 只让下一次重启进去，见 [docs/mode-b.md](docs/mode-b.md)）。实体机测试清单（按顺序、每项一条命令还原）：[docs/physical-tests.md](docs/physical-tests.md)。测量工具 `rs-bench`（已实现，只读）、精简 `rs-tune`（服务、计划任务、后台策略；**只是配置调整**，可一键还原，见 [docs/trim2.md](docs/trim2.md)）、
+**现状：** v2.0.0-alpha.222。整套环境一条命令装上、一条命令还原：`rs-env`（已实现，CI 验证，收益待实体机，见 [docs/env.md](docs/env.md)）。方式 B 第二个系统 `rs-vhd`（v1.1 起 `--trim` 第一次开机前离线删预装应用，v1.2 起同时离线写入推荐档的服务和策略；已实现，CI 验证创建和删除，启动待实体机；`rs-vhd next --yes --restart` 只让下一次重启进去，见 [docs/mode-b.md](docs/mode-b.md)）。实体机测试清单（按顺序、每项一条命令还原）：[docs/physical-tests.md](docs/physical-tests.md)。测量工具 `rs-bench`（已实现，只读）、精简 `rs-tune`（服务、计划任务、后台策略；**只是配置调整**，可一键还原，见 [docs/trim2.md](docs/trim2.md)）、
 反作弊前提检查 `rs-tune check`（已实现）都在 CI 上验证过功能；**精简收益和全部性能结论都还没在实体机上测**。
 4:3 拉伸 `rs-display`（已实现，待实体机验证，步骤见 [docs/display-test.md](docs/display-test.md)）。
 外壳替换（WinRust 部件，切换和还原在 CI 上验证过，收益待实体机，见 [docs/shell-swap.md](docs/shell-swap.md)）。
@@ -40,7 +40,7 @@ rs-tune list recommended           本机在这一级会改哪些服务、计划
 rs-tune apply recommended          只打印计划；加 --yes（管理员）才改，改前先记日志，重启后生效
 rs-tune restore                    按日志全部恢复
 rs-tune restore <服务> ...         只恢复这几个服务（rs-session history 列出的“被要过的服务”），其余照旧
-rs-tune tasks                      列出所有开着的计划任务、什么时候触发、rs-tune 怎么处理（只读；untested 是下一步要看的）
+rs-tune tasks [--untested|--apps]  列出所有开着的计划任务、什么时候触发、rs-tune 怎么处理（只读；untested 是下一步要看的）
 rs-session bundle [文件.zip]       history 的输出和它读的文件打成一个 zip，发一个文件就行
 rs-tune startup                    开机自启项和开/关状态（只读，关哪个由你在任务管理器里决定）
 ```
