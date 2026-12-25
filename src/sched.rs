@@ -31,7 +31,8 @@ impl Tasks {
         self.get(path).is_some_and(|t| unsafe { t.SetEnabled(if on { VARIANT_TRUE } else { VARIANT_FALSE }) }.is_ok())
     }
     /// alpha.215: every enabled task (hidden ones too) with the kinds of its triggers, read only.
-    pub fn all_enabled(&self) -> Vec<(String, Vec<&'static str>)> {
+    /// alpha.242: and when it last ran (Task Scheduler's LastRunTime, an OLE date: days since 1899-12-30).
+    pub fn all_enabled(&self) -> Vec<(String, Vec<&'static str>, Option<f64>)> {
         let mut out = vec![];
         let mut folders = vec![String::from("\\")];
         while let Some(f) = folders.pop() {
@@ -67,10 +68,11 @@ impl Tasks {
                         }
                     }
                 }
-                out.push((String::from_utf16_lossy(&path), kinds));
+                let last = unsafe { t.LastRunTime() }.ok();
+                out.push((String::from_utf16_lossy(&path), kinds, last));
             }
         }
-        out.sort();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
         out
     }
 }

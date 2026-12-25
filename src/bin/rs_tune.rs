@@ -398,22 +398,37 @@ mod win {
             Some("tasks") => {
                 let ts = Tasks::open().ok_or("cannot open Task Scheduler")?;
                 let all = ts.all_enabled();
-                let rows: Vec<(String, String, String)> = all
+                let now = winrust_game::tune::ole_now();
+                let rows: Vec<(String, String, String, String)> = all
                     .iter()
-                    .map(|(p, k)| {
-                        (p.clone(), if k.is_empty() { "on demand".to_string() } else { k.join(",") }, winrust_game::tune::task_class(p))
+                    .map(|(p, k, last)| {
+                        (
+                            p.clone(),
+                            if k.is_empty() { "on demand".to_string() } else { k.join(",") },
+                            winrust_game::tune::task_class(p),
+                            winrust_game::tune::ran_word(*last, now),
+                        )
                     })
                     .collect();
                 let untested = rows.iter().filter(|r| r.2 == "untested").count();
                 // alpha.235: of those, the ones a timer, boot or logon starts; the rest run only on an event or when asked
                 let own = rows.iter().filter(|r| r.2 == "untested" && winrust_game::tune::self_starting(&r.1)).count();
+                // alpha.242: of those, the ones that ran in the last week on this machine
+                let week = rows
+                    .iter()
+                    .filter(|r| {
+                        r.2 == "untested"
+                            && winrust_game::tune::self_starting(&r.1)
+                            && (r.3 == "today" || r.3.strip_suffix(" d ago").and_then(|d| d.parse::<u32>().ok()).is_some_and(|d| d < 7))
+                    })
+                    .count();
                 println!(
                     "{} enabled scheduled tasks; {untested} untested (neither in rs-tune's list nor kept on purpose), {} put there by apps; read only",
                     rows.len(),
                     rows.iter().filter(|r| r.2.starts_with("not Windows")).count()
                 );
                 println!(
-                    "of the untested, {own} start on their own (a time, boot or logon), {} only on an event or when something asks (look at the first {own} first; `--untested --own` lists them)\n",
+                    "of the untested, {own} start on their own (a time, boot or logon), {} only on an event or when something asks (look at the first {own} first; `--untested --own` lists them); {week} of the {own} ran in the last 7 days\n",
                     untested - own
                 );
                 // alpha.222: --untested shows only those, --apps only the ones apps put there
@@ -424,8 +439,8 @@ mod win {
                     _ => true,
                 };
                 let own_only = args.get(2).map(String::as_str) == Some("--own");
-                for (p, k, c) in rows.iter().filter(|r| only(&r.2) && (!own_only || winrust_game::tune::self_starting(&r.1))) {
-                    println!("{c:<24} {k:<22} {p}");
+                for (p, k, c, ran) in rows.iter().filter(|r| only(&r.2) && (!own_only || winrust_game::tune::self_starting(&r.1))) {
+                    println!("{c:<24} {k:<22} {ran:<10} {p}");
                 }
             }
             _ => {

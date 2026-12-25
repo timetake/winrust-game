@@ -216,6 +216,23 @@ pub fn self_starting(kinds: &str) -> bool {
     })
 }
 
+/// alpha.242: when a task last ran, from its LastRunTime and now (both OLE dates, days since 1899-12-30): "never" for a
+/// task that has not run (Task Scheduler gives a date before 2000 then), "today", or "N d ago".
+pub fn ran_word(last: Option<f64>, now: f64) -> String {
+    match last {
+        Some(l) if l > 36526.0 => match (now - l).floor() {
+            d if d < 1.0 => "today".into(),
+            d => format!("{d:.0} d ago"),
+        },
+        _ => "never".into(),
+    }
+}
+
+/// Now as an OLE date (days since 1899-12-30), for `ran_word`.
+pub fn ole_now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() / 86400.0 + 25569.0)
+}
+
 /// alpha.215: what rs-tune does with a task: the tier that disables it, kept (and why), or untested.
 pub fn task_class(path: &str) -> String {
     if let Some(t) = TASKS.iter().find(|t| t.path.eq_ignore_ascii_case(path)) {
@@ -632,6 +649,8 @@ mod tests {
         assert!(task_class(r"\Microsoft\Windows\DirectX\DXGIAdapterCache").starts_with("kept: DirectX"));
         assert_eq!(trigger_kind(9), "logon");
         assert!(self_starting("custom,daily") && self_starting("logon") && self_starting("registration,boot"));
+        assert_eq!((ran_word(Some(46000.5), 46000.9), ran_word(Some(46000.0), 46003.2)), ("today".into(), "3 d ago".into()));
+        assert_eq!((ran_word(Some(0.0), 46000.0), ran_word(None, 46000.0)), ("never".into(), "never".into()));
         assert!(!self_starting("on demand") && !self_starting("custom,custom") && !self_starting("event"));
     }
 
