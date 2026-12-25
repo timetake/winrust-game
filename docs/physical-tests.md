@@ -29,6 +29,7 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 | boot | Windows 自己测的开机时间 | 和装之前比 |
 | idle snapshot DPC/ISR | 空闲时最慢的驱动和它是什么 | 超过微软 100 us 的次数越少越好 |
 | turned-off services asked for | 被关掉但有程序要用的服务 | 每行写了怎么加回（`rs-tune restore <服务>`） |
+| refresh rate | 没跑在最高刷新率的屏 | 照提示在 设置 > 系统 > 屏幕 > 高级显示 里改 |
 | to look at | 最后一行：要看的事 | nothing 就是没事 |
 
 这些都只读，不改系统。数字只在你的电脑上算数。

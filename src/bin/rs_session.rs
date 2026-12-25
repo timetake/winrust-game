@@ -395,6 +395,18 @@ mod win {
                         None => {}
                     }
                 }
+                // alpha.221: a display below the highest refresh rate it offers (rs-display status, read only)
+                let mut slow = 0;
+                if let Ok(out) =
+                    std::process::Command::new(std::env::current_exe().map(|e| e.with_file_name("rs-display.exe")).unwrap_or_default())
+                        .arg("status")
+                        .output()
+                {
+                    for l in String::from_utf8_lossy(&out.stdout).lines().filter(|l| l.contains(" Hz, but offers ")) {
+                        println!("refresh rate: {}", l.trim());
+                        slow += 1;
+                    }
+                }
                 // alpha.203: one closing line with what is worth a look, so the long list need not be read through
                 let mut look = vec![];
                 if problems > 0 {
@@ -402,6 +414,9 @@ mod win {
                 }
                 if asked > 0 {
                     look.push(format!("{asked} turned-off service(s) a program asked for"));
+                }
+                if slow > 0 {
+                    look.push(format!("{slow} display(s) below their highest refresh rate"));
                 }
                 println!("to look at: {}", if look.is_empty() { "nothing".to_string() } else { look.join("; ") });
                 0
