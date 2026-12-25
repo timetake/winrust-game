@@ -5,8 +5,15 @@ WinRust Game：下载、测试、安装、卸载（按顺序）
 第一次请先做 FIRST-TEST.txt：约 30 分钟，只测量，不安装、不改系统。
 不想专门测也可以（alpha.156 起）：装上后正常玩，每局的数字自动记下，第 6 步一条命令看结论。
 
+最省事的用法（三条命令）：
+     rs-env install --session "--display VALORANT-Win64-Shipping.exe=game:1280x960 --replay 2m" --yes   装上，重启
+     （之后正常玩几天，什么都不用做）
+     rs-session bundle               生成 rs-session-data.zip，发我这一个文件
+     rs-env restore --yes            不想要了，一条命令还原
+
 1. 下载
-   从 GitHub Releases 下载 WinRust-Game-<版本>.zip，解压到任意文件夹（例如 D:\WinRustGame）。
+   发布以后从 GitHub Releases 下载 WinRust-Game-<版本>.zip；还没发布时，用 GitHub Actions 最新一次成功运行页面底部的
+   winrust-game-kit。解压到任意文件夹（例如 D:\WinRustGame）。
    KIT.txt 里有每个程序的 SHA-256，可以用 certutil -hashfile rs-bench.exe SHA256 核对。
 
 2. 先测原版 Windows 11（只测量，不改系统）
