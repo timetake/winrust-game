@@ -226,8 +226,31 @@ pub fn task_class(path: &str) -> String {
         // alpha.217: a task outside \Microsoft\ was put there by an installed program (an updater, a launcher):
         // its own settings or uninstalling it decide, not rs-tune
         None if !path.to_ascii_lowercase().starts_with(r"\microsoft\") => "not Windows (an app's)".into(),
-        None => "untested".into(),
+        // alpha.236: a task from Microsoft's VDI table that rs-tune looked at and left on (NOT_TAKEN_TASKS, by its
+        // name) was shown as untested; it is kept, with the reason written there
+        None => match vdi_kept(path) {
+            Some(why) => format!("kept: {why}"),
+            None => "untested".into(),
+        },
     }
+}
+
+/// alpha.236: the reason from `NOT_TAKEN_TASKS` for a task path, matched by the task's own name; the two names that
+/// could be other tasks' too must also be in the folder the VDI table means.
+fn vdi_kept(path: &str) -> Option<&'static str> {
+    let low = path.to_ascii_lowercase();
+    let name = low.rsplit('\\').next()?;
+    NOT_TAKEN_TASKS
+        .iter()
+        .find(|t| {
+            t.0.eq_ignore_ascii_case(name)
+                && match name {
+                    "diagnostics" => low.contains(r"\diskfootprint\"),
+                    "scheduled" => low.contains(r"\diagnosis\"),
+                    _ => true,
+                }
+        })
+        .map(|t| t.1)
 }
 
 pub const KEEP_TASKS: &[(&str, &str)] = &[
@@ -603,6 +626,9 @@ mod tests {
         assert_eq!(task_class(r"\Microsoft\Windows\TPM\Tpm-Maintenance"), "kept: anti-cheat (TPM)");
         assert_eq!(task_class(r"\Vendor\Updater"), "not Windows (an app's)");
         assert_eq!(task_class(r"\Microsoft\Windows\Flighting\OneSettings\RefreshCache"), "untested");
+        assert!(task_class(r"\Microsoft\Windows\DiskFootprint\Diagnostics").starts_with("kept: disk usage"));
+        assert!(task_class(r"\Microsoft\Windows\Location\WindowsActionDialog").starts_with("kept: location"));
+        assert_eq!(task_class(r"\Microsoft\Windows\PLA\Diagnostics"), "untested");
         assert!(task_class(r"\Microsoft\Windows\DirectX\DXGIAdapterCache").starts_with("kept: DirectX"));
         assert_eq!(trigger_kind(9), "logon");
         assert!(self_starting("custom,daily") && self_starting("logon") && self_starting("registration,boot"));

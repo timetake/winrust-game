@@ -109,7 +109,7 @@
 
 仍然只能由你决定的：每组服务关不关（`rs-vhd group`）、SharedAccess 等三个服务、驱动（没有微软依据，不动）。
 
-## 2026-12-23 第二轮（alpha.159–235）
+## 2026-12-23 第二轮（alpha.159–236）
 
 | 版本 | 内容 | 类型 | 验证 |
 |---|---|---|---|
@@ -182,6 +182,7 @@
 | alpha.233 | bundle 写明 zip 里有什么；START-HERE 加最省事的三条命令 | 已实现 | CI 验证 |
 | alpha.234 | 回放保存卡住时写出卡在哪个片段、哪一步（CI 偶发卡住的定位） | 只加诊断 | CI 验证 |
 | alpha.235 | `rs-tune tasks` 把没归类的任务分成“自己会启动”和“只在被请求时跑”，`--untested --own` 只列前者 | 已实现（只读） | CI 验证；收益需实体机 |
+| alpha.236 | 修正：VDI 表里看过、故意留着的任务不再算 untested | 已实现（只读） | CI 验证 |
 
 ## 下一步候选（2026-12-25 记）
 
@@ -189,7 +190,7 @@
 |---|---|---|
 | 让商店应用不在后台运行（Privacy/LetAppsRunInBackground = 2） | 12-25 再查：微软《Remove background task resource restrictions》（2023-02-24）写明这组策略管的是 UWP 应用；微软支持文章《Windows background apps and your privacy》写“桌面应用不在已安装应用里，用应用自己的设置”。也就是说游戏、启动器、Discord、Vanguard 这些桌面程序都不受它影响。组策略对应的注册表位置仍没读到原文（Privacy CSP 页面能取到的部分在 LetAppsAccessGraphicsCaptureProgrammatic 处截断） | **暂不加**：对游戏的预期收益小，又没有原文注册表位置。以后读到原文、且实体机空闲数据显示商店应用的后台进程占得多，再按原文加 |
 | 关多平面叠加（MPO）治副屏闪 | NVIDIA 支持文章网页抓不到，没读到原文 | 读到原文、且你的录屏显示副屏闪时再加，默认不开 |
-| 计划任务里剩下的 untested（CI 虚拟机上 43 个） | 没有微软来源说可以关 | 用你 `rs-session bundle` 里的 tasks.txt，对照来源一个个看 |
+| 计划任务里剩下的 untested（CI 虚拟机上 43 个，alpha.235 起分开：17 个会自己按时间、开机或登录启动，其余只在被请求时跑；alpha.236 把 VDI 表里看过的移出 untested） | 没有微软来源说可以关 | 用你 `rs-session bundle` 里的 tasks.txt，对照来源一个个看 |
 | 帧时间、1% Low、副屏、刷新率的结论 | 要你的电脑 | `rs-env install` 以后正常玩，攒几局后 `rs-session bundle` 发我 |
 
 ## 已完成：游戏库（附属功能，已暂停）

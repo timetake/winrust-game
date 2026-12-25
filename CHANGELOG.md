@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.236
+
+- 修正：微软 VDI 表里 rs-tune 看过、故意留着的 19 个任务（理由在 `NOT_TAKEN_TASKS`，例如 DiskFootprint\Diagnostics、Location\WindowsActionDialog）在 `rs-tune tasks` 里被算成 untested，现在显示 kept 和理由。名字可能撞车的两个（Diagnostics、Scheduled）还要在 VDI 表指的文件夹里才算。只读，不改任何任务。标注：已实现，CI 验证。
+
 ## 2.0.0-alpha.235
 
 - `rs-tune tasks` 把没归类的计划任务再分两类：会自己按时间、开机、登录、空闲启动的，和只在某个事件发生或有程序请求时才跑的。前一类才可能在没人用的时候占资源，先看它们；`rs-tune tasks --untested --own` 只列这一类。只读，不改任何任务。标注：已实现，CI 验证；哪些值得关、关了省多少，需实体机检查。
