@@ -133,6 +133,7 @@ pub fn since_install(before: &str, now: &str) -> Vec<String> {
         ("processes", "processes", ""),
         ("threads", "threads", ""),
         ("services_running", "services running", ""),
+        ("tasks_enabled", "scheduled tasks enabled", ""),
         ("commit_mb", "memory committed", " MB"),
         ("ram_used_mb", "RAM in use", " MB"),
     ] {

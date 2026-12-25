@@ -116,6 +116,8 @@ if (-not ($since -match "^  WinRust's own background tools now: \d+ process")) {
 if (-not ($hist -match '^to look at: ')) { throw 'rs-session history: no to-look-at line (alpha.203)' }
 if (-not ($hist -match '^anti-cheat prerequisites now: ')) { throw 'rs-session history: no anti-cheat line (alpha.201)' }
 $hist | Where-Object { $_ -match '^anti-cheat prerequisites now' } | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY "rs-session history (CI VM): $_" }
+if (-not ($hist -match '^  scheduled tasks enabled: \d+ -> \d+')) { $hist; throw 'rs-session history: no scheduled tasks line since install (alpha.219)' }
+$hist | Where-Object { $_ -match '^  scheduled tasks enabled' } | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY "rs-session history since install (CI VM): $($_.Trim())" }
 if ($since.Count -lt 5) { throw 'rs-session history: no since-install lines (alpha.191/195)' }
 Add-Content $env:GITHUB_STEP_SUMMARY ("rs-session history since install (CI VM, wiring only): " + (($since | Select-Object -Skip 1 | ForEach-Object { $_.Trim() }) -join '; '))
 Remove-Item $ia -ErrorAction SilentlyContinue

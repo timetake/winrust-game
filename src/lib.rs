@@ -36,6 +36,8 @@ fn gpu_scheduling_word() {
 }
 pub mod quick;
 pub mod replay;
+#[cfg(windows)]
+pub mod sched;
 pub mod session;
 pub mod stats;
 pub mod tune;

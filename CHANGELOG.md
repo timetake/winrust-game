@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.219
+
+- 每次空闲测量也数开着的计划任务（包括隐藏的），`rs-session history` 的“装前和现在”多一行计划任务数，关掉的任务和服务一样能在数字里看到。计划任务的读取挪到共用的模块里，rs-tune 和 rs-bench 用同一份。CI 检查装完以后有这一行。标注：已实现，CI 验证；数字要你的电脑。
+
 ## 2.0.0-alpha.218
 
 - `rs-session bundle` 的 zip 里再放 `rs-tune tasks`（所有开着的计划任务和分类）和 `rs-tune startup`（登录时启动的程序）的输出。你发这一个 zip，我就能照你电脑上实际在跑的东西挑下一步精简。只读。CI 检查 zip 里有 tasks.txt。标注：已实现，CI 验证。
