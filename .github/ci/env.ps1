@@ -113,6 +113,7 @@ $hist = & (Resolve-Path target\release\rs-session.exe).Path history
 $since = @($hist | Where-Object { $_ -match '^since rs-env install|^  (processes|threads|services no longer running|services running now|WinRust''s own)' })
 $since | ForEach-Object { Write-Host $_ }
 if (-not ($since -match "^  WinRust's own background tools now: \d+ process")) { throw 'idle JSON: no winrust_tools (alpha.200)' }
+if (-not ($since -match '^  processes: \d+ -> \d+ \([+-]\d+%; target 60% or less: (met|not met)\)$')) { throw 'since-install processes line without its target (alpha.251)' }
 if (-not ($hist -match '^to look at: ')) { throw 'rs-session history: no to-look-at line (alpha.203)' }
 if (-not ($hist -match '^anti-cheat prerequisites now: ')) { throw 'rs-session history: no anti-cheat line (alpha.201)' }
 $hist | Where-Object { $_ -match '^anti-cheat prerequisites now' } | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY "rs-session history (CI VM): $_" }

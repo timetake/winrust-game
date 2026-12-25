@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.251
+
+- `rs-session history` 的“since rs-env install”每一行带上 METRICS.md 的目标和达到没有：进程 ≤ 装前 60%，线程、运行中的服务、已提交内存、已用内存 ≤ 70%，计划任务只要变少。装前装后各测一次，只是初步看，不是结论。标注：已实现，CI 验证；数字要实体机（重启后）。
+
 ## 2.0.0-alpha.250
 
 - 接着 249：PLA（性能日志和警报）的任务跟着 pla 服务，微软 IoT 文档把 pla 标成“不要禁用”，所以是 kept；Application Experience 里的 PcaPatchDbTask 跟着程序兼容性助手 PcaSvc（rs-tune 推荐档改成手动）。服务归属现在也认 rs-tune 自己的服务档和 IoT 文档的“不要禁用”列。只读。标注：已实现，CI 验证。

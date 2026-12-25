@@ -129,16 +129,24 @@ pub fn since_install(before: &str, now: &str) -> Vec<String> {
     let (b, n) = (crate::bench::json_numbers(before), crate::bench::json_numbers(now));
     let get = |v: &[(String, f64)], k: &str| v.iter().find(|x| x.0 == k).map(|x| x.1);
     let mut out = vec![];
-    for (k, label, unit) in [
-        ("processes", "processes", ""),
-        ("threads", "threads", ""),
-        ("services_running", "services running", ""),
-        ("tasks_enabled", "scheduled tasks enabled", ""),
-        ("commit_mb", "memory committed", " MB"),
-        ("ram_used_mb", "RAM in use", " MB"),
+    // alpha.251: with METRICS.md's target for each (a share of the number before; tasks only have to go down), so the
+    // line says whether it is met. One measurement each side, so it is a first look, not the verdict
+    for (k, label, unit, target) in [
+        ("processes", "processes", "", 0.6),
+        ("threads", "threads", "", 0.7),
+        ("services_running", "services running", "", 0.7),
+        ("tasks_enabled", "scheduled tasks enabled", "", 1.0),
+        ("commit_mb", "memory committed", " MB", 0.7),
+        ("ram_used_mb", "RAM in use", " MB", 0.7),
     ] {
         if let (Some(x), Some(y)) = (get(&b, k), get(&n, k)) {
-            out.push(format!("  {label}: {x:.0}{unit} -> {y:.0}{unit} ({:+.0}%)", (y - x) / x.max(1.0) * 100.0));
+            let goal = if target < 1.0 { format!("target {:.0}% or less", target * 100.0) } else { "target lower".into() };
+            let met = if target < 1.0 { y <= x * target } else { y < x };
+            out.push(format!(
+                "  {label}: {x:.0}{unit} -> {y:.0}{unit} ({:+.0}%; {goal}: {})",
+                (y - x) / x.max(1.0) * 100.0,
+                if met { "met" } else { "not met" }
+            ));
         }
     }
     // alpha.200: what WinRust's own background tools cost now (rs-session, rs-replay), so the saving is net of them
@@ -966,11 +974,11 @@ mod tests {
     #[test]
     fn before_and_after_install() {
         let b = "{\n  \"processes\": 160,\n  \"threads\": 2000,\n  \"commit_mb\": 4000\n}";
-        let n = "{\n  \"processes\": 120,\n  \"threads\": 1500,\n  \"commit_mb\": 3000\n}";
+        let n = "{\n  \"processes\": 120,\n  \"threads\": 1500,\n  \"commit_mb\": 2800\n}";
         let l = since_install(b, n);
         assert_eq!(l.len(), 4, "{l:?}");
-        assert_eq!(l[1], "  processes: 160 -> 120 (-25%)");
-        assert_eq!(l[3], "  memory committed: 4000 MB -> 3000 MB (-25%)");
+        assert_eq!(l[1], "  processes: 160 -> 120 (-25%; target 60% or less: not met)");
+        assert_eq!(l[3], "  memory committed: 4000 MB -> 2800 MB (-30%; target 70% or less: met)");
         assert!(since_install("{}", n).is_empty());
         let b = "{\n  \"processes\": 10,\n  \"services\": [\"SysMain\", \"WSearch\", \"Dhcp\"]\n}";
         let n = "{\n  \"processes\": 9,\n  \"services\": [\"Dhcp\", \"vgc\"]\n}";
