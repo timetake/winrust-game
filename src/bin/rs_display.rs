@@ -152,6 +152,20 @@ mod win {
         outputs(|o| o.cast::<IDXGIOutput2>().is_ok_and(|x| unsafe { x.SupportsOverlays() }.as_bool()))
     }
 
+    /// alpha.220: the highest refresh rate the display offers at this size (its own mode list), read only.
+    fn max_refresh(gdi: &str, w: u32, h: u32) -> Option<u32> {
+        let name: Vec<u16> = gdi.encode_utf16().chain([0]).collect();
+        let mut dm = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+        let (mut i, mut best) = (0, None);
+        while i != ENUM_CURRENT_SETTINGS && unsafe { EnumDisplaySettingsW(name.as_ptr(), i, &mut dm) } != 0 {
+            if (dm.dmPelsWidth, dm.dmPelsHeight) == (w, h) {
+                best = best.max(Some(dm.dmDisplayFrequency));
+            }
+            i += 1;
+        }
+        best
+    }
+
     fn status(c: &Config) {
         let p = primary(c);
         let (hdr, mpo) = (hdr_displays(), overlay_displays());
@@ -177,6 +191,9 @@ mod win {
                 has(&hdr, i, "on", "off"),
                 has(&mpo, i, "yes", "no"),
             );
+            if let Some(n) = winrust_game::display::refresh_note(&gdi_name(&c.0[i]), hz, max_refresh(&gdi_name(&c.0[i]), sw, sh), sw, sh) {
+                println!("  {n}");
+            }
         }
         // alpha.103: whether the system allows tearing (DXGI_FEATURE_PRESENT_ALLOW_TEARING): Microsoft's condition for
         // variable refresh in windowed and borderless games; read only

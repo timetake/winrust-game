@@ -291,6 +291,17 @@ pub fn game_settings(ini: &str, w: u32, h: u32) -> Vec<String> {
     out
 }
 
+/// alpha.220: a display running below the highest refresh rate it offers at the same size (a 240 Hz monitor left at
+/// 60 Hz is a common reason a game feels slow); `hz_milli` is the signal's rate in Hz x 1000. Read only: the fix is in
+/// Settings, System, Display, Advanced display.
+pub fn refresh_note(name: &str, hz_milli: u64, max: Option<u32>, w: u32, h: u32) -> Option<String> {
+    let max = max?;
+    let now = (hz_milli as f64 / 1000.0).round() as u32;
+    (max > now + 1).then(|| {
+        format!("{name}: runs at {now} Hz, but offers {max} Hz at {w}x{h}; pick {max} Hz in Settings, System, Display, Advanced display")
+    })
+}
+
 /// His acceptance for v1.4 in one line: the displays other than the main one (the one at 0,0) never go black on Alt+Tab.
 /// The signal log can only show the black-out kind of flicker; a stutter without a signal change needs his recording.
 pub fn second_screens(d: &[Disp], log: &[(u128, Option<String>)]) -> String {
@@ -485,5 +496,13 @@ mod tests {
         // and back
         resize(&mut v, 0, 1920, 1080);
         assert_eq!((v[1].x, v[3].y), (1920, 1080));
+    }
+
+    #[test]
+    fn refresh_notes() {
+        assert!(refresh_note("D1", 59_940, Some(240), 2560, 1440).unwrap().contains("runs at 60 Hz, but offers 240 Hz at 2560x1440"));
+        assert_eq!(refresh_note("D1", 239_970, Some(240), 2560, 1440), None);
+        assert_eq!(refresh_note("D1", 60_000, Some(61), 1920, 1080), None);
+        assert_eq!(refresh_note("D1", 60_000, None, 1920, 1080), None);
     }
 }
