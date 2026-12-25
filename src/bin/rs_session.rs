@@ -473,6 +473,10 @@ mod win {
                     return 1;
                 }
                 println!("{} file(s) in {}: {}", names.len(), out.display(), names.join(", "));
+                // alpha.233: what the zip holds, so it is clear before it is sent
+                println!(
+                    "it holds program, service and task names, sign-in programs with their command lines, display settings and the measured numbers; no documents, passwords or browsing data"
+                );
                 0
             }
             Some("restore") => {
