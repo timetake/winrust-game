@@ -71,6 +71,72 @@ mod win {
         Ok(t.elapsed().as_millis())
     }
 
+    /// The configuration with the primary desktop at w x h (the others moved to stay next to it) and the GPU scaling it
+    /// to the monitor's own mode: stretched, or 4:3 kept with bars. Returns which other displays moved.
+    fn sized(before: &Config, p: usize, w: u32, h: u32, keep: bool) -> (Config, Vec<usize>) {
+        let mut c = before.clone();
+        let idx: Vec<usize> = c.0.iter().map(src_idx).collect();
+        let mut views: Vec<View> = idx
+            .iter()
+            .map(|&j| {
+                let s = unsafe { c.1[j].Anonymous.sourceMode };
+                View { x: s.position.x, y: s.position.y, w: s.width, h: s.height }
+            })
+            .collect();
+        let moved = resize(&mut views, p, w, h);
+        for (k, &j) in idx.iter().enumerate() {
+            let s = unsafe { &mut c.1[j].Anonymous.sourceMode };
+            (s.position.x, s.position.y, s.width, s.height) = (views[k].x, views[k].y, views[k].w, views[k].h);
+        }
+        c.0[p].targetInfo.scaling = if keep { DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX } else { DISPLAYCONFIG_SCALING_STRETCHED };
+        (c, moved)
+    }
+
+    /// As `apply`, and Windows keeps it in its display database (SDC_SAVE_TO_DATABASE) for this set of monitors.
+    fn apply_saved((p, m): &Config) -> Result<(), String> {
+        let flags = SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_SAVE_TO_DATABASE;
+        match unsafe { SetDisplayConfig(p.len() as u32, p.as_ptr(), m.len() as u32, m.as_ptr(), flags) } {
+            0 => Ok(()),
+            r => Err(format!("SetDisplayConfig (save): error {r}")),
+        }
+    }
+
+    /// ROADMAP 9 (alpha.256): switches the main display to w x h the way most games do (ChangeDisplaySettingsEx with
+    /// CDS_FULLSCREEN, no scaling asked for, the same refresh rate), reads the scaling and the signal Windows chose,
+    /// then lets Windows put the desktop back. Microsoft's "Scaling the desktop image" page: with no scaling asked for
+    /// (DM_DISPLAYFIXEDOUTPUT not set, as DirectX 9 and DXGI_MODE_SCALING_UNSPECIFIED games do), the scaling comes from
+    /// Windows' database for the connected monitors when it has an entry, else the adapter's default.
+    fn try_switch(w: u32, h: u32) -> Result<(String, (u32, u32, u64)), String> {
+        use windows_sys::Win32::Graphics::Gdi::{
+            CDS_FULLSCREEN, ChangeDisplaySettingsExW, DISP_CHANGE_SUCCESSFUL, DM_DISPLAYFREQUENCY, DM_PELSHEIGHT, DM_PELSWIDTH,
+        };
+        let c = query()?;
+        let p = primary(&c).ok_or("no primary display")?;
+        let name: Vec<u16> = gdi_name(&c.0[p]).encode_utf16().chain([0]).collect();
+        let (_, _, hz) = signal(&c, p);
+        let mut dm: DEVMODEW = unsafe { std::mem::zeroed() };
+        dm.dmSize = size_of::<DEVMODEW>() as u16;
+        dm.dmPelsWidth = w;
+        dm.dmPelsHeight = h;
+        dm.dmDisplayFrequency = ((hz + 500) / 1000) as u32;
+        dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
+        let r = unsafe { ChangeDisplaySettingsExW(name.as_ptr(), &dm, std::ptr::null_mut(), CDS_FULLSCREEN, std::ptr::null()) };
+        if r != DISP_CHANGE_SUCCESSFUL {
+            return Err(format!("{w}x{h} at {} Hz: the display does not take it (ChangeDisplaySettingsEx {r})", dm.dmDisplayFrequency));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let now = query()?;
+        let q = primary(&now).ok_or("no primary display")?;
+        let got = (scaling(now.0[q].targetInfo.scaling).to_owned(), signal(&now, q));
+        unsafe { ChangeDisplaySettingsExW(name.as_ptr(), std::ptr::null(), std::ptr::null_mut(), 0, std::ptr::null()) };
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        Ok(got)
+    }
+
+    fn prepared() -> PathBuf {
+        saved().with_file_name("display-prepared.txt")
+    }
+
     fn src_idx(p: &DISPLAYCONFIG_PATH_INFO) -> usize {
         unsafe { p.sourceInfo.Anonymous.modeInfoIdx as usize }
     }
@@ -714,25 +780,10 @@ mod win {
                 if !saved().exists() {
                     save(&before)?; // keep the first original if set runs twice
                 }
-                let mut c = before.clone();
-                let idx: Vec<usize> = c.0.iter().map(src_idx).collect();
-                let mut views: Vec<View> = idx
-                    .iter()
-                    .map(|&j| {
-                        let s = unsafe { c.1[j].Anonymous.sourceMode };
-                        View { x: s.position.x, y: s.position.y, w: s.width, h: s.height }
-                    })
-                    .collect();
-                let moved = resize(&mut views, p, w, h);
-                for (k, &j) in idx.iter().enumerate() {
-                    let s = unsafe { &mut c.1[j].Anonymous.sourceMode };
-                    (s.position.x, s.position.y, s.width, s.height) = (views[k].x, views[k].y, views[k].w, views[k].h);
-                }
                 // --keep-aspect (alpha.107): the GPU keeps 4:3 and puts bars at the sides instead of stretching; the signal
                 // stays native either way, so Alt+Tab has no mode change in both
                 let keep = args.iter().any(|a| a == "--keep-aspect");
-                c.0[p].targetInfo.scaling =
-                    if keep { DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX } else { DISPLAYCONFIG_SCALING_STRETCHED };
+                let (c, moved) = sized(&before, p, w, h, keep);
                 let ms = apply(&c)?;
                 let after = query()?;
                 println!(
@@ -759,6 +810,83 @@ mod win {
                 }
                 return Ok(i32::from(!same));
             }
+            // ROADMAP 9 (alpha.256): what a game switching to w x h gets now: the scaling, and whether the signal to the
+            // monitor changes (a change is the screen going black, on Alt+Tab too). Changes the mode for about a second.
+            Some("try") => {
+                let (w, h) = args.get(1).and_then(|s| parse_size(s)).ok_or("usage: rs-display try 1280x960")?;
+                let before = query()?;
+                let p = primary(&before).ok_or("no primary display")?;
+                let (sw, sh, shz) = signal(&before, p);
+                let (sc, (gw, gh, ghz)) = try_switch(w, h)?;
+                let same = (sw, sh, shz) == (gw, gh, ghz);
+                println!(
+                    "a game at {w}x{h} gets: scaling {sc}, signal {gw}x{gh} @ {}.{:03} Hz ({}); desktop back: {}",
+                    ghz / 1000,
+                    ghz % 1000,
+                    if same {
+                        "unchanged: Alt+Tab need not blank the screen".to_owned()
+                    } else {
+                        format!("changed from {sw}x{sh} @ {}.{:03} Hz: the screen blanks", shz / 1000, shz % 1000)
+                    },
+                    if compare(&before, &query()?) { "yes" } else { "no" }
+                );
+                return Ok(i32::from(!same));
+            }
+            // ROADMAP 9 (alpha.256): the desktop stays at its own size, and a game that switches to w x h is stretched by
+            // the GPU with the signal unchanged, so Alt+Tab goes back to the full-size desktop. Windows keeps the scaling
+            // per configuration in its database: this stores w x h stretched (or --keep-aspect) there, then the desktop
+            // as it was. Three mode changes now; `rs-display unprepare` puts the old scaling back. Whether the GPU driver
+            // follows it for a game needs a physical-machine check: `rs-display try` shows it.
+            Some("prepare") => {
+                let (w, h) = args.get(1).and_then(|s| parse_size(s)).ok_or("usage: rs-display prepare 1280x960 [--keep-aspect]")?;
+                let keep = args.iter().any(|a| a == "--keep-aspect");
+                let before = query()?;
+                let p = primary(&before).ok_or("no primary display")?;
+                let (old, _) = try_switch(w, h)?;
+                let (c, _) = sized(&before, p, w, h, keep);
+                apply_saved(&c)?;
+                apply_saved(&before)?;
+                if !prepared().exists() {
+                    let _ = std::fs::create_dir_all(saved().parent().unwrap());
+                    std::fs::write(prepared(), format!("{w}x{h} {old}")).map_err(|e| e.to_string())?;
+                }
+                let (sc, (gw, gh, ghz)) = try_switch(w, h)?;
+                let (sw, sh, shz) = signal(&query()?, p);
+                println!(
+                    "prepared {w}x{h} ({}): a game there now gets scaling {sc} (was {old}), signal {}; desktop {}",
+                    if keep { "aspect kept" } else { "stretched" },
+                    if (gw, gh, ghz) == (sw, sh, shz) {
+                        "unchanged".to_owned()
+                    } else {
+                        format!("{gw}x{gh} @ {}.{:03} Hz (changes)", ghz / 1000, ghz % 1000)
+                    },
+                    if compare(&before, &query()?) { "as before" } else { "changed" }
+                );
+                return Ok(0);
+            }
+            Some("unprepare") => {
+                let t = std::fs::read_to_string(prepared()).map_err(|_| "nothing prepared".to_owned())?;
+                let (size, old) = t.split_once(' ').ok_or("display-prepared.txt: unreadable")?;
+                let (w, h) = parse_size(size).ok_or("display-prepared.txt: unreadable")?;
+                let before = query()?;
+                let p = primary(&before).ok_or("no primary display")?;
+                let (mut c, _) = sized(&before, p, w, h, false);
+                c.0[p].targetInfo.scaling = match old {
+                    "stretched" => DISPLAYCONFIG_SCALING_STRETCHED,
+                    "centered" => DISPLAYCONFIG_SCALING_CENTERED,
+                    "keep aspect" => DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX,
+                    "identity" => DISPLAYCONFIG_SCALING_IDENTITY,
+                    _ => DISPLAYCONFIG_SCALING_PREFERRED,
+                };
+                apply_saved(&c)?;
+                apply_saved(&before)?;
+                let _ = std::fs::remove_file(prepared());
+                println!(
+                    "unprepared {w}x{h}: scaling back to {old}; desktop {}",
+                    if compare(&before, &query()?) { "as before" } else { "changed" }
+                );
+                return Ok(0);
+            }
             Some("restore") => {
                 let before = query()?;
                 let orig = load()?;
@@ -780,7 +908,9 @@ mod win {
                 compare(&before, &query()?);
             }
             _ => {
-                eprintln!("usage: rs-display status | modes | set <width>x<height> [--keep-aspect] | restore | watch [--secs N]");
+                eprintln!(
+                    "usage: rs-display status | modes | set <width>x<height> [--keep-aspect] | restore | try <WxH> | prepare <WxH> [--keep-aspect] | unprepare | watch [--secs N]"
+                );
                 return Ok(2);
             }
         }

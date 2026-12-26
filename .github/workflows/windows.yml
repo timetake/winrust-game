@@ -473,6 +473,17 @@ jobs:
           if (Select-String -Quiet 'panicked' pipe-err.txt) { Get-Content pipe-err.txt; throw 'rs-display status: panic on a closed pipe (alpha.248)' }
           & $d restore
           if ("$(& $d status)" -ne "$s0") { throw 'display configuration differs after restore (keep-aspect)' }
+          # alpha.256 (ROADMAP 9): what a game switching to the 4:3 size gets, and prepare/unprepare keeping the desktop at
+          # its own size (functional check only: the VM's basic adapter changes the signal; his GPU is what counts)
+          $tr = & $d try $size
+          if ($LASTEXITCODE -gt 1 -or -not ($tr | Select-String "^a game at $size gets: scaling \S+.*, signal \d+x\d+ @ .*; desktop back: yes$")) { $tr; throw 'rs-display try' }
+          $pp = & $d prepare $size
+          if ($LASTEXITCODE -or -not ($pp | Select-String "^prepared $size \(stretched\): a game there now gets scaling \S+.* \(was \S+.*\), signal .*; desktop as before$")) { $pp; throw 'rs-display prepare' }
+          if ("$(& $d status)" -ne "$s0") { throw 'desktop changed after prepare' }
+          $up = & $d unprepare
+          if ($LASTEXITCODE -or -not ($up | Select-String "^unprepared $size\: scaling back to .*; desktop as before$")) { $up; throw 'rs-display unprepare' }
+          if ("$(& $d status)" -ne "$s0") { throw 'display configuration differs after unprepare' }
+          Add-Content $env:GITHUB_STEP_SUMMARY "rs-display try / prepare on the CI VM (basic adapter, functional check only): $tr / $pp"
           # alpha.107 switchtest.cmd: the three parts with 2 s watches, no key presses (stdin empty), then the report
           Copy-Item tools\switchtest.cmd target\release\
           $o = cmd /c "target\release\switchtest.cmd $size 2 < nul" 2>&1

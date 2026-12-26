@@ -55,6 +55,16 @@ rs-session、rs-replay、rs-env、rs-vhd、WinRust 的 plugin-launcher.exe（CI 
 在套件文件夹里运行 `switchtest`（不需要管理员），手机同时拍主屏和副屏。它分三段（对照、拉伸、保持比例），每段提示你进游戏
 Alt+Tab 5 次，最后自动还原，写 `switch-report.zip`。详细说明见 [display-test.md](display-test.md) 的 E 节。
 
+## 4:3 游戏、桌面保持原生分辨率（alpha.256，可选，两分钟）
+
+想要的是：游戏里 4:3 拉伸，Alt+Tab 出来桌面还是原来的大小，显示器信号不变（主屏和副屏都不黑）。
+
+1. `rs-display try 1280x960`：像游戏那样切到 1280x960 一秒再切回，告诉你现在游戏会拿到什么缩放、信号变不变。只改一秒，自动回来。
+2. `rs-display prepare 1280x960`：在 Windows 的显示数据库里记下“1280x960 由显卡拉伸”，桌面回到原来大小（会黑屏三次）。打印的那行说游戏现在拿到什么、信号变不变。
+3. 再进游戏试 Alt+Tab，录屏。要撤销：`rs-display unprepare`。
+
+这是按微软“Scaling the desktop image”页面写的（游戏不指定缩放时用数据库里的值），显卡驱动听不听要你的机器上看。和 `rs-display set` 二选一：set 是整局把桌面也设成 1280x960。
+
 ## 只有半小时：最先做这 5 步（alpha.40）
 
 都在套件文件夹里开终端，管理员只有第 1、5 步需要。做完发我两个 zip 和手机录像。

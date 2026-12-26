@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.256 (2026-12-26)
+
+- 路线图第 9 项：游戏 4:3、桌面保持原生分辨率。`rs-display try 1280x960` 像游戏那样（ChangeDisplaySettingsEx、CDS_FULLSCREEN、不指定缩放、同刷新率）切过去一秒再回来，报告游戏拿到的缩放和信号变没变。`rs-display prepare 1280x960 [--keep-aspect]` 把“这个分辨率由显卡拉伸”存进 Windows 的显示数据库（SDC_SAVE_TO_DATABASE），再把桌面按原样存回去；`unprepare` 放回原来的缩放。依据：微软“Scaling the desktop image”页面，游戏不指定缩放时 Windows 用数据库里这组显示器的值。CI 只检查命令能跑、桌面复原（虚拟机的基本显卡会改信号）；显卡驱动是否照做需实体机检查（physical-tests.md 新增一节）。
+
 ## 2.0.0-alpha.255 (2026-12-26)
 
 - `rs-env changes`（路线图第 7 项）：WinRust Game 能做的每一处改动，按四类列出：禁用（服务、计划任务、策略，东西还在）、卸载（镜像里的预装应用，商店能装回）、关闭（可选功能，文件留着）、彻底移除（按需功能，加回要重新下载），每项写由谁改、怎么恢复。docs/what-changes.md 是同一张表，测试和 CI 检查两者一致，也放进了工具包。只打印，不改任何东西。
