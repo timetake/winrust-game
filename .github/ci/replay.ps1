@@ -173,6 +173,22 @@ try {
   # by ~60 MB at about 3.5 min and stayed there in this run, and not in a 5 min run without sound (alpha.30)
   $results += Test-Len '5m' 300 320 'on'
   $results += Test-Len '2m' 120 150 'off'
+  # 2026-12-26 (ROADMAP 11): --res records at a smaller height, the same shape, scaled by the encoder's colour
+  # converter; the file must come out at that size and still save and play
+  $cw, $chh = [int[]]($results[0].size -split 'x')
+  $rh = [int]($chh * 3 / 4) -band -bnot 1
+  $want = "$(([int][math]::Floor(($cw * $rh + [math]::Floor($chh / 2)) / $chh)) -band -bnot 1)x$rh"
+  $rp = Start-Process $exe -ArgumentList 'run', '--len', '30s', '--sound', 'off', '--res', $rh, '--dir', "`"$dir`"" -PassThru -NoNewWindow -RedirectStandardOutput replay-res.txt -RedirectStandardError replay-res.err
+  Start-Sleep 25
+  $rs = & $exe save
+  if ($LASTEXITCODE -or "$rs" -notmatch '^(.+\.mp4) \(') { Get-Content replay-res.txt, replay-res.err | Write-Host; throw "save with --res $rh failed: $rs" }
+  $rpr = Probe $Matches[1]
+  & $exe stop | Out-Null
+  $null = $rp.WaitForExit(60000)
+  Get-Content replay-res.txt | Write-Host
+  if ($rpr.size -ne $want -or [int]$rpr.frames -lt 10) { throw "--res ${rh}: recorded $($rpr.size) with $($rpr.frames) frames, expected $want" }
+  $resLine = "--res ${rh}: screen $($results[0].size), recorded $($rpr.size), $($rpr.frames) frames, $($rpr.seconds) s ($((Get-Content replay-res.txt | Select-String 'transforms|encoder' | Select-Object -First 1)))"
+  Write-Host $resLine
 } finally {
   Stop-Process -Id $anim.Id -Force -ErrorAction SilentlyContinue
 }
@@ -196,4 +212,5 @@ $md = "### rs-replay on the CI VM (software encoder, not a performance result)`n
 $md += "| length | sound | saved s | sound s | peak | frames | key frames | size | save ms | closing ms | joining ms | side by side ms | joining MB/s | target | file MB | WS MB | peak WS MB | private MB | threads | CPU % | ring files | ring MB |`n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`n"
 foreach ($r in $results) { $md += "| $($r.len) | $($r.sound) | $($r.seconds) | $($r.audio_s) | $($r.audio_peak) | $($r.frames) | $($r.keyframes) | $($r.size) | $($r.save_ms) | $($r.save_close_ms) | $($r.save_join_ms) | $($r.save_overlap_ms) | $($r.join_mbps) | $($r.save_target) | $($r.file_mb) | $($r.ws_mb) | $($r.peak_ws_mb) | $($r.private_mb) | $($r.threads) | $($r.cpu_pct) | $($r.ring_files) | $($r.ring_mb) |`n" }
 foreach ($r in $results) { $md += "`nscreenshot during the $($r.len) run (alpha.173): $($r.shot)" }
+$md += "`n`noutput resolution (functional check only): $resLine"
 Add-Content $env:GITHUB_STEP_SUMMARY $md

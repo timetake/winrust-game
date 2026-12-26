@@ -1,6 +1,6 @@
 //! rs-replay: keeps the last 30 s to 5 min of the primary screen and saves it to an MP4 on a hotkey.
 //!
-//! `rs-replay run [--len 2m] [--fps 60] [--mbps 20] [--dir <folder>] [--hotkey ctrl+alt+f10] [--sound off]`
+//! `rs-replay run [--len 2m] [--fps 60] [--mbps 20] [--res 720|1080|1440|native] [--dir <folder>] [--hotkey ctrl+alt+f10] [--sound off]`
 //!   (`--sound tone` records a 440 Hz test tone instead of the output: checks the sound path on a PC without sound)
 //! `rs-replay save [30s]`   save now (same as the hotkey); prints the file. With a length, only that much of the end
 //!   (at most the --len it runs with): keep 5 min, save 30 s when that is enough
@@ -173,7 +173,7 @@ mod win {
             },
             _ => {
                 eprintln!(
-                    "usage: rs-replay run [--len 30s..5m] [--fps N] [--mbps N] [--dir D] [--hotkey K] [--shot-hotkey K] [--sound off] | save | shot | stop | probe <file> | tidy --keep 20g [--dir D] [--yes]"
+                    "usage: rs-replay run [--len 30s..5m] [--fps N] [--mbps N] [--res 720|1080|native] [--dir D] [--hotkey K] [--shot-hotkey K] [--sound off] | save | shot | stop | probe <file> | tidy --keep 20g [--dir D] [--yes]"
                 );
                 2
             }
@@ -295,6 +295,7 @@ mod win {
         len: u64,
         fps: u32,
         mbps: u32,
+        res: Option<u32>, // --res: output height; None = as captured
         dir: PathBuf,
         hotkey: (u32, u32),
         shot_key: (u32, u32),
@@ -308,6 +309,7 @@ mod win {
             len: 120,
             fps: 60,
             mbps: 20,
+            res: None,
             dir: videos,
             hotkey: parse_hotkey("ctrl+alt+f10")?,
             shot_key: parse_hotkey("ctrl+alt+f11")?,
@@ -321,6 +323,7 @@ mod win {
                 "--len" => o.len = parse_len(v)?,
                 "--fps" => o.fps = v.parse().ok().filter(|f| (10..=240).contains(f)).ok_or("--fps: 10 to 240")?,
                 "--mbps" => o.mbps = v.parse().ok().filter(|m| (2..=200).contains(m)).ok_or("--mbps: 2 to 200")?,
+                "--res" => o.res = winrust_game::replay::parse_res(v)?,
                 "--dir" => o.dir = PathBuf::from(v),
                 "--hotkey" => o.hotkey = parse_hotkey(v)?,
                 "--shot-hotkey" => o.shot_key = parse_hotkey(v)?,
@@ -585,7 +588,10 @@ mod win {
                 attrs.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, m)?;
             }
             let w = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None, &attrs)?;
-            let s = w.AddStream(&video_type(&MFVideoFormat_H264, cap.size, o.fps, Some(o.mbps * 1_000_000))?)?;
+            // a smaller --res: the encoder's own colour converter scales on the GPU (the Video Processor MFT on the
+            // D3D manager above), no copy through system memory
+            let out = winrust_game::replay::out_size(cap.size, o.res);
+            let s = w.AddStream(&video_type(&MFVideoFormat_H264, out, o.fps, Some(o.mbps * 1_000_000))?)?;
             w.SetInputMediaType(s, &video_type(&MFVideoFormat_RGB32, cap.size, o.fps, None)?, None)?;
             let mut audio = None;
             if o.sound {
@@ -1389,10 +1395,11 @@ mod win {
         let mut want_shot = false;
         let (mut cost, mut restarts, began, mut mem, mut gpu) = (Hist::default(), 0u32, Instant::now(), vec![], None::<u64>);
         println!(
-            "rs-replay: keeping the last {} s at up to {} fps, {} Mbit/s; save with `rs-replay save`{}",
+            "rs-replay: keeping the last {} s at up to {} fps, {} Mbit/s, {}; save with `rs-replay save`{}",
             o.len,
             o.fps,
             o.mbps,
+            o.res.map_or("at the screen's size".to_owned(), |h| format!("{h} lines high (smaller screens as they are)")),
             if hotkey { " or the hotkey" } else { "" }
         );
         println!(
@@ -1435,7 +1442,15 @@ mod win {
                 match open() {
                     Ok(c) => {
                         restarts += 1;
-                        println!("capture: {}x{}, frames stay on the GPU: {}", c.size.0, c.size.1, c.manager.is_some());
+                        let rec = winrust_game::replay::out_size(c.size, o.res);
+                        println!(
+                            "capture: {}x{}, recorded at {}x{}, frames stay on the GPU: {}",
+                            c.size.0,
+                            c.size.1,
+                            rec.0,
+                            rec.1,
+                            c.manager.is_some()
+                        );
                         cap = Some(c);
                         last_tex = None;
                         announced = false;
@@ -1518,7 +1533,7 @@ mod win {
                             );
                             announced = true;
                         }
-                        let seg = Seg { index, start: t, end: t, size: c.size };
+                        let seg = Seg { index, start: t, end: t, size: winrust_game::replay::out_size(c.size, o.res) };
                         enc = Some(Enc { w, seg, path, audio, audio_frames: 0, keys, last_key: t, sampled: false });
                         index += 1;
                     }

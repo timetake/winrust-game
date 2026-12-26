@@ -195,7 +195,9 @@ jobs:
           if ($LASTEXITCODE) { throw "rs-bench all exited with $LASTEXITCODE" }
           foreach ($f in 'drivers', 'services', 'startup', 'boot', 'idle') { $null = Get-Content "allres\$f.json" -Raw | ConvertFrom-Json }
           # v1.2 services: the running count must match Windows' own, and a svchost service must name its DLL, not svchost.exe
-          $sj = Get-Content allres\services.json -Raw | ConvertFrom-Json
+          # read again next to Windows' own count: `all` takes half a minute and services start and stop meanwhile (12-26)
+          & $b services --out svc-now.json | Out-Null
+          $sj = Get-Content svc-now.json -Raw | ConvertFrom-Json
           $srun = @(Get-CimInstance Win32_Service -Filter "State='Running'").Count
           if ([math]::Abs($sj.running - $srun) -gt 3) { throw "rs-bench services: $($sj.running) running, Windows says $srun" }
           $rpc = $sj.services | Where-Object name -eq 'RpcSs'
@@ -406,7 +408,12 @@ jobs:
           $diff = Compare-Object ($before -split "`n") ((Modes) -split "`n")
           if ($diff) { $diff | Format-Table | Out-String | Write-Host; throw 'start modes differ after restore' }
           $tdiff = Compare-Object ($tasks0 -split "`n") ((TaskStates) -split "`n")
-          if ($tdiff) { $tdiff | Format-Table | Out-String | Write-Host; throw 'task states differ after restore' }
+          # only the tasks rs-tune turned off must come back; Windows turns some on and off by itself meanwhile
+          # (12-26: \Microsoft\Windows\Printing\PrintJobCleanupTask, which rs-tune never touched)
+          $mine = $offTasks | ForEach-Object { ($_ -split '=')[0] }
+          $bad = $tdiff | Where-Object { $mine -contains (($_.InputObject -split '=')[0]) }
+          if ($bad) { $tdiff | Format-Table | Out-String | Write-Host; throw 'task states differ after restore' }
+          if ($tdiff) { Write-Host "changed by Windows during the run, not by rs-tune: $(($tdiff | ForEach-Object InputObject) -join ', ')" }
           if ((Pols) -ne $pols0) { Pols; throw 'policies differ after restore' }
           foreach ($f in 'game-tune.txt', 'game-tune-tasks.txt') {
             if (Test-Path "$env:ProgramFiles\WinRust Game\journal\$f") { throw "$f left behind after restore" }

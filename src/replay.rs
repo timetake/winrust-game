@@ -28,6 +28,32 @@ pub fn parse_len(s: &str) -> Result<u64, String> {
     if (MIN_LEN..=MAX_LEN).contains(&total) { Ok(total) } else { Err(format!("length {total} s: must be 30 s to 5 min")) }
 }
 
+/// `--res`: "native", or the output height ("720", "720p", 360 to 2160). None = the captured size.
+pub fn parse_res(s: &str) -> Result<Option<u32>, String> {
+    let t = s.trim().to_ascii_lowercase();
+    if t == "native" {
+        return Ok(None);
+    }
+    t.trim_end_matches('p')
+        .parse::<u32>()
+        .ok()
+        .filter(|h| (360..=2160).contains(h))
+        .map(Some)
+        .ok_or_else(|| format!("--res {s}: native, or a height from 360 to 2160 (720, 1080, 1440)"))
+}
+
+/// The recorded size for a captured size and `--res`: the same shape at that height, never larger than captured
+/// (a 4:3 stretched 1280x960 desktop at 720 gives 960x720), both sides even (H.264 needs that).
+pub fn out_size(cap: (u32, u32), height: Option<u32>) -> (u32, u32) {
+    match height {
+        Some(h) if h < cap.1 && cap.1 > 0 => {
+            let w = (u64::from(cap.0) * u64::from(h) + u64::from(cap.1) / 2) / u64::from(cap.1);
+            ((w as u32) & !1, h & !1)
+        }
+        _ => cap,
+    }
+}
+
 /// Finished segments kept on disk for a replay of `len` seconds: enough to cover it from any point in the segment
 /// being written, plus one.
 pub fn keep(len: u64) -> usize {
@@ -491,5 +517,24 @@ mod space_tests {
         // 20 Mbit/s for 120 s: about 302 MB a save
         assert!(super::space_note(500_000_000, 20, 120).unwrap().starts_with("only 500 MB free, room for 1 save(s) of about 302 MB each"));
         assert_eq!(super::space_note(10_000_000_000, 20, 120), None);
+    }
+}
+
+#[cfg(test)]
+mod res_tests {
+    use super::{out_size, parse_res};
+    #[test]
+    fn res() {
+        assert_eq!(parse_res("native"), Ok(None));
+        assert_eq!(parse_res("720p"), Ok(Some(720)));
+        assert_eq!(parse_res("1080"), Ok(Some(1080)));
+        assert!(parse_res("100").is_err() && parse_res("x").is_err());
+        assert_eq!(out_size((1280, 960), Some(720)), (960, 720));
+        assert_eq!(out_size((2560, 1440), Some(1080)), (1920, 1080));
+        assert_eq!(out_size((1920, 1080), Some(1080)), (1920, 1080));
+        assert_eq!(out_size((1920, 1080), Some(1440)), (1920, 1080));
+        assert_eq!(out_size((1024, 768), Some(600)), (800, 600));
+        assert_eq!(out_size((1366, 768), Some(720)), (1280, 720));
+        assert_eq!(out_size((1920, 1080), None), (1920, 1080));
     }
 }
