@@ -1274,8 +1274,14 @@ mod win {
                     }
                 }
                 let g = winrust_game::vhd::feature_parents(&mums);
+                let pk = winrust_game::vhd::packages(&mums);
                 let under = g.values().filter(|p| !p.is_empty()).count();
                 println!("{} optional features in {} manifests under {dir}; {under} sit under another feature", g.len(), mums.len());
+                println!(
+                    "{} packages; {} sit under another package",
+                    pk.parents.len(),
+                    pk.parents.values().filter(|p| !p.is_empty()).count()
+                );
                 let pick = args.iter().position(|a| a == "--feature").and_then(|i| args.get(i + 1));
                 let names: Vec<String> = match pick {
                     Some(f) => vec![f.clone()],
@@ -1285,8 +1291,12 @@ mod win {
                 for f in names {
                     let parents: Vec<&str> = g.get(&f).map(|p| p.iter().map(String::as_str).collect()).unwrap_or_default();
                     let kids = winrust_game::vhd::feature_children(&g, &f);
+                    let pkg = pk.feature_in.get(&f).map_or(String::new(), |n| {
+                        let up: Vec<&str> = pk.parents.get(n).map(|s| s.iter().map(String::as_str).collect()).unwrap_or_default();
+                        format!("; in package {n}{}", if up.is_empty() { String::new() } else { format!(" (under {})", up.join(", ")) })
+                    });
                     println!(
-                        "{f}: {}; under it: {}",
+                        "{f}: {}; under it: {}{pkg}",
                         if !g.contains_key(&f) {
                             "not in this image".to_owned()
                         } else if parents.is_empty() {

@@ -7,9 +7,10 @@ $vhd = (Resolve-Path target\release\rs-vhd.exe).Path
 $fe = & $vhd features
 if ($LASTEXITCODE -or "$($fe[0])" -notmatch '^(\d+) optional features in (\d+) manifests under .*; (\d+) sit under another feature$' -or [int]$Matches[1] -lt 100 -or [int]$Matches[3] -lt 10) { $fe; throw 'rs-vhd features' }
 $fe | Write-Host
+if ("$($fe[1])" -notmatch '^(\d+) packages; (\d+) sit under another package$' -or [int]$Matches[1] -lt 100 -or [int]$Matches[2] -lt 10) { throw 'rs-vhd features: package line (alpha.258)' }
 $fa = & $vhd features --all
 $deep = @($fa | Select-String '; under it: (\d+) ' | Sort-Object { -[int]$_.Matches[0].Groups[1].Value } | Select-Object -First 5 | ForEach-Object { ($_.Line -split ':')[0] + ' (' + $_.Matches[0].Groups[1].Value + ')' })
-Add-Content $env:GITHUB_STEP_SUMMARY "rs-vhd features on the CI runner (Windows Server, not Windows 11; read-only): $($fe[0]). Most features under one: $($deep -join ', ')"
+Add-Content $env:GITHUB_STEP_SUMMARY "rs-vhd features on the CI runner (Windows Server, not Windows 11; read-only): $($fe[0]); $($fe[1]). Most features under one: $($deep -join ', ')"
 $rsvhdCopy = "$PWD\vhd-fake-launcher.exe" # stands in for WinRust's plugin-launcher.exe (--setup only copies it)
 Copy-Item $vhd $rsvhdCopy
 $record = "$env:ProgramFiles\WinRust Game\journal\game-vhd.txt"

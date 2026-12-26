@@ -657,6 +657,44 @@ pub fn feature_parents(mums: &[String]) -> std::collections::BTreeMap<String, st
     out
 }
 
+/// ROADMAP 3 (alpha.258): servicing packages and the packages they sit under (`<parent>` right inside `<package>`,
+/// outside any `<update>`), and which package each optional feature is in. Language-pack copies (`~en-US~` and the
+/// like) are folded into their neutral package: they carry the same name.
+pub struct Packages {
+    pub parents: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    pub feature_in: std::collections::BTreeMap<String, String>,
+}
+
+pub fn packages(mums: &[String]) -> Packages {
+    let ident = |t: &str| -> Option<String> {
+        let i = t.find("<assemblyIdentity ")?;
+        let tag = &t[i..i + t[i..].find('>')?];
+        let k = tag.find("name=\"")? + 6;
+        Some(tag[k..].split('"').next()?.to_owned())
+    };
+    let mut p = Packages { parents: Default::default(), feature_in: Default::default() };
+    for m in mums {
+        let Some(name) = ident(m) else { continue };
+        let e = p.parents.entry(name.clone()).or_default();
+        // the package's own parents: everything before its first <update>
+        let head = &m[..m.find("<update ").unwrap_or(m.len())];
+        let mut b = head;
+        while let Some(j) = b.find("<parent") {
+            b = &b[j..];
+            if let Some(n) = ident(&b[..b.find("</parent>").unwrap_or(b.len())])
+                && n != name
+            {
+                e.insert(n);
+            }
+            b = &b[7..];
+        }
+        for f in feature_parents(std::slice::from_ref(m)).into_keys() {
+            p.feature_in.entry(f).or_insert_with(|| name.clone());
+        }
+    }
+    p
+}
+
 /// The features under `f`, directly or further down: what turning `f` off also turns off.
 pub fn feature_children(g: &std::collections::BTreeMap<String, std::collections::BTreeSet<String>>, f: &str) -> Vec<String> {
     let (mut out, mut todo) = (std::collections::BTreeSet::new(), vec![f.to_owned()]);
@@ -686,5 +724,13 @@ mod feature_tests {
         assert!(!g.contains_key("hidden1"));
         assert_eq!(super::feature_children(&g, "IIS-WebServerRole"), ["IIS-HttpLogging", "IIS-WebServer"]);
         assert!(super::feature_children(&g, "IIS-HttpLogging").is_empty());
+        let p = super::packages(&[
+            format!(r#"<assembly><assemblyIdentity name="IIS-Pkg" version="1"/>{}"#, &a[a.find("<package").unwrap()..]),
+            r#"<assembly><assemblyIdentity name="P"/><package><parent><assemblyIdentity name="Foundation"/></parent></package></assembly>"#
+                .into(),
+        ]);
+        assert_eq!(p.parents["IIS-Pkg"].iter().collect::<Vec<_>>(), ["P"]);
+        assert_eq!(p.parents["P"].iter().collect::<Vec<_>>(), ["Foundation"]);
+        assert_eq!(p.feature_in["IIS-WebServer"], "IIS-Pkg");
     }
 }
