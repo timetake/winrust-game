@@ -1,0 +1,23 @@
+# ROADMAP 3 (2026-12-26): probe what the servicing manifests (C:\Windows\servicing\Packages\*.mum) say about how optional
+# features hang together, before building a dependency graph from them. Read-only; manual.
+name: mum-probe
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/mum-probe.yml']
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          $mums = Get-ChildItem C:\Windows\servicing\Packages -Filter *.mum
+          "mum files: $($mums.Count)"
+          $withParent = $mums | Where-Object { Select-String -Path $_.FullName -Pattern '<parent ' -Quiet }
+          "with <parent>: $(@($withParent).Count)"
+          foreach ($f in @($withParent | Select-Object -First 3)) { "== $($f.Name)"; (Get-Content $f.FullName -Raw) -replace '\s+', ' ' | ForEach-Object { $_.Substring(0, [Math]::Min(2500, $_.Length)) } }
+          "== features in DISM and one with a parent:"
+          $hv = $mums | Where-Object { Select-String -Path $_.FullName -Pattern 'update name="(IIS-WebServer|Microsoft-Hyper-V|NetFx4-AdvSrvs|SMB1Protocol-Client)"' -Quiet } | Select-Object -First 3
+          foreach ($f in $hv) { "== $($f.Name)"; (Get-Content $f.FullName -Raw) -replace '\s+', ' ' | ForEach-Object { $_.Substring(0, [Math]::Min(3000, $_.Length)) } }
+          "== element names used across all mum files:"
+          $mums | ForEach-Object { Select-String -Path $_.FullName -Pattern '<([a-zA-Z]+)[ >]' -AllMatches } | ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Group-Object | Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object { "$($_.Count) $($_.Name)" }
