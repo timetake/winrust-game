@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.255 (2026-12-26)
+
+- `rs-env changes`（路线图第 7 项）：WinRust Game 能做的每一处改动，按四类列出：禁用（服务、计划任务、策略，东西还在）、卸载（镜像里的预装应用，商店能装回）、关闭（可选功能，文件留着）、彻底移除（按需功能，加回要重新下载），每项写由谁改、怎么恢复。docs/what-changes.md 是同一张表，测试和 CI 检查两者一致，也放进了工具包。只打印，不改任何东西。
+
 ## 2.0.0-alpha.254 (2026-12-26)
 
 - `rs-display watch --picture`（路线图第 10 项）：Alt+Tab 量到主屏真正出现新画面，不只到程序到前台。用桌面复制（Desktop Duplication）只记每帧新画面的时间（LastPresentTime），不拿画面数据，不碰游戏；模式切换中断复制时每 20 ms 重开。每次 Alt+Tab 一行“picture back after N ms”，最后一行对照 METRICS 第 0 节的 ≤100 ms 写“met / not met”。默认不开：开着复制会不会改变全屏游戏的呈现方式，需实体机检查。CI 只检查它能记到画面（功能检查）。

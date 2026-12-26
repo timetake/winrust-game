@@ -4,6 +4,10 @@
 # CI VM numbers show the direction only; they are not performance results.
 $ErrorActionPreference = 'Stop'
 $rsenv = (Resolve-Path target\release\rs-env.exe).Path
+# alpha.255 (ROADMAP 7): rs-env changes prints exactly docs/what-changes.md (every change by kind, with its undo)
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ch = (& $rsenv changes | Out-String).Replace("`r", '').TrimEnd()
+if ($LASTEXITCODE -or $ch -ne (Get-Content -Raw -Encoding utf8 docs\what-changes.md).Replace("`r", '').TrimEnd()) { $ch | Select-Object -First 5; throw 'rs-env changes differs from docs/what-changes.md' }
 $bench = (Resolve-Path target\release\rs-bench.exe).Path
 $wr = (Resolve-Path winrust\target\release\plugin-launcher.exe).Path
 $winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'

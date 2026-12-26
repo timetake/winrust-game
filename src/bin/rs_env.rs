@@ -94,6 +94,8 @@ mod win {
         let yes = args.iter().any(|a| a == "--yes");
         match args.first().map(String::as_str) {
             Some("--version") => println!("rs-env {}", winrust_game::BUILD),
+            // alpha.255 (ROADMAP 7): every change rs-tune and rs-vhd can make, by kind, with how to undo it (prints only)
+            Some("changes") => print!("{}", winrust_game::changes::table_md()),
             Some("status") => {
                 let done = recorded()?;
                 if done.is_empty() {
@@ -257,7 +259,7 @@ mod win {
             }
             _ => {
                 eprintln!(
-                    "usage: rs-env status | install [safe|recommended|aggressive|none] [--search] [--no-measure] [--session <rs-session auto options, quoted>] [--winrust <exe>] [--yes] | restore [--yes] | firstlogon [tier] [--search] [--winrust <exe>]"
+                    "usage: rs-env status | changes | install [safe|recommended|aggressive|none] [--search] [--no-measure] [--session <rs-session auto options, quoted>] [--winrust <exe>] [--yes] | restore [--yes] | firstlogon [tier] [--search] [--winrust <exe>]"
                 );
                 return Ok(2);
             }

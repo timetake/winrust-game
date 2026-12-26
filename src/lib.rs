@@ -19,6 +19,7 @@ pub fn quiet_closed_pipe() {
 }
 
 pub mod bench;
+pub mod changes;
 pub mod display;
 pub mod env;
 #[cfg(windows)]
