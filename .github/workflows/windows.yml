@@ -876,7 +876,13 @@ jobs:
           git init -q -b screens
           git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screens for $env:GITHUB_SHA"
-          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" screens
+          # two runs on main at once can race for the branch ("cannot lock ref"); the newest wins, so try again a few times
+          foreach ($try in 1..4) {
+            git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" screens
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($try -eq 4) { throw 'screens branch: push failed 4 times' }
+            Start-Sleep (5 * $try)
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: rs-game
