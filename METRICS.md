@@ -11,7 +11,7 @@
 | 指标 | 绝对目标 | 怎么测 |
 |---|---|---|
 | 空闲内存（已用物理内存） | ≤ 2.5 GB | `rs-bench idle 60`，`ram_used_mb`，登录后静置 10 分钟 |
-| 独占全屏 Alt+Tab | ≤ 100 ms，量到画面真正出来（不只是程序到前台） | 现在 `rs-display watch` 只能量到前台，画面出来要录屏或新办法（ROADMAP P1-5） |
+| 独占全屏 Alt+Tab | ≤ 100 ms，量到画面真正出来（不只是程序到前台） | `rs-display watch --picture`（alpha.254）量到主屏第一张新画面；需实体机检查 |
 | 回放开着时平均 FPS 下降 | ≤ 2% | abtest，录 vs 不录，各 3 次 |
 | 即时回放 | 1080p 120 FPS 录得下来（不丢帧，编码跟得上） | `rs-replay run --fps 120` 加 history 的编码落后时间；输出分辨率选项待做（ROADMAP P1-3） |
 

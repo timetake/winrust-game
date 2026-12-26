@@ -124,6 +124,43 @@ pub fn verdict(names: &[String], log: &[(u128, Option<String>)]) -> Vec<String> 
     out
 }
 
+/// ROADMAP 10 (alpha.254): each Alt+Tab against the moments the main screen showed a new picture (Desktop Duplication's
+/// LastPresentTime, `rs-display watch --picture`): from letting go of Alt to the first new picture after another program
+/// came to the front. METRICS section 0: at most 100 ms.
+pub fn pictures(presses: &[u128], log: &[(u128, Option<String>)], pics: &[u128]) -> Vec<String> {
+    if presses.is_empty() {
+        return vec![];
+    }
+    let (mut got, mut out) = (vec![], vec![]);
+    for (i, &p) in presses.iter().enumerate() {
+        let end = presses.get(i + 1).copied().unwrap_or(u128::MAX).min(p + 3000);
+        let front = log.iter().find(|(t, l)| l.is_none() && *t >= p && *t < end).map(|(t, _)| *t);
+        let pic = front.and_then(|f| pics.iter().find(|&&t| t >= f && t < end)).map(|t| t - p);
+        got.extend(pic);
+        out.push(format!(
+            "Alt+Tab {}: {}",
+            i + 1,
+            match (front, pic) {
+                (None, _) => "no program came to the front, no picture timed".into(),
+                (Some(_), None) => "no new picture on the main screen within 3 s".into(),
+                (Some(_), Some(t)) => format!("picture back after {t} ms"),
+            }
+        ));
+    }
+    got.sort_unstable();
+    out.push(match got.last() {
+        None => "picture after Alt+Tab: none timed".into(),
+        Some(&max) => format!(
+            "picture after Alt+Tab: {} ms typical, {max} ms at most ({} of {}); target <= 100 ms: {}",
+            got[got.len() / 2],
+            got.len(),
+            presses.len(),
+            if max <= 100 && got.len() == presses.len() { "met" } else { "not met" }
+        ),
+    });
+    out
+}
+
 /// alpha.70: each Alt+Tab (the moment Alt was let go after Tab, when Windows switches) against the timeline of
 /// [`verdict`]: how long until another program came to the front, and until the displays stopped changing. Only switches
 /// up to the next Alt+Tab and at most 3 s later count. METRICS section 3 has no target for these yet (needs his baseline).
@@ -493,6 +530,19 @@ mod tests {
             hdr_changes(&names, &v(&[r"\\.\DISPLAY1"]), &v(&[r"\\.\DISPLAY2"])),
             v(&[r"\\.\DISPLAY1: HDR on -> off", r"\\.\DISPLAY2: HDR off -> on"])
         );
+    }
+
+    #[test]
+    fn picture_times() {
+        let log = vec![(1040, None), (5020, None)];
+        let out = pictures(&[1000, 5000, 9000], &log, &[900, 1030, 1075, 1200, 5090]);
+        assert_eq!(out[0], "Alt+Tab 1: picture back after 75 ms");
+        assert_eq!(out[1], "Alt+Tab 2: picture back after 90 ms");
+        assert_eq!(out[2], "Alt+Tab 3: no program came to the front, no picture timed");
+        assert_eq!(out[3], "picture after Alt+Tab: 90 ms typical, 90 ms at most (2 of 3); target <= 100 ms: not met");
+        let out = pictures(&[1000], &log, &[1050]);
+        assert_eq!(out[1], "picture after Alt+Tab: 50 ms typical, 50 ms at most (1 of 1); target <= 100 ms: met");
+        assert!(pictures(&[], &log, &[1]).is_empty());
     }
 
     #[test]

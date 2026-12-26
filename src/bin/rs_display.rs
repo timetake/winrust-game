@@ -37,7 +37,7 @@ mod win {
     use windows_sys::Win32::Devices::Display::*;
     use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
     use winrust_game::display::{
-        Disp, View, alt_tabs, aspect, changes, hdr_changes, main_refresh, parse_size, resize, second_screens, verdict,
+        Disp, View, alt_tabs, aspect, changes, hdr_changes, main_refresh, parse_size, pictures, resize, second_screens, verdict,
     };
 
     type Config = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
@@ -301,6 +301,89 @@ mod win {
     static SWITCHES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     /// The timeline for the verdict: `None` = a program came to the front.
     static LOG: std::sync::Mutex<Vec<(u128, Option<String>)>> = std::sync::Mutex::new(Vec::new());
+    // ROADMAP 10 (alpha.254): when the main screen showed a new picture, ms since T0 (`watch --picture`)
+    static PICS: std::sync::Mutex<Vec<u128>> = std::sync::Mutex::new(Vec::new());
+    static PICS_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// Watches the main screen with Desktop Duplication and notes the time of every new picture (LastPresentTime, on the
+    /// QPC clock that Instant also uses). It takes no frame data (releases each frame at once) and touches no program;
+    /// whether duplication itself changes how a fullscreen game presents needs a physical-machine check. A mode change
+    /// ends the duplication: it is started again every 20 ms until it works, and those gaps count as no picture.
+    fn picture_thread() -> std::thread::JoinHandle<String> {
+        std::thread::spawn(|| {
+            use windows::Win32::Foundation::HMODULE;
+            use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
+            use windows::Win32::Graphics::Direct3D11::*;
+            use windows::Win32::Graphics::Dxgi::*;
+            use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+            use windows::core::Interface;
+            let t0 = *T0.get_or_init(Instant::now);
+            let (mut q0, mut f) = (0i64, 0i64);
+            unsafe {
+                let _ = QueryPerformanceCounter(&mut q0);
+                let _ = QueryPerformanceFrequency(&mut f);
+            }
+            // QPC of T0: now minus the time since T0
+            let q0 = q0 - (t0.elapsed().as_nanos() as i64).saturating_mul(f) / 1_000_000_000;
+            let open = || -> windows::core::Result<(IDXGIOutput1, ID3D11Device)> {
+                unsafe {
+                    let fac: IDXGIFactory1 = CreateDXGIFactory1()?;
+                    let mut a = 0;
+                    while let Ok(adapter) = fac.EnumAdapters1(a) {
+                        a += 1;
+                        let mut o = 0;
+                        while let Ok(output) = adapter.EnumOutputs(o) {
+                            o += 1;
+                            let d = output.GetDesc()?;
+                            if d.DesktopCoordinates.left != 0 || d.DesktopCoordinates.top != 0 || !d.AttachedToDesktop.as_bool() {
+                                continue;
+                            }
+                            let mut dev = None;
+                            D3D11CreateDevice(
+                                &adapter,
+                                D3D_DRIVER_TYPE_UNKNOWN,
+                                HMODULE::default(),
+                                D3D11_CREATE_DEVICE_FLAG(0),
+                                None,
+                                D3D11_SDK_VERSION,
+                                Some(&mut dev),
+                                None,
+                                None,
+                            )?;
+                            return Ok((output.cast()?, dev.ok_or_else(|| windows::core::Error::from_hresult(DXGI_ERROR_NOT_FOUND))?));
+                        }
+                    }
+                    Err(DXGI_ERROR_NOT_FOUND.into())
+                }
+            };
+            let Ok((out, dev)) = open() else { return "picture: no main screen to watch (Desktop Duplication unavailable)".into() };
+            let (mut dup, mut lost) = (None::<IDXGIOutputDuplication>, 0u32);
+            while !PICS_STOP.load(std::sync::atomic::Ordering::Relaxed) {
+                let Some(d) = &dup else {
+                    match unsafe { out.DuplicateOutput(&dev) } {
+                        Ok(d) => dup = Some(d),
+                        Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+                    }
+                    continue;
+                };
+                let (mut info, mut res) = (DXGI_OUTDUPL_FRAME_INFO::default(), None);
+                match unsafe { d.AcquireNextFrame(100, &mut info, &mut res) } {
+                    Ok(()) => {
+                        if info.LastPresentTime != 0 && f > 0 {
+                            PICS.lock().unwrap().push(((info.LastPresentTime - q0).max(0) as u128) * 1000 / f as u128);
+                        }
+                        let _ = unsafe { d.ReleaseFrame() };
+                    }
+                    Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {}
+                    Err(_) => {
+                        lost += 1;
+                        dup = None;
+                    }
+                }
+            }
+            format!("picture: {} new pictures on the main screen, duplication restarted {lost} time(s)", PICS.lock().unwrap().len())
+        })
+    }
 
     /// alpha.70: one keyboard report from raw input (read only, the same way a key overlay does; nothing is sent or
     /// blocked). Only Alt and Tab are looked at and nothing about other keys is kept. Returns true when Alt was let go
@@ -385,7 +468,7 @@ mod win {
         LOG.lock().unwrap().push((t, None));
     }
 
-    fn watch(secs: Option<u32>, until: Option<PathBuf>) -> Result<i32, String> {
+    fn watch(secs: Option<u32>, until: Option<PathBuf>, picture: bool) -> Result<i32, String> {
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let mut last = displays(&query()?);
@@ -397,6 +480,7 @@ mod win {
             last.len(),
             secs.map_or(" (Ctrl+C ends)".into(), |s| format!(" ({s} s)"))
         ));
+        let pic = picture.then(picture_thread);
         let mut hdr = hdr_displays().unwrap_or_default();
         let mpo = overlay_displays().unwrap_or_default();
         for d in &last {
@@ -520,6 +604,11 @@ mod win {
             say("Alt+Tab: keyboard reports unavailable, presses not timed");
         }
         alt_tabs(&presses, &LOG.lock().unwrap()).iter().for_each(|l| say(l));
+        if let Some(p) = pic {
+            PICS_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
+            say(&p.join().unwrap_or_default());
+            pictures(&presses, &LOG.lock().unwrap(), &PICS.lock().unwrap()).iter().for_each(|l| say(l));
+        }
         say(&second_screens(&last, &LOG.lock().unwrap()));
         // alpha.224: whether the main screen was switched to a lower refresh rate (a game set to 60 Hz on a fast monitor)
         if let Some(l) = main_refresh(&last, &LOG.lock().unwrap()) {
@@ -597,7 +686,8 @@ mod win {
                 };
                 // alpha.152: --until-file f ends the watch once f exists (rs-session's stop signal for a child watch)
                 let until = args.iter().position(|a| a == "--until-file").and_then(|i| args.get(i + 1)).map(PathBuf::from);
-                return watch(secs, until);
+                // ROADMAP 10: --picture also times the first new picture on the main screen after each Alt+Tab
+                return watch(secs, until, args.iter().any(|a| a == "--picture"));
             }
             Some("modes") => {
                 let c = query()?;

@@ -439,7 +439,7 @@ jobs:
           if (-not ($s0 | Select-String '^tearing allowed \(variable refresh in windowed games\): (yes|no)$')) { $s0; throw 'rs-display status: tearing line (alpha.103)' }
           if (-not ($s0 | Select-String '^optimizations for windowed games: (on|off|default); Game Mode: (on|off|default)$')) { $s0; throw 'rs-display status: switches line (alpha.232)' }
           # v1.4 watch: running while set and restore happen, it must log both changes and use no CPU in between
-          $w = Start-Process $d -ArgumentList 'watch', '--secs', '20' -PassThru -NoNewWindow -RedirectStandardOutput watch.txt
+          $w = Start-Process $d -ArgumentList 'watch', '--secs', '20', '--picture' -PassThru -NoNewWindow -RedirectStandardOutput watch.txt
           Start-Sleep 3
           $set = & $d set $size
           $setCode = $LASTEXITCODE
@@ -496,6 +496,11 @@ jobs:
           $alt = @($watch | Select-String '^Alt\+Tab \d+: ').Count
           "Alt+Tab presses watch saw: $alt"
           if ($alt -and -not ($watch | Select-String '^Alt\+Tab: \d+ seen; ')) { $watch; throw 'watch: Alt+Tab lines without the summary' }
+          # alpha.254 (ROADMAP 10): --picture times the first new picture after each Alt+Tab (functional check only)
+          $pl = $watch | Select-String '^picture: (\d+) new pictures on the main screen, duplication restarted \d+ time'
+          if (-not $pl -or [int]$pl.Matches[0].Groups[1].Value -lt 1) { $watch; throw 'watch --picture: no pictures timed (a 4:3 set and restore ran meanwhile)' }
+          if ($alt -and -not ($watch | Select-String '^picture after Alt\+Tab: ')) { $watch; throw 'watch --picture: no Alt+Tab picture summary' }
+          Add-Content $env:GITHUB_STEP_SUMMARY "rs-display watch --picture (CI VM, functional check only): $($pl.Line); $(($watch | Select-String '^picture after Alt\+Tab: ').Line)"
           if ($watch | Select-String 'keyboard reports unavailable') { $watch; throw 'watch could not register for keyboard reports' }
           # alpha.49: when a program came to the front, the verdict states METRICS section 3's target (no display change)
           if (($watch | Select-String ', [1-9]\d* program switch\(es\)$') -and -not ($watch | Select-String 'changed a display; .*target none')) { $watch; throw 'watch: switch verdict without its target' }
