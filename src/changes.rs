@@ -91,7 +91,8 @@ mod tests {
         if std::env::var_os("WRITE_DOCS").is_some() {
             std::fs::write(path, &want).unwrap();
         }
-        assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), want, "run WRITE_DOCS=1 cargo test changes");
+        // a Windows checkout may have turned the line ends into CRLF
+        assert_eq!(std::fs::read_to_string(path).unwrap_or_default().replace("\r\n", "\n"), want, "run WRITE_DOCS=1 cargo test changes");
         assert!(super::all().iter().any(|c| c.kind == super::Kind::Removed));
     }
 }
