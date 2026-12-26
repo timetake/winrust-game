@@ -6,7 +6,9 @@ set -euo pipefail
 iso=$1; kit=$2; out=$3; max=${4:-300}
 work=$(mktemp -d)
 mkdir -p "$out" "$work/cfg/winrust-vm/kit" "$work/tpm"
-cp .github/vm/autounattend.xml "$work/cfg/"
+# our own installer ISO (ROADMAP 4): the answer file inside, setup starting with no key press
+.github/ci/make-iso.sh "$iso" "$work/win.iso" --answer .github/vm/autounattend.xml
+iso="$work/win.iso"
 cp .github/vm/run.ps1 "$work/cfg/winrust-vm/"
 cp -r "$kit"/. "$work/cfg/winrust-vm/kit/"
 genisoimage -quiet -J -r -V WRCFG -o "$work/cfg.iso" "$work/cfg"
@@ -26,11 +28,6 @@ qemu-system-x86_64 -machine q35,smm=on,accel=kvm -cpu host -smp 4 -m 8192 \
   -nic none -display none -vga std -qmp unix:"$work/qmp.sock",server,nowait &
 qpid=$!
 sleep 3
-# the firmware asks "Press any key to boot from CD or DVD" for a few seconds: press keys through QMP meanwhile
-for _ in $(seq 1 15); do
-  printf '{"execute":"qmp_capabilities"}\n{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"ret"}]}}\n' | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
-  sleep 1
-done
 start=$(date +%s)
 while kill -0 "$qpid" 2>/dev/null; do
   if (( $(date +%s) - start > max * 60 )); then

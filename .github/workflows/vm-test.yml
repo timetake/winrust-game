@@ -7,7 +7,7 @@
 name: vm-test
 on:
   push:
-    paths: ['.github/workflows/vm-test.yml', '.github/ci/vm-*.sh', '.github/vm/**']
+    paths: ['.github/workflows/vm-test.yml', '.github/ci/vm-*.sh', '.github/ci/make-iso.sh', '.github/vm/**']
   workflow_dispatch:
     inputs:
       iso_url:
@@ -46,9 +46,24 @@ jobs:
       - uses: actions/checkout@v4
       - name: Answer file and VM scripts parse
         run: |
-          sudo apt-get install -y -qq libxml2-utils >/dev/null
+          sudo apt-get install -y -qq libxml2-utils xorriso p7zip-full wimtools dosfstools >/dev/null
           xmllint --noout .github/vm/autounattend.xml .github/vm/vhd-unattend.xml
           bash -n .github/ci/vm-install.sh
+          # ROADMAP 4: make-iso.sh on a stand-in installer tree (the real one needs Microsoft's ISO): the answer file and
+          # the install image go in, and the ISO has a BIOS and a UEFI boot entry
+          mkdir -p fake/boot fake/efi/microsoft/boot fake/sources
+          head -c 2048 /dev/zero > fake/boot/etfsboot.com
+          truncate -s 1440K fake/efi/microsoft/boot/efisys_noprompt.bin && mkfs.vfat -n EFISYS fake/efi/microsoft/boot/efisys_noprompt.bin >/dev/null
+          echo old > fake/sources/install.wim
+          xorriso -as mkisofs -quiet -o fake.iso fake
+          echo new > new.wim
+          .github/ci/make-iso.sh fake.iso out.iso --answer .github/vm/autounattend.xml --wim new.wim
+          el=$(xorriso -indev out.iso -report_el_torito plain 2>&1)
+          echo "$el" | grep -q 'El Torito boot img :   1  BIOS' || { echo "$el"; echo 'no BIOS boot entry'; exit 1; }
+          echo "$el" | grep -q 'El Torito boot img :   2  UEFI' || { echo "$el"; echo 'no UEFI boot entry'; exit 1; }
+          mkdir chk && 7z x -y -bso0 -ochk out.iso
+          cmp chk/autounattend.xml .github/vm/autounattend.xml && grep -qx new chk/sources/install.wim
+          echo 'make-iso.sh on a stand-in tree: answer file and install image in, BIOS and UEFI boot entries' >> "$GITHUB_STEP_SUMMARY"
           pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/.github/vm/run.ps1", [ref]$null, [ref]$e); if ($e) { $e; exit 1 }'
           echo 'autounattend.xml, vhd-unattend.xml, vm-install.sh and run.ps1 parse' >> "$GITHUB_STEP_SUMMARY"
 
@@ -62,7 +77,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools socat netpbm genisoimage dosfstools mtools >/dev/null
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools socat netpbm genisoimage dosfstools mtools xorriso p7zip-full wimtools >/dev/null
           sudo chmod 666 /dev/kvm
       - name: Which kit
         id: kit
