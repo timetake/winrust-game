@@ -1,10 +1,20 @@
 # P0 (2026-12-25): Windows 11 VM test bench on a Linux runner (KVM). Step 1 proves the bench itself: QEMU with KVM,
-# a TPM 2.0 and Secure Boot firmware start, with no disk yet. The Windows 11 image comes next.
+# a TPM 2.0 and Secure Boot firmware start, with no disk yet. Step 2 (install, manual): Windows 11 from an ISO,
+# unattended, then .github/vm/run.ps1 measures stock, rs-env install, restarts, measures after a real sign-in,
+# rs-env restore, restarts and measures again. The ISO address is an input because Microsoft's evaluation page asks
+# to register first (2026-12-26): it is only run once Vincent gives a download address.
 name: vm-test
 on:
   push:
-    paths: ['.github/workflows/vm-test.yml', '.github/ci/vm-up.sh']
+    paths: ['.github/workflows/vm-test.yml', '.github/ci/vm-*.sh', '.github/vm/**']
   workflow_dispatch:
+    inputs:
+      iso_url:
+        description: 'Windows 11 ISO download address (empty: only the bench and the file checks)'
+        required: false
+      kit_run:
+        description: 'windows workflow run id whose winrust-game-kit to install (empty: the newest green one on main)'
+        required: false
 jobs:
   bench:
     runs-on: ubuntu-latest
@@ -28,3 +38,63 @@ jobs:
         with:
           name: vm-bench-screen
           path: firmware.png
+
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Answer file and VM scripts parse
+        run: |
+          sudo apt-get install -y -qq libxml2-utils >/dev/null
+          xmllint --noout .github/vm/autounattend.xml
+          bash -n .github/ci/vm-install.sh
+          pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/.github/vm/run.ps1", [ref]$null, [ref]$e); if ($e) { $e; exit 1 }'
+          echo 'autounattend.xml, vm-install.sh and run.ps1 parse' >> "$GITHUB_STEP_SUMMARY"
+
+  install:
+    if: github.event_name == 'workflow_dispatch' && inputs.iso_url != ''
+    needs: [bench, files]
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools socat netpbm genisoimage dosfstools mtools >/dev/null
+          sudo chmod 666 /dev/kvm
+      - name: Which kit
+        id: kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          r='${{ inputs.kit_run }}'
+          [ -n "$r" ] || r=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          echo "run=$r" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: winrust-game-kit
+          path: kit
+          run-id: ${{ steps.kit.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Windows 11 ISO
+        env:
+          ISO_URL: ${{ inputs.iso_url }}
+        run: |
+          curl -fsSL --retry 3 -o win11.iso "$ISO_URL"
+          ls -l win11.iso
+      - name: Install, sign in, rs-env install, restart, rs-env restore, restart
+        run: .github/ci/vm-install.sh win11.iso kit vm-out 300
+      - name: Results
+        if: always()
+        run: |
+          cd vm-out 2>/dev/null || exit 0
+          [ -f stuck.ppm ] && pnmtopng stuck.ppm > stuck.png
+          { echo '### Windows 11 in the VM (functional check, not performance)'; echo; echo '```'; cat log.txt 2>/dev/null; echo '```'
+            for f in diff-installed.txt diff-restored.txt; do [ -f $f ] && { echo; echo "#### $f"; echo '```'; cat $f; echo '```'; }; done; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q ' done$' log.txt || { echo 'the VM did not reach the end of run.ps1'; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vm-install-results
+          path: vm-out/
