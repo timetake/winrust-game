@@ -10,7 +10,7 @@ cp .github/vm/autounattend.xml "$work/cfg/"
 cp .github/vm/run.ps1 "$work/cfg/winrust-vm/"
 cp -r "$kit"/. "$work/cfg/winrust-vm/kit/"
 genisoimage -quiet -J -r -V WRCFG -o "$work/cfg.iso" "$work/cfg"
-qemu-img create -q -f qcow2 "$work/disk.qcow2" 64G
+qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G
 truncate -s 512M "$work/results.img" && mkfs.vfat -n RESULTS "$work/results.img" >/dev/null
 cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 swtpm socket --tpm2 --tpmstate dir="$work/tpm" --ctrl type=unixio,path="$work/tpm.sock" --daemon

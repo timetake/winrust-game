@@ -1,7 +1,8 @@
 # P0 (2026-12-25): Windows 11 VM test bench on a Linux runner (KVM). Step 1 proves the bench itself: QEMU with KVM,
 # a TPM 2.0 and Secure Boot firmware start, with no disk yet. Step 2 (install, manual): Windows 11 from an ISO,
 # unattended, then .github/vm/run.ps1 measures stock, rs-env install, restarts, measures after a real sign-in,
-# rs-env restore, restarts and measures again. The ISO address is an input because Microsoft's evaluation page asks
+# rs-env restore, restarts and measures again, then (ROADMAP 1) builds the minimal image with rs-vhd create --minimal
+# and boots into it. The ISO address is an input because Microsoft's evaluation page asks
 # to register first (2026-12-26): it is only run once Vincent gives a download address.
 name: vm-test
 on:
@@ -46,10 +47,10 @@ jobs:
       - name: Answer file and VM scripts parse
         run: |
           sudo apt-get install -y -qq libxml2-utils >/dev/null
-          xmllint --noout .github/vm/autounattend.xml
+          xmllint --noout .github/vm/autounattend.xml .github/vm/vhd-unattend.xml
           bash -n .github/ci/vm-install.sh
           pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/.github/vm/run.ps1", [ref]$null, [ref]$e); if ($e) { $e; exit 1 }'
-          echo 'autounattend.xml, vm-install.sh and run.ps1 parse' >> "$GITHUB_STEP_SUMMARY"
+          echo 'autounattend.xml, vhd-unattend.xml, vm-install.sh and run.ps1 parse' >> "$GITHUB_STEP_SUMMARY"
 
   install:
     if: github.event_name == 'workflow_dispatch' && inputs.iso_url != ''
@@ -83,7 +84,7 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o win11.iso "$ISO_URL"
           ls -l win11.iso
-      - name: Install, sign in, rs-env install, restart, rs-env restore, restart
+      - name: Install, sign in, rs-env install, restart, rs-env restore, restart, minimal image, boot into it
         run: .github/ci/vm-install.sh win11.iso kit vm-out 300
       - name: Results
         if: always()
@@ -91,7 +92,7 @@ jobs:
           cd vm-out 2>/dev/null || exit 0
           [ -f stuck.ppm ] && pnmtopng stuck.ppm > stuck.png
           { echo '### Windows 11 in the VM (functional check, not performance)'; echo; echo '```'; cat log.txt 2>/dev/null; echo '```'
-            for f in diff-installed.txt diff-restored.txt; do [ -f $f ] && { echo; echo "#### $f"; echo '```'; cat $f; echo '```'; }; done; } >> "$GITHUB_STEP_SUMMARY"
+            for f in diff-installed.txt diff-restored.txt diff-minimal.txt vhd-create.txt; do [ -f $f ] && { echo; echo "#### $f"; echo '```'; cat $f; echo '```'; }; done; } >> "$GITHUB_STEP_SUMMARY"
           grep -q ' done$' log.txt || { echo 'the VM did not reach the end of run.ps1'; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()

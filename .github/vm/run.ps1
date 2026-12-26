@@ -1,7 +1,9 @@
 # P0 (2026-12-25): what the test VM does after Windows 11 has installed itself, one phase per sign-in:
 #   1  measure at rest (stock), rs-env install --yes, restart
 #   2  measure with the whole environment after a real sign-in (what CI on the runner cannot do), rs-env restore --yes, restart
-#   3  measure after restore, compare with phase 1, shut down
+#   3  measure after restore, compare with phase 1; then ROADMAP 1: rs-vhd create --minimal (trim + every M3 service group
+#      off) from the same install image into a VHDX, sign-in answers put in it, restart into it
+#   vhd (in the minimal VHDX's own Windows) measure, list what is running, shut down
 # Everything goes to the RESULTS disk (a FAT volume the Linux host reads after the VM is off). Runs as the VM's own admin.
 $ErrorActionPreference = 'Continue'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -10,7 +12,7 @@ $res = (Get-Volume | Where-Object FileSystemLabel -eq 'RESULTS' | Select-Object 
 if (-not $res) { shutdown /s /t 0; exit 1 }
 $out = "${res}:\"
 $phaseFile = 'C:\winrust-vm-phase.txt'
-$phase = if (Test-Path $phaseFile) { [int](Get-Content $phaseFile) } else { 1 }
+$phase = if (Test-Path $phaseFile) { "$(Get-Content $phaseFile)".Trim() } else { '1' }
 function Log($m) { Add-Content "$out\log.txt" "$(Get-Date -Format o) phase $phase $m" }
 function Bench($name) { & "$kit\rs-bench.exe" idle 60 --env vm --label $name --out "$out\idle-$name.json" *> "$out\bench-$name.txt"; Log "bench $name exit $LASTEXITCODE" }
 function Shell { (Get-Process explorer, SearchHost, StartMenuExperienceHost, ShellHost, topbar, rust-explorer, rs-shell, reshell -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.WorkingSet64/1MB,1)) MB" }) -join ', ' }
@@ -18,7 +20,7 @@ function Shell { (Get-Process explorer, SearchHost, StartMenuExperienceHost, She
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -Value "powershell -NoProfile -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`""
 Start-Sleep 120  # let the first sign-in settle (Store app installs, indexing) before measuring
 switch ($phase) {
-  1 {
+  '1' {
     Log "Windows $([Environment]::OSVersion.Version), $(Get-CimInstance Win32_OperatingSystem | ForEach-Object Caption)"
     & "$kit\rs-tune.exe" check *> "$out\anti-cheat-1.txt"
     Bench 'stock'
@@ -27,7 +29,7 @@ switch ($phase) {
     Set-Content $phaseFile 2
     Restart-Computer -Force
   }
-  2 {
+  '2' {
     Bench 'installed'
     Log "shell after a real sign-in: $(Shell)"
     & "$kit\rs-session.exe" history *> "$out\history.txt"
@@ -36,13 +38,38 @@ switch ($phase) {
     Set-Content $phaseFile 3
     Restart-Computer -Force
   }
+  'vhd' {
+    # the minimal image's own Windows: it booted and signed in by itself, which is the first thing to know
+    Log "minimal image booted: Windows $([Environment]::OSVersion.Version)"
+    Bench 'minimal'
+    Get-Service | Where-Object Status -eq Running | Sort-Object Name | ForEach-Object Name | Set-Content "$out\running-minimal.txt"
+    Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 25 Name, @{n='MB'; e={[math]::Round($_.WorkingSet64 / 1MB, 1)}} | Format-Table -AutoSize | Out-String | Set-Content "$out\processes-minimal.txt"
+    & "$kit\rs-bench.exe" diff "$out\idle-stock.json" "$out\idle-minimal.json" *> "$out\diff-minimal.txt"
+    Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -ErrorAction SilentlyContinue
+    Log 'done'
+    Stop-Computer -Force
+  }
   default {
     Bench 'restored'
     Log "shell after restore: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-stock.json" "$out\idle-installed.json" *> "$out\diff-installed.txt"
     & "$kit\rs-bench.exe" diff "$out\idle-stock.json" "$out\idle-restored.json" *> "$out\diff-restored.txt"
-    Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -ErrorAction SilentlyContinue
-    Log 'done'
-    Stop-Computer -Force
+    # ROADMAP 1: the minimal image from the same install image, then into it
+    $src = Get-PSDrive -PSProvider FileSystem | ForEach-Object { foreach ($n in 'install.wim', 'install.esd') { "$($_.Root)sources\$n" } } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $src) { Log 'no install image on the CDs: minimal step skipped'; Log 'done'; Stop-Computer -Force; exit }
+    & "$kit\rs-vhd.exe" create --wim $src --index 1 --on C: --size 30 --minimal --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
+    Log "rs-vhd create --minimal exit $LASTEXITCODE"
+    if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
+    $img = Mount-DiskImage -ImagePath 'C:\WinRustGame\game.vhdx' -PassThru
+    $part = $img | Get-Disk | Get-Partition | Sort-Object Size -Descending | Select-Object -First 1
+    if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter; $part = $part | Get-Partition }
+    $v = "$($part.DriveLetter):"
+    New-Item -ItemType Directory "$v\Windows\Panther" -Force | Out-Null
+    Copy-Item "$here\vhd-unattend.xml" "$v\Windows\Panther\unattend.xml"
+    Set-Content "$v\winrust-vm-phase.txt" 'vhd'
+    Dismount-DiskImage -ImagePath 'C:\WinRustGame\game.vhdx' | Out-Null
+    & "$kit\rs-vhd.exe" next --yes *> "$out\vhd-next.txt"
+    Log "rs-vhd next exit $LASTEXITCODE; restarting into the minimal image"
+    Restart-Computer -Force
   }
 }
