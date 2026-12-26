@@ -60,6 +60,7 @@ alpha.70 起还给每次 Alt+Tab 计时：从松开 Alt（Windows 这时才切�
 
 套件文件夹里运行 `switchtest`（默认 1280×960、每段 60 秒；别的分辨率：`switchtest 1440x1080`）。它按顺序提示你：
 A 对照（桌面不动）、B 拉伸铺满（`rs-display set`）、C 保持 4:3 两侧黑边（`rs-display set --keep-aspect`）。
+D（alpha.259）桌面保持原来大小、游戏的 4:3 由显卡拉伸（`rs-display prepare`，结束自动 `unprepare`）：这一段 Alt+Tab 出来桌面就是原生分辨率。
 每段回到终端按任意键后，进游戏 Alt+Tab 切出切回 5 次；同时 `rs-display watch` 记下每块屏有没有黑、每次 Alt+Tab 多少毫秒。
 结束自动 `rs-display restore`，并核对显示配置和开始时一样。把 `switch-report.zip` 和手机录像一起发我。
 

@@ -489,7 +489,7 @@ jobs:
           $o = cmd /c "target\release\switchtest.cmd $size 2 < nul" 2>&1
           if ($LASTEXITCODE) { $o; throw "switchtest.cmd exited with $LASTEXITCODE" }
           $r = Get-Content target\release\switch-report.txt
-          $need = '^== A$', '^== B$', '^== C$', "^primary desktop $size .*stretched", "^primary desktop $size .*aspect kept", 'program switch\(es\)', 'never went black', '^display configuration back as before: yes$'
+          $need = '^== A$', '^== B$', '^== C$', '^== D$', "^prepared $size \(stretched\)", "^primary desktop $size .*stretched", "^primary desktop $size .*aspect kept", 'program switch\(es\)', 'never went black', '^display configuration back as before: yes$'
           foreach ($n in $need) { if (-not ($r | Select-String $n)) { $r; throw "switch-report.txt has no line like: $n" } }
           if (-not (Test-Path target\release\switch-report.zip)) { throw 'switchtest.cmd: no zip' }
           if ("$(& $d status)" -ne "$s0") { throw 'display configuration differs after switchtest.cmd' }
