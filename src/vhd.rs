@@ -617,3 +617,74 @@ mod tests {
         assert!(diskpart_create(r"D:\g.vhdx", 2, 'W').contains("maximum=2048 type=fixed"));
     }
 }
+
+/// ROADMAP 3 (alpha.257): how optional features hang together, from Windows' own servicing manifests
+/// (`<image>\Windows\servicing\Packages\*.mum`). An `<update>` with `<selectable>` is an optional feature (its name is
+/// the DISM feature name); a `<parent name="...">` inside it is a feature it sits under: turning the parent off turns
+/// it off too, and turning it on needs the parent. Returns feature -> its parent features.
+pub fn feature_parents(mums: &[String]) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+    let attr = |tag: &str, a: &str| -> Option<String> {
+        let k = format!("{a}=\"");
+        let i = tag.find(&k)? + k.len();
+        Some(tag[i..].split('"').next()?.to_owned())
+    };
+    let mut out: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = Default::default();
+    for m in mums {
+        let mut rest = m.as_str();
+        while let Some(i) = rest.find("<update ") {
+            rest = &rest[i..];
+            let head_end = rest.find('>').unwrap_or(rest.len());
+            let head = &rest[..head_end];
+            let body_end = if head.ends_with('/') { head_end } else { rest.find("</update>").unwrap_or(rest.len()) };
+            let body = &rest[..body_end];
+            if let Some(name) = attr(head, "name")
+                && body.contains("<selectable")
+            {
+                let e = out.entry(name).or_default();
+                let mut b = body;
+                while let Some(j) = b.find("<parent ") {
+                    b = &b[j..];
+                    let t = &b[..b.find('>').unwrap_or(b.len())];
+                    if let Some(p) = attr(t, "name") {
+                        e.insert(p);
+                    }
+                    b = &b[8..];
+                }
+            }
+            rest = &rest[body_end.max(1)..];
+        }
+    }
+    out
+}
+
+/// The features under `f`, directly or further down: what turning `f` off also turns off.
+pub fn feature_children(g: &std::collections::BTreeMap<String, std::collections::BTreeSet<String>>, f: &str) -> Vec<String> {
+    let (mut out, mut todo) = (std::collections::BTreeSet::new(), vec![f.to_owned()]);
+    while let Some(x) = todo.pop() {
+        for (k, ps) in g {
+            if ps.contains(&x) && out.insert(k.clone()) {
+                todo.push(k.clone());
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+#[cfg(test)]
+mod feature_tests {
+    #[test]
+    fn parents() {
+        let a = r#"<assembly><package identifier="x"><parent integrate="delegate"><assemblyIdentity name="P"/></parent>
+<update name="IIS-WebServerRole"><selectable disposition="staged"/></update>
+<update name="IIS-WebServer"><selectable disposition="staged"/><parent name="IIS-WebServerRole" disposition="detect"/></update>
+<update name="hidden1"><component/></update></package></assembly>"#;
+        let b = r#"<update name="IIS-HttpLogging"><selectable/><parent name="IIS-WebServer"/></update>"#;
+        let g = super::feature_parents(&[a.to_owned(), b.to_owned()]);
+        assert_eq!(g.len(), 3);
+        assert!(g["IIS-WebServerRole"].is_empty());
+        assert!(g["IIS-WebServer"].contains("IIS-WebServerRole"));
+        assert!(!g.contains_key("hidden1"));
+        assert_eq!(super::feature_children(&g, "IIS-WebServerRole"), ["IIS-HttpLogging", "IIS-WebServer"]);
+        assert!(super::feature_children(&g, "IIS-HttpLogging").is_empty());
+    }
+}

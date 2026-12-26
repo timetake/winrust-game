@@ -1258,6 +1258,51 @@ mod win {
                 return asked_offline(at.trim_end_matches('\\'));
             }
             // M1 (alpha.109): packages, features, capabilities, apps, services and drivers with their dependencies
+            // alpha.257 (ROADMAP 3): optional features and the ones they sit under, from the servicing manifests of this
+            // Windows or a mounted image (read-only, no administrator needed)
+            Some("features") => {
+                let root = args
+                    .get(1)
+                    .filter(|d| !d.starts_with("--"))
+                    .map_or_else(|| std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()), |d| d.trim_end_matches('\\').to_owned());
+                let dir = format!(r"{root}\Windows\servicing\Packages");
+                let mut mums = vec![];
+                for e in std::fs::read_dir(&dir).map_err(|e| format!("{dir}: {e}"))?.flatten() {
+                    if e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("mum")) {
+                        let b = std::fs::read(e.path()).unwrap_or_default();
+                        mums.push(String::from_utf8_lossy(&b).into_owned());
+                    }
+                }
+                let g = winrust_game::vhd::feature_parents(&mums);
+                let under = g.values().filter(|p| !p.is_empty()).count();
+                println!("{} optional features in {} manifests under {dir}; {under} sit under another feature", g.len(), mums.len());
+                let pick = args.iter().position(|a| a == "--feature").and_then(|i| args.get(i + 1));
+                let names: Vec<String> = match pick {
+                    Some(f) => vec![f.clone()],
+                    None if args.iter().any(|a| a == "--all") => g.keys().cloned().collect(),
+                    None => TRIM_FEATURES.iter().map(|(f, _)| (*f).to_owned()).collect(),
+                };
+                for f in names {
+                    let parents: Vec<&str> = g.get(&f).map(|p| p.iter().map(String::as_str).collect()).unwrap_or_default();
+                    let kids = winrust_game::vhd::feature_children(&g, &f);
+                    println!(
+                        "{f}: {}; under it: {}",
+                        if !g.contains_key(&f) {
+                            "not in this image".to_owned()
+                        } else if parents.is_empty() {
+                            "top level".to_owned()
+                        } else {
+                            format!("needs {}", parents.join(", "))
+                        },
+                        if kids.is_empty() {
+                            "nothing (turning it off turns off nothing else)".to_owned()
+                        } else {
+                            format!("{} ({})", kids.len(), kids.join(", "))
+                        }
+                    );
+                }
+                return Ok(0);
+            }
             Some("inventory") => {
                 admin()?;
                 let dir = args.get(1).filter(|d| !d.starts_with("--")).map(|d| d.trim_end_matches('\\'));
@@ -1302,7 +1347,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
                 );
                 return Ok(2);
             }

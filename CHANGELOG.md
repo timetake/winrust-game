@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.257 (2026-12-26)
+
+- `rs-vhd features [<镜像目录>] [--feature 名字 | --all]`（路线图第 3 项第一步）：从 Windows 自己的服务清单（Windows\servicing\Packages\*.mum）读出可选功能之间的上下级：哪个功能挂在哪个下面、关掉一个会连带关掉哪些。只读，不要管理员。默认只列 rs-vhd --trim 会关的那几个。CI 在运行器（Windows Server，不是 Windows 11）上检查能读出上百个功能；Windows 11 镜像上的结果等虚拟机或你的镜像。包和包、服务和功能之间的依赖还没做。
+
 ## 2.0.0-alpha.256 (2026-12-26)
 
 - 路线图第 9 项：游戏 4:3、桌面保持原生分辨率。`rs-display try 1280x960` 像游戏那样（ChangeDisplaySettingsEx、CDS_FULLSCREEN、不指定缩放、同刷新率）切过去一秒再回来，报告游戏拿到的缩放和信号变没变。`rs-display prepare 1280x960 [--keep-aspect]` 把“这个分辨率由显卡拉伸”存进 Windows 的显示数据库（SDC_SAVE_TO_DATABASE），再把桌面按原样存回去；`unprepare` 放回原来的缩放。依据：微软“Scaling the desktop image”页面，游戏不指定缩放时 Windows 用数据库里这组显示器的值。CI 只检查命令能跑、桌面复原（虚拟机的基本显卡会改信号）；显卡驱动是否照做需实体机检查（physical-tests.md 新增一节）。

@@ -3,6 +3,13 @@
 # image captured here stands in for a Windows 11 install.wim (the steps are the same, only the size differs).
 $ErrorActionPreference = 'Stop'
 $vhd = (Resolve-Path target\release\rs-vhd.exe).Path
+# alpha.257 (ROADMAP 3): optional features and what sits under them, from this runner's servicing manifests
+$fe = & $vhd features
+if ($LASTEXITCODE -or "$($fe[0])" -notmatch '^(\d+) optional features in (\d+) manifests under .*; (\d+) sit under another feature$' -or [int]$Matches[1] -lt 100 -or [int]$Matches[3] -lt 10) { $fe; throw 'rs-vhd features' }
+$fe | Write-Host
+$fa = & $vhd features --all
+$deep = @($fa | Select-String '; under it: (\d+) ' | Sort-Object { -[int]$_.Matches[0].Groups[1].Value } | Select-Object -First 5 | ForEach-Object { ($_.Line -split ':')[0] + ' (' + $_.Matches[0].Groups[1].Value + ')' })
+Add-Content $env:GITHUB_STEP_SUMMARY "rs-vhd features on the CI runner (Windows Server, not Windows 11; read-only): $($fe[0]). Most features under one: $($deep -join ', ')"
 $rsvhdCopy = "$PWD\vhd-fake-launcher.exe" # stands in for WinRust's plugin-launcher.exe (--setup only copies it)
 Copy-Item $vhd $rsvhdCopy
 $record = "$env:ProgramFiles\WinRust Game\journal\game-vhd.txt"
