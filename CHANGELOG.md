@@ -2,6 +2,8 @@
 
 ## 2.0.0-alpha.259 (2026-12-26)
 
+- （CI 脚本，不改程序）`.github/ci/make-iso.sh`（路线图第 4 项）：从微软 ISO 做自己的安装 ISO：根目录放应答文件，可换精简后的 install.wim（超过 4 GB 拆成 .swm），UEFI 用 efisys_noprompt.bin 免按键启动。vm-test 在替身目录上检查；虚拟机安装改用它。另外 vm-test 最后一段：在装好的 Windows 里用 `rs-vhd create --minimal` 做最小镜像并开机进去量（路线图第 1 项）。两者都要等下载地址才能真跑。
+
 - switchtest.cmd 加第 4 段 D：桌面保持原来大小，游戏的 4:3 由显卡拉伸（`rs-display prepare`，段末自动 `unprepare`，中途停下也会撤销）；报告里多一节 == D。一次录屏就能对比 4 种做法。`watch --picture` 没放进这个验收测试，因为开着桌面复制会不会改变游戏的呈现方式还没在实体机上确认。
 
 ## 2.0.0-alpha.258 (2026-12-26)
