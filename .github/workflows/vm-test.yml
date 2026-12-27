@@ -97,8 +97,13 @@ jobs:
         env:
           ISO_URL: ${{ inputs.iso_url }}
         run: |
-          curl -fsSL --retry 3 -o win11.iso "$ISO_URL"
+          # the address Microsoft's evaluation page links to; it must lead to the ISO itself, not to a form
+          curl -fsSL --retry 3 -o win11.iso -w 'final address: %{url_effective}\ntype: %{content_type}\n' "$ISO_URL" | tee iso-where.txt
           ls -l win11.iso
+          size=$(stat -c %s win11.iso)
+          if [ "$size" -lt 1000000000 ]; then echo "not an ISO ($size bytes): the link may lead to a form"; head -c 600 win11.iso; exit 1; fi
+          sha256sum win11.iso | tee -a iso-where.txt
+          { echo '### Windows 11 image'; echo '```'; cat iso-where.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Install, sign in, rs-env install, restart, rs-env restore, restart, minimal image, boot into it
         run: .github/ci/vm-install.sh win11.iso kit vm-out 300
       - name: Results
