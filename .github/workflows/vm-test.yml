@@ -16,6 +16,8 @@ on:
       kit_run:
         description: 'windows workflow run id whose winrust-game-kit to install (empty: the newest green one on main)'
         required: false
+permissions:
+  contents: write # the vm-results branch
 jobs:
   bench:
     runs-on: ubuntu-latest
@@ -77,7 +79,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools socat netpbm genisoimage dosfstools mtools xorriso p7zip-full wimtools >/dev/null
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools socat netpbm genisoimage dosfstools mtools xorriso p7zip-full wimtools ntfs-3g >/dev/null
           sudo chmod 666 /dev/kvm
       - name: Which kit
         id: kit
@@ -110,10 +112,19 @@ jobs:
         if: always()
         run: |
           cd vm-out 2>/dev/null || exit 0
-          [ -f stuck.ppm ] && pnmtopng stuck.ppm > stuck.png
           { echo '### Windows 11 in the VM (functional check, not performance)'; echo; echo '```'; cat log.txt 2>/dev/null; echo '```'
             for f in diff-installed.txt diff-restored.txt diff-minimal.txt vhd-create.txt; do [ -f $f ] && { echo; echo "#### $f"; echo '```'; cat $f; echo '```'; }; done; } >> "$GITHUB_STEP_SUMMARY"
           grep -q ' done$' log.txt || { echo 'the VM did not reach the end of run.ps1'; exit 1; }
+      # the results as a branch of their own (vm-results), readable through the GitHub API without an artifact download
+      - name: Publish the results to the vm-results branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd vm-out 2>/dev/null || exit 0
+          for f in *.ppm; do [ -f "$f" ] && pnmtopng "$f" > "${f%.ppm}.png" && rm "$f"; done
+          git init -q -b vm-results && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "vm results for $GITHUB_SHA run $GITHUB_RUN_ID"
+          for t in 1 2 3; do git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" vm-results && break; sleep 5; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
