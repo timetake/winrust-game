@@ -1,31 +1,24 @@
-# ROADMAP 3 (2026-12-27): can a feature be tied to the services it installs? The feature's <update> names components;
-# the COMPONENTS hive maps a component to its files (f! values); a service's ImagePath names its file. Read-only; manual.
+# ROADMAP 3 (2026-12-27): can a feature be tied to the services it installs? feature (mum <update>) -> deployment
+# (CanonicalData\Deployments, full name in "identity") -> components (DerivedData\Components c! values) -> files (f!)
+# -> services (ImagePath, ServiceDll). Read-only; manual.
 name: mum-probe
 on:
   workflow_dispatch:
-  push:
-    paths: ['.github/workflows/mum-probe.yml']
 jobs:
   probe:
     runs-on: windows-latest
     steps:
       - shell: pwsh
         run: |
-          $f = Get-ChildItem C:\Windows\servicing\Packages -Filter 'Microsoft-Windows-Telnet-Client-Package~*.mum' | Select-Object -First 1
-          "== $($f.Name)"; (Get-Content $f.FullName -Raw) -replace '\s+', ' '
-          $w = Get-ChildItem C:\Windows\servicing\Packages -Filter '*Spooler*.mum' | Select-Object -First 2
-          foreach ($x in $w) { "== $($x.Name)"; ((Get-Content $x.FullName -Raw) -replace '\s+', ' ').Substring(0, 1500) }
-          "== COMPONENTS hive"
           if (-not (Test-Path 'Registry::HKLM\COMPONENTS')) { reg load HKLM\COMPONENTS C:\Windows\System32\config\COMPONENTS 2>&1 }
-          Get-ChildItem 'Registry::HKLM\COMPONENTS' | ForEach-Object Name
-          $dc = 'Registry::HKLM\COMPONENTS\DerivedData\Components'
-          "components: $((Get-ChildItem $dc).Count)"
-          $tel = Get-ChildItem $dc | Where-Object PSChildName -like '*telnet*' | Select-Object -First 3
-          foreach ($k in $tel) { "== $($k.PSChildName)"; $k.Property | Select-Object -First 30 }
-          $sp = Get-ChildItem $dc | Where-Object PSChildName -like '*printing-spooler-core_*' | Select-Object -First 2
-          foreach ($k in $sp) { "== $($k.PSChildName)"; $k.Property | Select-Object -First 40 }
-          "== deployments"
-          $dp = Get-ChildItem 'Registry::HKLM\COMPONENTS\CanonicalData\Deployments' -ErrorAction SilentlyContinue | Where-Object PSChildName -like '*telnet*' | Select-Object -First 2
-          foreach ($k in $dp) { "== $($k.PSChildName)"; $k.Property | Select-Object -First 20; $k.GetValueNames() | Select-Object -First 5 | ForEach-Object { "$_ = $([Text.Encoding]::Unicode.GetString([byte[]]$k.GetValue($_)) -replace '[^\x20-\x7e]', '.')" } }
-          "== service image paths, sample"
-          Get-CimInstance Win32_Service | Where-Object Name -in 'Spooler', 'WSearch', 'Fax', 'TermService' | ForEach-Object { "$($_.Name): $($_.PathName)" }
+          $dep = 'Registry::HKLM\COMPONENTS\CanonicalData\Deployments'
+          $all = Get-ChildItem $dep
+          "deployments: $($all.Count)"
+          $all | Select-Object -First 2 | ForEach-Object { "== $($_.PSChildName)"; foreach ($n in $_.GetValueNames()) { $v = $_.GetValue($n); "  $n [$($_.GetValueKind($n))] " + $(if ($v -is [byte[]]) { ([Text.Encoding]::ASCII.GetString($v) -replace '[^\x20-\x7e]', '.').Substring(0, [Math]::Min(300, $v.Length)) } else { "$v" }) } }
+          $hits = $all | Where-Object { $i = $_.GetValue('identity'); $i -and ([Text.Encoding]::ASCII.GetString([byte[]]$i) -match 'telnet|spooler') } | Select-Object -First 6
+          foreach ($h in $hits) { "== $($h.PSChildName): " + ([Text.Encoding]::ASCII.GetString([byte[]]$h.GetValue('identity')) -replace '[^\x20-\x7e]', '.') }
+          "== mums naming Telnet-Client-Deployment or Spooler deployments:"
+          Get-ChildItem C:\Windows\servicing\Packages -Filter *.mum | Select-String -Pattern 'name="[^"]*(Telnet-Client|Printing-Spooler)[^"]*Deployment[^"]*"' | Select-Object -First 6 | ForEach-Object { "$($_.Filename): $($_.Matches[0].Value)" }
+          "== the update around it, in the first such mum:"
+          $m = Get-ChildItem C:\Windows\servicing\Packages -Filter *.mum | Select-String -Pattern 'Telnet-Client-Deployment' -List | Select-Object -First 1
+          if ($m) { $t = (Get-Content $m.Path -Raw) -replace '\s+', ' '; $i = $t.IndexOf('Telnet-Client-Deployment'); $t.Substring([Math]::Max(0, $i - 1200), [Math]::Min(1600, $t.Length - [Math]::Max(0, $i - 1200))) }
