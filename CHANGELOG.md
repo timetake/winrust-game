@@ -1,5 +1,9 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.260 (2026-12-27)
+
+- `rs-vhd features --services`（路线图第 3 项第三步）：每个可选功能装了哪些服务。链条全是 Windows 自己的服务数据：功能的服务清单（.mum）里列的部署 → 组件库（COMPONENTS 注册表文件）里这些部署的组件和文件 → 服务的 ImagePath 或 ServiceDll 是不是其中一个文件。要管理员（加载注册表文件），只读。CI 在运行器（Windows Server）上检查至少能连上 3 个功能；Windows 11 镜像上的结果等虚拟机。
+
 ## 2.0.0-alpha.259 (2026-12-26)
 
 - （CI 脚本，不改程序）`.github/ci/make-iso.sh`（路线图第 4 项）：从微软 ISO 做自己的安装 ISO：根目录放应答文件，可换精简后的 install.wim（超过 4 GB 拆成 .swm），UEFI 用 efisys_noprompt.bin 免按键启动。vm-test 在替身目录上检查；虚拟机安装改用它。另外 vm-test 最后一段：在装好的 Windows 里用 `rs-vhd create --minimal` 做最小镜像并开机进去量（路线图第 1 项）。两者都要等下载地址才能真跑。

@@ -349,6 +349,47 @@ mod win {
         if r == 0 { Ok(()) } else { Err(format!(r"HKLM\{sub}\{name}: error {r}")) }
     }
 
+    /// ROADMAP 3 (alpha.260): service -> the deployments whose files run it, from the image's (or this Windows')
+    /// COMPONENTS hive and its services. Needs an administrator (loading hives).
+    type ServiceMap = (
+        std::collections::BTreeMap<String, Vec<String>>,
+        Vec<(String, String)>,
+        std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    );
+    fn services_by_deployment(root: &str, dir: Option<&str>) -> Result<ServiceMap, String> {
+        admin()?;
+        // this Windows may already have it loaded as HKLM\COMPONENTS (after servicing); an image's is loaded here
+        let (cmp, loaded) = if dir.is_none() && reg(&["query", r"HKLM\COMPONENTS", "/ve"]).is_ok() {
+            (r"HKLM\COMPONENTS".to_owned(), false)
+        } else {
+            reg(&["load", r"HKLM\WRG_CMP", &format!(r"{root}\Windows\System32\config\COMPONENTS")])?;
+            (r"HKLM\WRG_CMP".to_owned(), true)
+        };
+        let deps = reg(&["query", &format!(r"{cmp}\CanonicalData\Deployments"), "/s"]);
+        let comps = reg(&["query", &format!(r"{cmp}\DerivedData\Components"), "/s"]);
+        if loaded {
+            let _ = reg(&["unload", r"HKLM\WRG_CMP"]);
+        }
+        let svcs = match dir {
+            None => reg(&["query", r"HKLM\SYSTEM\CurrentControlSet\Services", "/s"])?,
+            Some(d) => {
+                reg(&["load", r"HKLM\WRG_INV", &format!(r"{d}\Windows\System32\config\SYSTEM")])?;
+                let cur = reg(&["query", r"HKLM\WRG_INV\Select", "/v", "Current"])
+                    .ok()
+                    .and_then(|o| winrust_game::vhd::reg_query_dword(&o, "Current"))
+                    .unwrap_or(1);
+                let q = reg(&["query", &format!(r"HKLM\WRG_INV\ControlSet{cur:03}\Services"), "/s"]);
+                reg(&["unload", r"HKLM\WRG_INV"])?;
+                q?
+            }
+        };
+        Ok((
+            winrust_game::vhd::deployment_keys(&deps?),
+            winrust_game::vhd::service_files(&svcs),
+            winrust_game::vhd::deployment_files(&comps?),
+        ))
+    }
+
     fn reg(args: &[&str]) -> Result<String, String> {
         let o = Command::new("reg.exe").args(args).output().map_err(|e| format!("reg: {e}"))?;
         let out = String::from_utf8_lossy(&o.stdout).into_owned();
@@ -1283,6 +1324,15 @@ mod win {
                     pk.parents.values().filter(|p| !p.is_empty()).count()
                 );
                 let pick = args.iter().position(|a| a == "--feature").and_then(|i| args.get(i + 1));
+                // alpha.260 --services: also the services each feature's files run (needs an administrator)
+                let svc = if args.iter().any(|a| a == "--services") {
+                    let dir = args.get(1).filter(|d| !d.starts_with("--")).map(String::as_str);
+                    let (keys, svcs, files) = services_by_deployment(&root, dir)?;
+                    println!("services: {} services, {} deployments, {} with files", svcs.len(), keys.len(), files.len());
+                    Some((keys, svcs, files))
+                } else {
+                    None
+                };
                 let names: Vec<String> = match pick {
                     Some(f) => vec![f.clone()],
                     None if args.iter().any(|a| a == "--all") => g.keys().cloned().collect(),
@@ -1295,8 +1345,17 @@ mod win {
                         let up: Vec<&str> = pk.parents.get(n).map(|s| s.iter().map(String::as_str).collect()).unwrap_or_default();
                         format!("; in package {n}{}", if up.is_empty() { String::new() } else { format!(" (under {})", up.join(", ")) })
                     });
+                    let runs = svc.as_ref().map_or(String::new(), |(keys, svcs, files)| {
+                        let fs: std::collections::BTreeSet<&String> = winrust_game::vhd::feature_deployments(&mums, &f)
+                            .iter()
+                            .flat_map(|d| keys.get(&d.to_ascii_lowercase()).into_iter().flatten())
+                            .flat_map(|k| files.get(k).into_iter().flatten())
+                            .collect();
+                        let names: Vec<&str> = svcs.iter().filter(|(_, file)| fs.contains(file)).map(|(s, _)| s.as_str()).collect();
+                        format!("; services: {}", if names.is_empty() { "none".to_owned() } else { names.join(", ") })
+                    });
                     println!(
-                        "{f}: {}; under it: {}{pkg}",
+                        "{f}: {}; under it: {}{pkg}{runs}",
                         if !g.contains_key(&f) {
                             "not in this image".to_owned()
                         } else if parents.is_empty() {
@@ -1357,7 +1416,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
                 );
                 return Ok(2);
             }

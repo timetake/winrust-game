@@ -9,6 +9,14 @@ if ($LASTEXITCODE -or "$($fe[0])" -notmatch '^(\d+) optional features in (\d+) m
 $fe | Write-Host
 if ("$($fe[1])" -notmatch '^(\d+) packages; (\d+) sit under another package$' -or [int]$Matches[1] -lt 100 -or [int]$Matches[2] -lt 10) { throw 'rs-vhd features: package line (alpha.258)' }
 $fa = & $vhd features --all
+# alpha.260: --services ties each feature to the services its files run (COMPONENTS hive + the services' files)
+$fs = & $vhd features --all --services
+if ($LASTEXITCODE -or -not ($fs | Select-String '^services: \d+ services, \d+ deployments, \d+ with files$')) { $fs | Select-Object -First 5; throw 'rs-vhd features --services' }
+$withSvc = @($fs | Select-String '; services: (?!none)(.+)$')
+"features that run services: $($withSvc.Count)"
+$withSvc | Select-Object -First 12 | ForEach-Object { '  ' + ($_.Line -split ':')[0] + ' -> ' + $_.Matches[0].Groups[1].Value }
+if ($withSvc.Count -lt 3) { throw 'rs-vhd features --services: fewer than 3 features tied to a service' }
+Add-Content $env:GITHUB_STEP_SUMMARY "rs-vhd features --services (CI runner, read-only): $($withSvc.Count) features tied to services, e.g. $(($withSvc | Select-Object -First 4 | ForEach-Object { ($_.Line -split ':')[0] + ' -> ' + $_.Matches[0].Groups[1].Value }) -join '; ')"
 $deep = @($fa | Select-String '; under it: (\d+) ' | Sort-Object { -[int]$_.Matches[0].Groups[1].Value } | Select-Object -First 5 | ForEach-Object { ($_.Line -split ':')[0] + ' (' + $_.Matches[0].Groups[1].Value + ')' })
 Add-Content $env:GITHUB_STEP_SUMMARY "rs-vhd features on the CI runner (Windows Server, not Windows 11; read-only): $($fe[0]); $($fe[1]). Most features under one: $($deep -join ', ')"
 $rsvhdCopy = "$PWD\vhd-fake-launcher.exe" # stands in for WinRust's plugin-launcher.exe (--setup only copies it)

@@ -734,3 +734,138 @@ mod feature_tests {
         assert_eq!(p.feature_in["IIS-WebServer"], "IIS-Pkg");
     }
 }
+
+/// ROADMAP 3 (alpha.260): the deployments (component groups) a feature brings, from the servicing manifests: the
+/// `<component>` names inside the feature's own `<update>`, and those of packages under the feature's package that
+/// have no optional feature of their own (Telnet Client's files are in Telnet-Client-Opt-Package, under its package).
+pub fn feature_deployments(mums: &[String], feature: &str) -> std::collections::BTreeSet<String> {
+    let names_in = |body: &str| -> Vec<String> {
+        let mut v = vec![];
+        let mut b = body;
+        while let Some(i) = b.find("<component>") {
+            b = &b[i..];
+            if let Some(j) = b.find("name=\"") {
+                v.extend(b[j + 6..].split('"').next().map(str::to_owned));
+            }
+            b = &b[11..];
+        }
+        v
+    };
+    let pk = packages(mums);
+    let mut out = std::collections::BTreeSet::new();
+    let Some(home) = pk.feature_in.get(feature) else { return out };
+    for m in mums {
+        let Some(i) = m.find(&format!("<update name=\"{feature}\"")) else { continue };
+        let body = &m[i..i + m[i..].find("</update>").unwrap_or(m.len() - i)];
+        out.extend(names_in(body));
+    }
+    let has_features: std::collections::BTreeSet<&String> = pk.feature_in.values().collect();
+    for m in mums {
+        let name =
+            m.find("<assemblyIdentity ").and_then(|i| m[i..].find("name=\"").map(|j| i + j + 6)).and_then(|k| m[k..].split('"').next());
+        if let Some(n) = name
+            && pk.parents.get(n).is_some_and(|p| p.contains(home))
+            && !has_features.contains(&n.to_owned())
+        {
+            out.extend(names_in(m));
+        }
+    }
+    out.into_iter().filter(|n| !n.ends_with("-LanguagePack")).collect()
+}
+
+fn reg_keys(reg: &str) -> Vec<(&str, Vec<(&str, &str)>)> {
+    let mut out: Vec<(&str, Vec<(&str, &str)>)> = vec![];
+    for line in reg.lines() {
+        if line.starts_with("HKEY_") {
+            out.push((line.trim_end(), vec![]));
+        } else if let Some(t) = line.strip_prefix("    ")
+            && let Some(cur) = out.last_mut()
+        {
+            let mut parts = t.splitn(3, "    ");
+            if let (Some(n), Some(_ty)) = (parts.next(), parts.next()) {
+                cur.1.push((n, parts.next().unwrap_or("").trim()));
+            }
+        }
+    }
+    out
+}
+
+/// `reg query <COMPONENTS>\CanonicalData\Deployments /s`: deployment full name (from its appid value, hex) -> its keys.
+pub fn deployment_keys(reg: &str) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut out: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for (key, vals) in reg_keys(reg) {
+        let Some(hex) = vals.iter().find(|(n, _)| *n == "appid").map(|(_, d)| *d) else { continue };
+        let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()).collect();
+        let text = String::from_utf8_lossy(&bytes);
+        let name = text.split(',').next().unwrap_or("").trim().to_ascii_lowercase();
+        let leaf = key.rsplit('\\').next().unwrap_or("").to_ascii_lowercase();
+        out.entry(name).or_default().push(leaf);
+    }
+    out
+}
+
+/// `reg query <COMPONENTS>\DerivedData\Components /s`: deployment key -> the files its components install (f! values).
+pub fn deployment_files(reg: &str) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+    let mut out: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = Default::default();
+    for (_, vals) in reg_keys(reg) {
+        let files: Vec<String> = vals.iter().filter_map(|(n, _)| n.strip_prefix("f!")).map(str::to_ascii_lowercase).collect();
+        for (n, _) in &vals {
+            if let Some(d) = n.strip_prefix("c!") {
+                out.entry(d.to_ascii_lowercase()).or_default().extend(files.iter().cloned());
+            }
+        }
+    }
+    out
+}
+
+/// `reg query <SYSTEM>\Services /s`: each service and the file that runs it: ServiceDll for a shared svchost service,
+/// else the program in ImagePath (lower case, name only).
+pub fn service_files(reg: &str) -> Vec<(String, String)> {
+    let base = |p: &str| {
+        let p = p.trim().trim_matches('"');
+        let exe = p.find(".exe").map_or(p, |i| &p[..i + 4]);
+        exe.rsplit(['\\', '/']).next().unwrap_or("").trim_matches('"').to_ascii_lowercase()
+    };
+    let mut img: std::collections::BTreeMap<String, String> = Default::default();
+    let mut dll: std::collections::BTreeMap<String, String> = Default::default();
+    for (key, vals) in reg_keys(reg) {
+        let parts: Vec<&str> = key.split('\\').collect();
+        let Some(i) = parts.iter().position(|p| p.eq_ignore_ascii_case("Services")) else { continue };
+        let Some(svc) = parts.get(i + 1) else { continue };
+        let sub = parts.get(i + 2);
+        for (n, d) in vals {
+            if sub.is_none() && n.eq_ignore_ascii_case("ImagePath") {
+                img.insert((*svc).to_owned(), base(d));
+            } else if sub.is_some_and(|s| s.eq_ignore_ascii_case("Parameters")) && n.eq_ignore_ascii_case("ServiceDll") {
+                dll.insert((*svc).to_owned(), base(d));
+            }
+        }
+    }
+    let mut out: Vec<(String, String)> = img.into_iter().map(|(s, f)| (s.clone(), dll.remove(&s).unwrap_or(f))).collect();
+    out.sort();
+    out
+}
+
+#[cfg(test)]
+mod feature_service_tests {
+    #[test]
+    fn chain() {
+        let top = r#"<assembly><assemblyIdentity name="Telnet-Pkg"/><package><parent><assemblyIdentity name="Foundation"/></parent>
+<update name="TelnetClient"><selectable/><capability/></update></package></assembly>"#;
+        let opt = r#"<assembly><assemblyIdentity name="Telnet-Opt-Pkg"/><package><parent><assemblyIdentity name="Telnet-Pkg"/></parent>
+<update name="x1"><component><assemblyIdentity name="Telnet-Opt-Deployment" version="1"/></component></update></package></assembly>"#;
+        let lp = r#"<assembly><assemblyIdentity name="Telnet-Opt-Pkg"/><package><parent><assemblyIdentity name="Telnet-Pkg"/></parent>
+<update name="x2"><component><assemblyIdentity name="Telnet-Opt-Deployment-LanguagePack"/></component></update></package></assembly>"#;
+        let mums = [top.to_owned(), opt.to_owned(), lp.to_owned()];
+        assert_eq!(super::feature_deployments(&mums, "TelnetClient").into_iter().collect::<Vec<_>>(), ["Telnet-Opt-Deployment"]);
+        let dep = "HKEY_LOCAL_MACHINE\\WRG_CMP\\CanonicalData\\Deployments\\telnet-o..ployment_31bf_10.0_aa\n    appid    REG_BINARY    54656C6E65742D4F70742D4465706C6F796D656E742C2043756C747572653D6E65757472616C\n";
+        assert_eq!(super::deployment_keys(dep)["telnet-opt-deployment"], ["telnet-o..ployment_31bf_10.0_aa"]);
+        let comp = "HKEY_LOCAL_MACHINE\\WRG_CMP\\DerivedData\\Components\\amd64_telnet\n    c!telnet-o..ployment_31bf_10.0_aa    REG_BINARY    \n    f!telnet.exe    REG_BINARY    00\n";
+        assert!(super::deployment_files(comp)["telnet-o..ployment_31bf_10.0_aa"].contains("telnet.exe"));
+        let svc = "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\Spooler\n    ImagePath    REG_EXPAND_SZ    %SystemRoot%\\System32\\spoolsv.exe\n\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\Fax\n    ImagePath    REG_EXPAND_SZ    %SystemRoot%\\system32\\svchost.exe -k netsvcs\n\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\Fax\\Parameters\n    ServiceDll    REG_EXPAND_SZ    %SystemRoot%\\System32\\fxssvc.dll\n";
+        assert_eq!(
+            super::service_files(svc),
+            [("Fax".to_owned(), "fxssvc.dll".to_owned()), ("Spooler".to_owned(), "spoolsv.exe".to_owned())]
+        );
+    }
+}
