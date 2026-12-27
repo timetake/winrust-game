@@ -1,5 +1,5 @@
-# ROADMAP 3 (2026-12-26): probe what the servicing manifests (C:\Windows\servicing\Packages\*.mum) say about how optional
-# features hang together, before building a dependency graph from them. Read-only; manual.
+# ROADMAP 3 (2026-12-27): can a feature be tied to the services it installs? The feature's <update> names components;
+# the COMPONENTS hive maps a component to its files (f! values); a service's ImagePath names its file. Read-only; manual.
 name: mum-probe
 on:
   workflow_dispatch:
@@ -11,13 +11,21 @@ jobs:
     steps:
       - shell: pwsh
         run: |
-          $mums = Get-ChildItem C:\Windows\servicing\Packages -Filter *.mum
-          "mum files: $($mums.Count)"
-          $withParent = $mums | Where-Object { Select-String -Path $_.FullName -Pattern '<parent ' -Quiet }
-          "with <parent>: $(@($withParent).Count)"
-          foreach ($f in @($withParent | Select-Object -First 3)) { "== $($f.Name)"; (Get-Content $f.FullName -Raw) -replace '\s+', ' ' | ForEach-Object { $_.Substring(0, [Math]::Min(2500, $_.Length)) } }
-          "== features in DISM and one with a parent:"
-          $hv = $mums | Where-Object { Select-String -Path $_.FullName -Pattern 'update name="(IIS-WebServer|Microsoft-Hyper-V|NetFx4-AdvSrvs|SMB1Protocol-Client)"' -Quiet } | Select-Object -First 3
-          foreach ($f in $hv) { "== $($f.Name)"; (Get-Content $f.FullName -Raw) -replace '\s+', ' ' | ForEach-Object { $_.Substring(0, [Math]::Min(3000, $_.Length)) } }
-          "== element names used across all mum files:"
-          $mums | ForEach-Object { Select-String -Path $_.FullName -Pattern '<([a-zA-Z]+)[ >]' -AllMatches } | ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Group-Object | Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object { "$($_.Count) $($_.Name)" }
+          $f = Get-ChildItem C:\Windows\servicing\Packages -Filter 'Microsoft-Windows-Telnet-Client-Package~*.mum' | Select-Object -First 1
+          "== $($f.Name)"; (Get-Content $f.FullName -Raw) -replace '\s+', ' '
+          $w = Get-ChildItem C:\Windows\servicing\Packages -Filter '*Spooler*.mum' | Select-Object -First 2
+          foreach ($x in $w) { "== $($x.Name)"; ((Get-Content $x.FullName -Raw) -replace '\s+', ' ').Substring(0, 1500) }
+          "== COMPONENTS hive"
+          if (-not (Test-Path 'Registry::HKLM\COMPONENTS')) { reg load HKLM\COMPONENTS C:\Windows\System32\config\COMPONENTS 2>&1 }
+          Get-ChildItem 'Registry::HKLM\COMPONENTS' | ForEach-Object Name
+          $dc = 'Registry::HKLM\COMPONENTS\DerivedData\Components'
+          "components: $((Get-ChildItem $dc).Count)"
+          $tel = Get-ChildItem $dc | Where-Object PSChildName -like '*telnet*' | Select-Object -First 3
+          foreach ($k in $tel) { "== $($k.PSChildName)"; $k.Property | Select-Object -First 30 }
+          $sp = Get-ChildItem $dc | Where-Object PSChildName -like '*printing-spooler-core_*' | Select-Object -First 2
+          foreach ($k in $sp) { "== $($k.PSChildName)"; $k.Property | Select-Object -First 40 }
+          "== deployments"
+          $dp = Get-ChildItem 'Registry::HKLM\COMPONENTS\CanonicalData\Deployments' -ErrorAction SilentlyContinue | Where-Object PSChildName -like '*telnet*' | Select-Object -First 2
+          foreach ($k in $dp) { "== $($k.PSChildName)"; $k.Property | Select-Object -First 20; $k.GetValueNames() | Select-Object -First 5 | ForEach-Object { "$_ = $([Text.Encoding]::Unicode.GetString([byte[]]$k.GetValue($_)) -replace '[^\x20-\x7e]', '.')" } }
+          "== service image paths, sample"
+          Get-CimInstance Win32_Service | Where-Object Name -in 'Spooler', 'WSearch', 'Fax', 'TermService' | ForEach-Object { "$($_.Name): $($_.PathName)" }
