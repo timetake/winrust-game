@@ -10,7 +10,9 @@ $fe | Write-Host
 if ("$($fe[1])" -notmatch '^(\d+) packages; (\d+) sit under another package$' -or [int]$Matches[1] -lt 100 -or [int]$Matches[2] -lt 10) { throw 'rs-vhd features: package line (alpha.258)' }
 $fa = & $vhd features --all
 # alpha.260: --services ties each feature to the services its files run (COMPONENTS hive + the services' files)
+$sw = [Diagnostics.Stopwatch]::StartNew()
 $fs = & $vhd features --all --services
+"features --all --services took $([math]::Round($sw.Elapsed.TotalSeconds)) s"
 if ($LASTEXITCODE -or -not ($fs | Select-String '^services: \d+ services, \d+ deployments, \d+ with files$')) { $fs | Select-Object -First 5; throw 'rs-vhd features --services' }
 $withSvc = @($fs | Select-String '; services: (?!none)(.+)$')
 "features that run services: $($withSvc.Count)"

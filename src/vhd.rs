@@ -759,6 +759,11 @@ pub fn feature_deployments(mums: &[String], feature: &str) -> std::collections::
         let body = &m[i..i + m[i..].find("</update>").unwrap_or(m.len() - i)];
         out.extend(names_in(body));
     }
+    // a feature that names its own components brings those; only one that names none (Telnet Client) takes the
+    // components of the packages under its own
+    if !out.is_empty() {
+        return out.into_iter().filter(|n| !n.ends_with("-LanguagePack")).collect();
+    }
     let has_features: std::collections::BTreeSet<&String> = pk.feature_in.values().collect();
     for m in mums {
         let name =
