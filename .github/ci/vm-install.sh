@@ -34,7 +34,8 @@ vm() {
 shot() { printf '{"execute":"qmp_capabilities"}\n{"execute":"screendump","arguments":{"filename":"%s"}}\n' "$1" | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true; }
 # the newest picture on the vm-live branch while the VM runs (needs GH_TOKEN and GITHUB_REPOSITORY; skipped without)
 live() {
-  [ -n "${GH_TOKEN:-}" ] && [ -f "$out/shot-$1.ppm" ] || return 0
+  [ -n "${GH_TOKEN:-}" ] || return 0
+  sleep 3 # the screen dump is written after QMP answers
   ( d=$(mktemp -d) && cd "$d" && pnmtopng "$out/shot-$1.ppm" > screen.png 2>/dev/null && echo "minute $1, crashes $crashes" > state.txt &&
     tail -n 20 "$out/qemu.log" > qemu-tail.txt 2>/dev/null; git init -q -b vm-live && git add . &&
     git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "minute $1" &&
