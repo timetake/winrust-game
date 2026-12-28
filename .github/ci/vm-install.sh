@@ -99,7 +99,14 @@ while true; do
   fi
   # a picture of the screen every 5 minutes for the first hour, then every 15 (shot-<minutes>.ppm)
   m=$(( ($(date +%s) - start) / 60 ))
-  if (( m % 10 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then shot "$out/shot-$m.ppm"; live "$m"; fi
+  if (( m % 10 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then
+    shot "$out/shot-$m.ppm"; live "$m"
+    # the same picture four times in a row (30 minutes) means the VM is stuck: stop it and read what it left
+    sleep 3; h=$(md5sum < "$out/shot-$m.ppm" 2>/dev/null | cut -c1-32)
+    if [ -n "$h" ] && [ "$h" = "${last_h:-}" ]; then same=$((same + 1)); else same=0; fi
+    last_h=$h
+    if (( same >= 3 )); then echo "screen unchanged for 30 minutes at minute $m: stopping the VM"; kill "$qpid"; wait "$qpid" 2>/dev/null; break; fi
+  fi
   sleep 30
 done
 echo "VM ran $(( ($(date +%s) - start) / 60 )) minutes"
