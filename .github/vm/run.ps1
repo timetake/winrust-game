@@ -68,17 +68,24 @@ switch ($phase) {
       if (Test-Path C:\install.wim) { $src = 'C:\install.wim' }
     }
     if (-not $src) { Log 'no install image on the CDs: minimal step skipped'; Log 'done'; Stop-Computer -Force; exit }
-    & "$kit\rs-vhd.exe" create --wim $src --index 1 --on C: --size 30 --minimal --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
+    # 12-28: Windows 11 encrypts C: by itself, and native VHD boot needs an unencrypted host volume (rs-vhd refuses an
+    # encrypted one and never turns BitLocker off), so the VHDX goes on a new 45 GB volume cut from the end of C:
+    $c = Get-Partition -DriveLetter C
+    Resize-Partition -DriveLetter C -Size ($c.Size - 45GB) *> "$out\vhd-volume.txt"
+    New-Partition -DiskNumber $c.DiskNumber -UseMaximumSize -DriveLetter V | Format-Volume -FileSystem NTFS -NewFileSystemLabel WRVHD -Confirm:$false *>> "$out\vhd-volume.txt"
+    manage-bde -status V: *>> "$out\vhd-volume.txt"
+    Log "volume V: for the VHDX: $(if (Test-Path V:\) { 'made' } else { 'not made' })"
+    & "$kit\rs-vhd.exe" create --wim $src --index 1 --on V: --size 30 --minimal --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
     Log "rs-vhd create --minimal exit $LASTEXITCODE"
     if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
-    $img = Mount-DiskImage -ImagePath 'C:\WinRustGame\game.vhdx' -PassThru
+    $img = Mount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' -PassThru
     $part = $img | Get-Disk | Get-Partition | Sort-Object Size -Descending | Select-Object -First 1
     if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter; $part = $part | Get-Partition }
     $v = "$($part.DriveLetter):"
     New-Item -ItemType Directory "$v\Windows\Panther" -Force | Out-Null
     Copy-Item "$here\vhd-unattend.xml" "$v\Windows\Panther\unattend.xml"
     Set-Content "$v\winrust-vm-phase.txt" 'vhd'
-    Dismount-DiskImage -ImagePath 'C:\WinRustGame\game.vhdx' | Out-Null
+    Dismount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' | Out-Null
     & "$kit\rs-vhd.exe" next --yes *> "$out\vhd-next.txt"
     Log "rs-vhd next exit $LASTEXITCODE; restarting into the minimal image"
     Restart-Computer -Force
