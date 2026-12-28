@@ -4,13 +4,14 @@
 #   3  measure after restore, compare with phase 1; then ROADMAP 1: rs-vhd create --minimal (trim + every M3 service group
 #      off) from the same install image into a VHDX, sign-in answers put in it, restart into it
 #   vhd (in the minimal VHDX's own Windows) measure, list what is running, shut down
-# Everything goes to \winrust-vm-results on the VM's disk, which the Linux host reads (qemu-nbd, ntfs-3g) after the VM
-# is off; inside the minimal VHDX that is the volume holding the VHDX. Runs as the VM's own admin.
+# Everything goes to \winrust-vm-results on the EFI system partition, which the Linux host reads after the VM is off:
+# Windows 11 turns on device encryption by itself (12-28: C: came out BitLocker-encrypted), and the ESP stays FAT.
+# The same ESP is there when the minimal VHDX boots. Runs as the VM's own admin.
 $ErrorActionPreference = 'Continue'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $kit = Join-Path $here 'kit'
-$host_ = (Get-PSDrive -PSProvider FileSystem | Where-Object { Test-Path "$($_.Root)WinRustGame\game.vhdx" } | Select-Object -First 1).Root
-$out = if ($host_) { "${host_}winrust-vm-results\" } else { 'C:\winrust-vm-results\' }
+if (-not (Test-Path 'S:\EFI')) { mountvol S: /s | Out-Null }
+$out = 'S:\winrust-vm-results\'
 New-Item -ItemType Directory $out -Force | Out-Null
 $phaseFile = 'C:\winrust-vm-phase.txt'
 $phase = if (Test-Path $phaseFile) { "$(Get-Content $phaseFile)".Trim() } else { '1' }

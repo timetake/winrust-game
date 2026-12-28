@@ -54,7 +54,13 @@ vm_done() {
   mkdir -p "$work/peek"
   for p in $(lsblk -nro NAME,FSTYPE /dev/nbd1 | awk '$2=="ntfs"{print $1}'); do
     if sudo ntfs-3g -o ro "/dev/$p" "$work/peek" 2>/dev/null; then
-      sudo grep -qh ' done$' "$work/peek/winrust-vm-results/log.txt" 2>/dev/null && ok=0
+      sudo umount "$work/peek"
+    fi
+  done
+  # the results are on the EFI system partition (FAT)
+  for p in $(lsblk -nro NAME,FSTYPE /dev/nbd1 | awk '$2=="vfat"{print $1}'); do
+    if sudo mount -o ro "/dev/$p" "$work/peek" 2>/dev/null; then
+      sudo grep -qh ' done' "$work/peek/winrust-vm-results/log.txt" 2>/dev/null && ok=0
       sudo tail -n 3 "$work/peek/winrust-vm-results/log.txt" 2>/dev/null
       sudo umount "$work/peek"
     fi
@@ -105,6 +111,12 @@ for part in $(lsblk -nro NAME,FSTYPE /dev/nbd0 | awk '$2=="ntfs"{print $1}'); do
     sudo umount "$work/mnt"
   else
     echo "$part: could not mount" >> "$out/partitions.txt"
+  fi
+done
+for part in $(lsblk -nro NAME,FSTYPE /dev/nbd0 | awk '$2=="vfat"{print $1}'); do
+  if sudo mount -o ro "/dev/$part" "$work/mnt"; then
+    [ -d "$work/mnt/winrust-vm-results" ] && sudo cp -r "$work/mnt/winrust-vm-results/." "$out/"
+    sudo umount "$work/mnt"
   fi
 done
 [ -f "$out/log.txt" ] || echo 'no winrust-vm-results folder on the VM disk'
