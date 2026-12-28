@@ -15,7 +15,12 @@ cp -r "$kit"/. "$work/cfg/winrust-vm/kit/"
 genisoimage -quiet -J -r -V WRCFG -o "$work/cfg.iso" "$work/cfg"
 qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G
 cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
-tpm() { pgrep -f "swtpm socket.*$work/tpm.sock" >/dev/null || swtpm socket --tpm2 --tpmstate dir="$work/tpm" --ctrl type=unixio,path="$work/tpm.sock" --daemon; }
+# a fresh swtpm for every start (12-28: after a restart Windows Setup said "the PC must support TPM 2.0"); its state
+# folder keeps the TPM's contents
+tpm() {
+  pkill -f "swtpm socket.*$work/tpm.sock" 2>/dev/null; sleep 1; rm -f "$work/tpm.sock"
+  swtpm socket --tpm2 --tpmstate dir="$work/tpm" --ctrl type=unixio,path="$work/tpm.sock" --daemon
+}
 # boot order: the disk first, then the CD. The empty disk falls through to the CD once; after setup's first restart
 # the disk boots (12-28: with the CD first, the no-key-press CD started setup again: "you started an upgrade")
 vm() {
@@ -31,10 +36,12 @@ vm() {
     -drive file="$work/disk.qcow2",if=none,id=d0 -device nvme,drive=d0,serial=winrust,bootindex=0 \
     -drive file="$iso",media=cdrom,if=none,id=cd0 -device ide-cd,drive=cd0,bus=ide.0,bootindex=1 \
     -drive file="$work/cfg.iso",media=cdrom,if=none,id=cd1 -device ide-cd,drive=cd1,bus=ide.1 \
-    -nic none -display none -vga std -qmp unix:"$work/qmp.sock",server,nowait 2>>"$out/qemu.log" &
+    -nic none -display none -vga none -device virtio-vga -qmp unix:"$work/qmp.sock",server,nowait 2>>"$out/qemu.log" &
   qpid=$!
   sleep 3
 }
+# 12-28: QEMU segfaulted a minute after a screen dump three times (minutes 6 and 11, with -vga std): the display is
+# virtio-vga now (Windows drives it as a basic display), and the pictures are taken less often
 shot() { printf '{"execute":"qmp_capabilities"}\n{"execute":"screendump","arguments":{"filename":"%s"}}\n' "$1" | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true; }
 # the newest picture on the vm-live branch while the VM runs (needs GH_TOKEN and GITHUB_REPOSITORY; skipped without)
 live() {
@@ -92,7 +99,7 @@ while true; do
   fi
   # a picture of the screen every 5 minutes for the first hour, then every 15 (shot-<minutes>.ppm)
   m=$(( ($(date +%s) - start) / 60 ))
-  if (( (m < 60 && m % 5 == 0) || m % 15 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then shot "$out/shot-$m.ppm"; live "$m"; fi
+  if (( m % 10 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then shot "$out/shot-$m.ppm"; live "$m"; fi
   sleep 30
 done
 echo "VM ran $(( ($(date +%s) - start) / 60 )) minutes"
