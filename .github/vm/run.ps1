@@ -86,6 +86,7 @@ switch ($phase) {
     New-Item -ItemType Directory "$v\Windows\Panther" -Force | Out-Null
     Copy-Item "$here\vhd-unattend.xml" "$v\Windows\Panther\unattend.xml"
     Set-Content "$v\winrust-vm-phase.txt" 'vhd'
+    Log "VHDX mounted as $v; unattend.xml in its Panther: $(Test-Path "$v\Windows\Panther\unattend.xml"); Windows folder: $(Test-Path "$v\Windows\System32")"
     Dismount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' | Out-Null
     & "$kit\rs-vhd.exe" next --yes *> "$out\vhd-next.txt"
     # 12-28: rs-vhd next is for one restart only, but a new Windows restarts once more during its own setup
