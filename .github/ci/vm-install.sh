@@ -122,6 +122,20 @@ for part in $(lsblk -nro NAME,FSTYPE /dev/nbd0 | awk '$2=="ntfs"{print $1}'); do
     [ -d "$work/mnt/winrust-vm-results" ] && sudo cp -r "$work/mnt/winrust-vm-results/." "$out/"
     [ -f "$work/mnt/winrust-vm-phase.txt" ] && sudo cp "$work/mnt/winrust-vm-phase.txt" "$out/phase-$part.txt"
     for l in System Application; do [ -f "$work/mnt/Windows/System32/winevt/Logs/$l.evtx" ] && sudo cp "$work/mnt/Windows/System32/winevt/Logs/$l.evtx" "$out/$l-$part.evtx"; done
+    # 12-28: the minimal VHDX stopped at the region page, as if its unattend.xml was not read: its own setup logs say why
+    if [ -f "$work/mnt/WinRustGame/game.vhdx" ]; then
+      mkdir -p "$work/vmnt" "$out/vhdx"
+      sudo qemu-nbd -r -f vhdx -c /dev/nbd2 "$work/mnt/WinRustGame/game.vhdx" && sleep 2
+      for q in $(lsblk -nro NAME,FSTYPE /dev/nbd2 | awk '$2=="ntfs"{print $1}'); do
+        sudo ntfs-3g -o ro "/dev/$q" "$work/vmnt" 2>/dev/null || continue
+        ls -la "$work/vmnt/Windows/Panther" "$work/vmnt/Windows/Panther/UnattendGC" > "$out/vhdx/panther-$q.txt" 2>&1
+        for f in setupact.log setuperr.log unattend.xml UnattendGC/setupact.log; do
+          [ -f "$work/vmnt/Windows/Panther/$f" ] && sudo cp "$work/vmnt/Windows/Panther/$f" "$out/vhdx/$q-${f//\//-}" || true
+        done
+        sudo umount "$work/vmnt"
+      done
+      sudo qemu-nbd -d /dev/nbd2 >/dev/null
+    fi
     sudo umount "$work/mnt"
   else
     echo "$part: could not mount" >> "$out/partitions.txt"
