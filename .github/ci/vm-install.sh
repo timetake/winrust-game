@@ -15,6 +15,8 @@ genisoimage -quiet -J -r -V WRCFG -o "$work/cfg.iso" "$work/cfg"
 qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G
 cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 tpm() { pgrep -f "swtpm socket.*$work/tpm.sock" >/dev/null || swtpm socket --tpm2 --tpmstate dir="$work/tpm" --ctrl type=unixio,path="$work/tpm.sock" --daemon; }
+# boot order: the disk first, then the CD. The empty disk falls through to the CD once; after setup's first restart
+# the disk boots (12-28: with the CD first, the no-key-press CD started setup again: "you started an upgrade")
 vm() {
   tpm
   qemu-system-x86_64 -machine q35,smm=on,accel=kvm -cpu host -smp 4 -m 8192 \
@@ -22,8 +24,8 @@ vm() {
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd \
     -drive if=pflash,format=raw,unit=1,file="$work/vars.fd" \
     -chardev socket,id=chrtpm,path="$work/tpm.sock" -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0 \
-    -drive file="$work/disk.qcow2",if=none,id=d0 -device nvme,drive=d0,serial=winrust,bootindex=1 \
-    -drive file="$iso",media=cdrom,if=none,id=cd0 -device ide-cd,drive=cd0,bus=ide.0,bootindex=0 \
+    -drive file="$work/disk.qcow2",if=none,id=d0 -device nvme,drive=d0,serial=winrust,bootindex=0 \
+    -drive file="$iso",media=cdrom,if=none,id=cd0 -device ide-cd,drive=cd0,bus=ide.0,bootindex=1 \
     -drive file="$work/cfg.iso",media=cdrom,if=none,id=cd1 -device ide-cd,drive=cd1,bus=ide.1 \
     -nic none -display none -vga std -qmp unix:"$work/qmp.sock",server,nowait 2>>"$out/qemu.log" &
   qpid=$!
