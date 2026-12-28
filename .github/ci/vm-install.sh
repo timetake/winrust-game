@@ -6,6 +6,7 @@ set -euo pipefail
 iso=$1; kit=$2; out=$3; max=${4:-300}
 work=$(mktemp -d)
 mkdir -p "$out" "$work/cfg/winrust-vm/kit" "$work/tpm"
+out=$(realpath "$out") # live() runs from another folder
 # our own installer ISO (ROADMAP 4): the answer file inside, setup starting with no key press
 .github/ci/make-iso.sh "$iso" "$work/win.iso" --answer .github/vm/autounattend.xml
 iso="$work/win.iso"
