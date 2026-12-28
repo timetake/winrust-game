@@ -69,9 +69,9 @@ switch ($phase) {
     }
     if (-not $src) { Log 'no install image on the CDs: minimal step skipped'; Log 'done'; Stop-Computer -Force; exit }
     # 12-28: Windows 11 encrypts C: by itself, and native VHD boot needs an unencrypted host volume (rs-vhd refuses an
-    # encrypted one and never turns BitLocker off), so the VHDX goes on a new 45 GB volume cut from the end of C:
+    # encrypted one and never turns BitLocker off), so the VHDX goes on a new 55 GB volume cut from the end of C: (30 GB VHDX + page file + 10 GB, as rs-vhd asks)
     $c = Get-Partition -DriveLetter C
-    Resize-Partition -DriveLetter C -Size ($c.Size - 45GB) *> "$out\vhd-volume.txt"
+    Resize-Partition -DriveLetter C -Size ($c.Size - 55GB) *> "$out\vhd-volume.txt"
     New-Partition -DiskNumber $c.DiskNumber -UseMaximumSize -DriveLetter V | Format-Volume -FileSystem NTFS -NewFileSystemLabel WRVHD -Confirm:$false *>> "$out\vhd-volume.txt"
     manage-bde -status V: *>> "$out\vhd-volume.txt"
     Log "volume V: for the VHDX: $(if (Test-Path V:\) { 'made' } else { 'not made' })"
