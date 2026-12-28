@@ -28,8 +28,9 @@ switch ($phase) {
     & "$kit\rs-tune.exe" check *> "$out\anti-cheat-1.txt"
     Bench 'stock'
     Log "shell before: $(Shell)"
-    & "$kit\rs-env.exe" install --yes *> "$out\install.txt"; Log "install exit $LASTEXITCODE"
+    # the phase moves on first: a restart during install (12-28: once) then lands in phase 2, not in a second install
     Set-Content $phaseFile 2
+    & "$kit\rs-env.exe" install --yes *> "$out\install.txt"; Log "install exit $LASTEXITCODE"
     Restart-Computer -Force
   }
   '2' {
@@ -87,7 +88,12 @@ switch ($phase) {
     Set-Content "$v\winrust-vm-phase.txt" 'vhd'
     Dismount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' | Out-Null
     & "$kit\rs-vhd.exe" next --yes *> "$out\vhd-next.txt"
-    Log "rs-vhd next exit $LASTEXITCODE; restarting into the minimal image"
+    # 12-28: rs-vhd next is for one restart only, but a new Windows restarts once more during its own setup
+    # (specialize), and that second start came back to this Windows. In the test VM the VHDX entry becomes the default.
+    $g = [regex]::Match((Get-Content "$out\vhd-next.txt" -Raw), '\{[0-9a-f-]{36}\}').Value
+    if ($g) { bcdedit /default $g *>> "$out\vhd-next.txt" }
+    bcdedit /enum *> "$out\bcd.txt"
+    Log "rs-vhd next exit $LASTEXITCODE; default boot entry $g; restarting into the minimal image"
     Restart-Computer -Force
   }
 }
