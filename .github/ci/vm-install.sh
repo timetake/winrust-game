@@ -18,7 +18,7 @@ cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 # a fresh swtpm for every start (12-28: after a restart Windows Setup said "the PC must support TPM 2.0"); its state
 # folder keeps the TPM's contents
 tpm() {
-  pkill -f "swtpm socket.*$work/tpm.sock" 2>/dev/null; sleep 1; rm -f "$work/tpm.sock"
+  pkill -f "swtpm socket.*$work/tpm.sock" 2>/dev/null || true; sleep 1; rm -f "$work/tpm.sock"
   swtpm socket --tpm2 --tpmstate dir="$work/tpm" --ctrl type=unixio,path="$work/tpm.sock" --daemon
 }
 # boot order: the disk first, then the CD. The empty disk falls through to the CD once; after setup's first restart
