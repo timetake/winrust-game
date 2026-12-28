@@ -20,7 +20,10 @@ tpm() { pgrep -f "swtpm socket.*$work/tpm.sock" >/dev/null || swtpm socket --tpm
 # the disk boots (12-28: with the CD first, the no-key-press CD started setup again: "you started an upgrade")
 vm() {
   tpm
-  qemu-system-x86_64 -machine q35,smm=on,accel=kvm -cpu host -smp 4 -m 8192 \
+  # 12-28: with plain -cpu host Windows crashed during setup (SYSTEM_SERVICE_EXCEPTION, 0x3B). The runner is itself a
+  # Hyper-V VM, so the guest gets no virtualization extensions (no third level of nesting; VBS cannot start in this
+  # test VM) and Hyper-V enlightenments, the usual setup for Windows guests on KVM
+  qemu-system-x86_64 -machine q35,smm=on,accel=kvm -cpu host,-vmx,-svm,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer -smp 4 -m 8192 \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd \
     -drive if=pflash,format=raw,unit=1,file="$work/vars.fd" \
