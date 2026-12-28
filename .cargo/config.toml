@@ -3,4 +3,7 @@
 # random PDB id: /Brepro replaces both with a hash of the output. /PDBALTPATH keeps only the PDB's file name, not the
 # folder it was built in. Both are documented by the linker (link.exe and lld-link).
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "link-arg=/Brepro", "-C", "link-arg=/PDBALTPATH:%_PDB%"]
+# alpha.261: the C runtime linked in (crt-static). The 12-28 Windows 11 test VM showed every program failing to start
+# (0xC0000135, a DLL not found) on a fresh Windows 11: it has no Visual C++ runtime (VCRUNTIME140.dll); the CI
+# runners have one installed, so CI never saw it.
+rustflags = ["-C", "link-arg=/Brepro", "-C", "link-arg=/PDBALTPATH:%_PDB%", "-C", "target-feature=+crt-static"]

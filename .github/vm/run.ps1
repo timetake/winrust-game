@@ -62,7 +62,8 @@ switch ($phase) {
     # our ISO splits an install.wim over 4 GB into install.swm parts: join them back into one WIM first
     $swm = Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Root)sources\install.swm" } | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $src -and $swm) {
-      dism /English /Export-Image /SourceImageFile:$swm /SWMFile:($swm -replace 'install\.swm$', 'install*.swm') /SourceIndex:1 /DestinationImageFile:C:\install.wim /Compress:max *> "$out\swm-join.txt"
+      $pattern = "/SWMFile:" + ($swm -replace 'install\.swm$', 'install*.swm')
+      dism /English /Export-Image "/SourceImageFile:$swm" $pattern /SourceIndex:1 /DestinationImageFile:C:\install.wim /Compress:max *> "$out\swm-join.txt"
       Log "joined install.swm into C:\install.wim: exit $LASTEXITCODE"
       if (Test-Path C:\install.wim) { $src = 'C:\install.wim' }
     }

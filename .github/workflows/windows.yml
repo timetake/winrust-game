@@ -940,6 +940,8 @@ jobs:
       - name: Build rs-bench, rs-session, rs-tune and rs-env
         run: cargo build --release --bin rs-bench --bin rs-session --bin rs-tune --bin rs-env
       - name: Build WinRust (pinned commit)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static # alpha.261: runs on a Windows without the Visual C++ runtime
         run: powershell -ExecutionPolicy Bypass -File winrust\scripts\build-all.ps1
       - name: Shell swap and rollback (CI VM, not a performance result)
         shell: pwsh
@@ -1010,6 +1012,8 @@ jobs:
           cat kit/KIT.txt
           ls -l kit
           for f in rs-bench rs-tune rs-display rs-session rs-replay rs-env rs-vhd plugin-launcher; do test -s kit/$f.exe || { echo "missing $f.exe"; exit 1; }; done
+          # alpha.261: no program may need the Visual C++ runtime DLLs, which a fresh Windows 11 does not have
+          if grep -ilE 'vcruntime140|msvcp140|api-ms-win-crt' kit/*.exe; then echo 'these programs need the Visual C++ runtime'; exit 1; fi
           test -s kit/bundle.md && test -s kit/what-changes.md && test -s kit/baseline.cmd && test -s kit/frames.cmd && test -s kit/abtest.cmd && test -s kit/switchtest.cmd && test -s kit/START-HERE.txt && test -s kit/FIRST-TEST.txt
       - uses: actions/upload-artifact@v4
         with:

@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.261 (2026-12-28)
+
+- **虚拟机测试找到的真问题**：在全新的 Windows 11（微软企业评估版，虚拟机里自动装）上，工具包里每个程序都启动不了（0xC0000135，缺 DLL）：全新的 Windows 11 没有 Visual C++ 运行库（VCRUNTIME140.dll），CI 的运行器装了，所以以前的 CI 一直没发现。现在 C 运行库静态链接进程序（crt-static），WinRust 的 plugin-launcher 也一样；工具包检查里加了一条：任何程序都不能依赖 Visual C++ 运行库。
+- 虚拟机测试（vm-test）第一次从头跑通：装 Windows 11、自动登录、三段（原版 → rs-env 装 → 重启 → 还原 → 重启）、把结果读出来，约 20 分钟。修了一路的问题：从光盘重装、开机设置页、蓝屏（不给嵌套虚拟化）、C 盘被 Windows 自动加密（结果改写到 EFI 分区，不关 BitLocker）、截屏后 QEMU 崩溃、TPM 模拟器。
+
 ## 2.0.0-alpha.260 (2026-12-27)
 
 - `rs-vhd features --services`（路线图第 3 项第三步）：每个可选功能装了哪些服务。链条全是 Windows 自己的服务数据：功能的服务清单（.mum）里列的部署 → 组件库（COMPONENTS 注册表文件）里这些部署的组件和文件 → 服务的 ImagePath 或 ServiceDll 是不是其中一个文件。要管理员（加载注册表文件），只读。CI 在运行器（Windows Server）上检查至少能连上 3 个功能；Windows 11 镜像上的结果等虚拟机。
