@@ -57,6 +57,13 @@ switch ($phase) {
     & "$kit\rs-bench.exe" diff "$out\idle-stock.json" "$out\idle-restored.json" *> "$out\diff-restored.txt"
     # ROADMAP 1: the minimal image from the same install image, then into it
     $src = Get-PSDrive -PSProvider FileSystem | ForEach-Object { foreach ($n in 'install.wim', 'install.esd') { "$($_.Root)sources\$n" } } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    # our ISO splits an install.wim over 4 GB into install.swm parts: join them back into one WIM first
+    $swm = Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Root)sources\install.swm" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $src -and $swm) {
+      dism /English /Export-Image /SourceImageFile:$swm /SWMFile:($swm -replace 'install\.swm$', 'install*.swm') /SourceIndex:1 /DestinationImageFile:C:\install.wim /Compress:max *> "$out\swm-join.txt"
+      Log "joined install.swm into C:\install.wim: exit $LASTEXITCODE"
+      if (Test-Path C:\install.wim) { $src = 'C:\install.wim' }
+    }
     if (-not $src) { Log 'no install image on the CDs: minimal step skipped'; Log 'done'; Stop-Computer -Force; exit }
     & "$kit\rs-vhd.exe" create --wim $src --index 1 --on C: --size 30 --minimal --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
     Log "rs-vhd create --minimal exit $LASTEXITCODE"
