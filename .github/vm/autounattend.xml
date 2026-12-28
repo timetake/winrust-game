@@ -39,6 +39,13 @@
     </component>
   </settings>
   <settings pass="specialize">
+    <!-- 12-28, test VM only: Windows 11 turns on device encryption by itself, on C: and on any new data volume, and
+         native VHD boot needs an unencrypted host volume, so the minimal VHDX could not be tried. This is Microsoft's
+         unattend setting for it (Microsoft-Windows-SecureStartup-FilterDriver, PreventDeviceEncryption). Nothing on a
+         real PC changes; rs-vhd itself still refuses an encrypted volume and never turns BitLocker off. -->
+    <component name="Microsoft-Windows-SecureStartup-FilterDriver" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <PreventDeviceEncryption>true</PreventDeviceEncryption>
+    </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <ComputerName>WINRUST-VM</ComputerName>
     </component>
