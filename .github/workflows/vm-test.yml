@@ -13,6 +13,10 @@ on:
       iso_url:
         description: 'Windows 11 ISO download address (empty: only the bench and the file checks)'
         required: false
+      iso_sha256:
+        description: 'expected SHA-256 of the ISO (default: the Windows 11 Enterprise evaluation image first downloaded 12-27)'
+        required: false
+        default: 'bc3f24086ebadc94489066b5ad78089e2cf5c3491e90e790bb81a2b199c10e38'
       kit_run:
         description: 'windows workflow run id whose winrust-game-kit to install (empty: the newest green one on main)'
         required: false
@@ -100,11 +104,18 @@ jobs:
           ISO_URL: ${{ inputs.iso_url }}
         run: |
           # the address Microsoft's evaluation page links to; it must lead to the ISO itself, not to a form
-          curl -fsSL --retry 3 -o win11.iso -w 'final address: %{url_effective}\ntype: %{content_type}\n' "$ISO_URL" | tee iso-where.txt
+          # 12-28: one download stopped at 2.7 of 8.2 GB without an error: carry on where it stopped, and check the
+          # SHA-256 of the image the first good download had (the address gives the same file each time)
+          for t in 1 2 3 4; do
+            curl -fsSL --retry 3 -C - -o win11.iso -w 'final address: %{url_effective}\ntype: %{content_type}\n' "$ISO_URL" | tee iso-where.txt || true
+            [ "$(stat -c %s win11.iso 2>/dev/null || echo 0)" -ge 8225329152 ] && break
+          done
           ls -l win11.iso
           size=$(stat -c %s win11.iso)
           if [ "$size" -lt 1000000000 ]; then echo "not an ISO ($size bytes): the link may lead to a form"; head -c 600 win11.iso; exit 1; fi
           sha256sum win11.iso | tee -a iso-where.txt
+          want='${{ inputs.iso_sha256 }}'
+          if [ -n "$want" ] && ! grep -q "^$want " iso-where.txt; then echo "SHA-256 is not $want: damaged or another image"; exit 1; fi
           { echo '### Windows 11 image'; echo '```'; cat iso-where.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Install, sign in, rs-env install, restart, rs-env restore, restart, minimal image, boot into it
         env:
