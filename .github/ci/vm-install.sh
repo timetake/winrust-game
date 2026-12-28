@@ -45,6 +45,24 @@ live() {
     git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "minute $1" &&
     git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" vm-live; rm -rf "$d" ) >/dev/null 2>&1 || true
 }
+# whether run.ps1 wrote "done" to its log on the VM's disk (read-only look while the VM is off)
+vm_done() {
+  sudo modprobe nbd max_part=8
+  sudo qemu-nbd -r -c /dev/nbd1 "$work/disk.qcow2" >/dev/null 2>&1 || return 1
+  sleep 2
+  local ok=1 p
+  mkdir -p "$work/peek"
+  for p in $(lsblk -nro NAME,FSTYPE /dev/nbd1 | awk '$2=="ntfs"{print $1}'); do
+    if sudo ntfs-3g -o ro "/dev/$p" "$work/peek" 2>/dev/null; then
+      sudo grep -qh ' done$' "$work/peek/winrust-vm-results/log.txt" 2>/dev/null && ok=0
+      sudo tail -n 3 "$work/peek/winrust-vm-results/log.txt" 2>/dev/null
+      sudo umount "$work/peek"
+    fi
+  done
+  sudo qemu-nbd -d /dev/nbd1 >/dev/null
+  return $ok
+}
+powerons=0
 start=$(date +%s)
 crashes=0
 vm
@@ -54,6 +72,12 @@ while true; do
     # 12-27: QEMU itself crashed once (segfault, exit 139) 6 minutes in; the disk keeps what was done, so start it again
     if (( code > 128 && crashes < 3 )); then
       crashes=$((crashes + 1)); echo "QEMU ended with $code at minute $(( ($(date +%s) - start) / 60 )); starting it again ($crashes)"; vm; continue
+    fi
+    # the VM turned itself off. run.ps1 ends with a shutdown once it is done; any other shutdown (12-28: the
+    # evaluation copy says its licence has expired, and Microsoft's page says such a PC shuts down every hour) is
+    # followed by turning it on again, as a person would, until run.ps1 says done (6 times at most)
+    if (( code == 0 && powerons < 6 )) && ! vm_done; then
+      powerons=$((powerons + 1)); echo "VM turned off at minute $(( ($(date +%s) - start) / 60 )) before run.ps1 was done; turning it on again ($powerons)"; vm; continue
     fi
     echo "QEMU ended with $code"; break
   fi
@@ -69,12 +93,21 @@ echo "VM ran $(( ($(date +%s) - start) / 60 )) minutes"
 # the results folder from the VM's own disk (read-only), the largest NTFS partition
 sudo modprobe nbd max_part=8
 sudo qemu-nbd -r -c /dev/nbd0 "$work/disk.qcow2" && sleep 2
-part=$(lsblk -bnro NAME,SIZE,FSTYPE /dev/nbd0 | awk '$3=="ntfs"{print $2, $1}' | sort -n | tail -1 | cut -d' ' -f2)
+lsblk -bno NAME,SIZE,FSTYPE,LABEL /dev/nbd0 | tee "$out/partitions.txt"
 mkdir -p "$work/mnt"
-if [ -n "$part" ] && { sudo mount -t ntfs3 -o ro "/dev/$part" "$work/mnt" 2>/dev/null || sudo ntfs-3g -o ro "/dev/$part" "$work/mnt"; }; then
-  sudo cp -r "$work/mnt/winrust-vm-results/." "$out/" 2>/dev/null || echo 'no winrust-vm-results folder on the VM disk'
-  sudo umount "$work/mnt"
-fi
+# every NTFS partition: the results folder, the phase file and the top of the volume, so a failed run says where it was
+for part in $(lsblk -nro NAME,FSTYPE /dev/nbd0 | awk '$2=="ntfs"{print $1}'); do
+  if sudo mount -t ntfs3 -o ro "/dev/$part" "$work/mnt" 2>/dev/null || sudo ntfs-3g -o ro "/dev/$part" "$work/mnt"; then
+    ls "$work/mnt" > "$out/root-$part.txt" 2>&1
+    [ -d "$work/mnt/winrust-vm-results" ] && sudo cp -r "$work/mnt/winrust-vm-results/." "$out/"
+    [ -f "$work/mnt/winrust-vm-phase.txt" ] && sudo cp "$work/mnt/winrust-vm-phase.txt" "$out/phase-$part.txt"
+    for l in System Application; do [ -f "$work/mnt/Windows/System32/winevt/Logs/$l.evtx" ] && sudo cp "$work/mnt/Windows/System32/winevt/Logs/$l.evtx" "$out/$l-$part.evtx"; done
+    sudo umount "$work/mnt"
+  else
+    echo "$part: could not mount" >> "$out/partitions.txt"
+  fi
+done
+[ -f "$out/log.txt" ] || echo 'no winrust-vm-results folder on the VM disk'
 sudo qemu-nbd -d /dev/nbd0 >/dev/null
 sudo chown -R "$(id -u)" "$out"
 ls -la "$out"

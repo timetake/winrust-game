@@ -15,6 +15,7 @@ New-Item -ItemType Directory $out -Force | Out-Null
 $phaseFile = 'C:\winrust-vm-phase.txt'
 $phase = if (Test-Path $phaseFile) { "$(Get-Content $phaseFile)".Trim() } else { '1' }
 function Log($m) { Add-Content "$out\log.txt" "$(Get-Date -Format o) phase $phase $m" }
+Log "run.ps1 started from $($MyInvocation.MyCommand.Path)"
 function Bench($name) { & "$kit\rs-bench.exe" idle 60 --env vm --label $name --out "$out\idle-$name.json" *> "$out\bench-$name.txt"; Log "bench $name exit $LASTEXITCODE" }
 function Shell { (Get-Process explorer, SearchHost, StartMenuExperienceHost, ShellHost, topbar, rust-explorer, rs-shell, reshell -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.WorkingSet64/1MB,1)) MB" }) -join ', ' }
 # the next sign-in runs this script again (FirstLogonCommands runs only once)
