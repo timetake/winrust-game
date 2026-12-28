@@ -30,6 +30,14 @@ vm() {
   sleep 3
 }
 shot() { printf '{"execute":"qmp_capabilities"}\n{"execute":"screendump","arguments":{"filename":"%s"}}\n' "$1" | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true; }
+# the newest picture on the vm-live branch while the VM runs (needs GH_TOKEN and GITHUB_REPOSITORY; skipped without)
+live() {
+  [ -n "${GH_TOKEN:-}" ] && [ -f "$out/shot-$1.ppm" ] || return 0
+  ( d=$(mktemp -d) && cd "$d" && pnmtopng "$out/shot-$1.ppm" > screen.png 2>/dev/null && echo "minute $1, crashes $crashes" > state.txt &&
+    tail -n 20 "$out/qemu.log" > qemu-tail.txt 2>/dev/null; git init -q -b vm-live && git add . &&
+    git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "minute $1" &&
+    git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" vm-live; rm -rf "$d" ) >/dev/null 2>&1 || true
+}
 start=$(date +%s)
 crashes=0
 vm
@@ -47,7 +55,7 @@ while true; do
   fi
   # a picture of the screen every 5 minutes for the first hour, then every 15 (shot-<minutes>.ppm)
   m=$(( ($(date +%s) - start) / 60 ))
-  if (( (m < 60 && m % 5 == 0) || m % 15 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then shot "$out/shot-$m.ppm"; fi
+  if (( (m < 60 && m % 5 == 0) || m % 15 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then shot "$out/shot-$m.ppm"; live "$m"; fi
   sleep 30
 done
 echo "VM ran $(( ($(date +%s) - start) / 60 )) minutes"

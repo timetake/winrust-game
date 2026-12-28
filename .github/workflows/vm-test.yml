@@ -107,6 +107,8 @@ jobs:
           sha256sum win11.iso | tee -a iso-where.txt
           { echo '### Windows 11 image'; echo '```'; cat iso-where.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Install, sign in, rs-env install, restart, rs-env restore, restart, minimal image, boot into it
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: .github/ci/vm-install.sh win11.iso kit vm-out 300
       - name: Results
         if: always()
