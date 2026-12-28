@@ -102,7 +102,7 @@ while true; do
   if (( m % 10 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then
     shot "$out/shot-$m.ppm"; live "$m"
     # the same picture four times in a row (30 minutes) means the VM is stuck: stop it and read what it left
-    sleep 3; h=$(md5sum < "$out/shot-$m.ppm" 2>/dev/null | cut -c1-32)
+    sleep 3; h=$(md5sum "$out/shot-$m.ppm" 2>/dev/null | cut -c1-32 || true)
     if [ -n "$h" ] && [ "$h" = "${last_h:-}" ]; then same=$((same + 1)); else same=0; fi
     last_h=$h
     if (( same >= 3 )); then echo "screen unchanged for 30 minutes at minute $m: stopping the VM"; kill "$qpid"; wait "$qpid" 2>/dev/null; break; fi
