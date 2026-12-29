@@ -81,8 +81,10 @@ switch ($phase) {
     New-Partition -DiskNumber $c.DiskNumber -UseMaximumSize -DriveLetter V | Format-Volume -FileSystem NTFS -NewFileSystemLabel WRVHD -Confirm:$false *>> "$out\vhd-volume.txt"
     manage-bde -status V: *>> "$out\vhd-volume.txt"
     Log "volume V: for the VHDX: $(if (Test-Path V:\) { 'made' } else { 'not made' })"
-    & "$kit\rs-vhd.exe" create --wim $src --index 1 --on V: --size 30 --minimal --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
-    Log "rs-vhd create --minimal exit $LASTEXITCODE"
+    # 12-29: what create adds comes from vhd-args.txt (vm-test input vhd_args, default --minimal; empty = a plain image)
+    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ })
+    & "$kit\rs-vhd.exe" create --wim $src --index 1 --on V: --size 30 @vargs --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
+    Log "rs-vhd create $($vargs -join ' ') exit $LASTEXITCODE"
     if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
     $img = Mount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' -PassThru
     $part = $img | Get-Disk | Get-Partition | Sort-Object Size -Descending | Select-Object -First 1

@@ -10,7 +10,8 @@ out=$(realpath "$out") # live() runs from another folder
 # our own installer ISO (ROADMAP 4): the answer file inside, setup starting with no key press
 .github/ci/make-iso.sh "$iso" "$work/win.iso" --answer .github/vm/autounattend.xml
 iso="$work/win.iso"
-cp .github/vm/run.ps1 .github/vm/vhd-unattend.xml "$work/cfg/winrust-vm/"  # 12-29: vhd-unattend.xml was missing, so the minimal VHDX had no answer file
+cp .github/vm/run.ps1 .github/vm/vhd-unattend.xml "$work/cfg/winrust-vm/"  # 12-29: vhd-unattend.xml was missing before
+printf '%s' "${VHD_ARGS---minimal}" > "$work/cfg/winrust-vm/vhd-args.txt"  # what rs-vhd create adds (vm-test input vhd_args)
 cp -r "$kit"/. "$work/cfg/winrust-vm/kit/"
 genisoimage -quiet -J -r -V WRCFG -o "$work/cfg.iso" "$work/cfg"
 qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G
@@ -120,7 +121,9 @@ while true; do
     sleep 3; h=$(md5sum "$out/shot-$m.ppm" 2>/dev/null | cut -c1-32 || true)
     if [ -n "$h" ] && [ "$h" = "${last_h:-}" ]; then same=$((same + 1)); else same=0; fi
     last_h=$h
-    if (( same >= 3 )); then echo "screen unchanged for 30 minutes at minute $m: stopping the VM"; kill "$qpid"; wait "$qpid" 2>/dev/null; break; fi
+    # 12-29: 50 minutes, not 30: with no pictures before minute 30, the host's long phase 3 (rs-vhd create, about 20
+    # minutes, one PowerShell window) looked stuck at minute 60
+    if (( same >= 5 )); then echo "screen unchanged for 50 minutes at minute $m: stopping the VM"; kill "$qpid"; wait "$qpid" 2>/dev/null; break; fi
   fi
   sleep 30
 done

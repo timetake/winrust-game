@@ -20,6 +20,10 @@ on:
       kit_run:
         description: 'windows workflow run id whose winrust-game-kit to install (empty: the newest green one on main)'
         required: false
+      vhd_args:
+        description: 'what rs-vhd create adds for the second Windows (12-29: --minimal ended at a black screen after setup; empty makes a plain image to compare)'
+        required: false
+        default: '--minimal'
 permissions:
   contents: write # the vm-results branch
 jobs:
@@ -120,6 +124,7 @@ jobs:
       - name: Install, sign in, rs-env install, restart, rs-env restore, restart, minimal image, boot into it
         env:
           GH_TOKEN: ${{ github.token }}
+          VHD_ARGS: ${{ inputs.vhd_args }}
         run: .github/ci/vm-install.sh win11.iso kit vm-out 300
       - name: Results
         if: always()
