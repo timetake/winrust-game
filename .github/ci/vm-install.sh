@@ -10,7 +10,7 @@ out=$(realpath "$out") # live() runs from another folder
 # our own installer ISO (ROADMAP 4): the answer file inside, setup starting with no key press
 .github/ci/make-iso.sh "$iso" "$work/win.iso" --answer .github/vm/autounattend.xml
 iso="$work/win.iso"
-cp .github/vm/run.ps1 "$work/cfg/winrust-vm/"
+cp .github/vm/run.ps1 .github/vm/vhd-unattend.xml "$work/cfg/winrust-vm/"  # 12-29: vhd-unattend.xml was missing, so the minimal VHDX had no answer file
 cp -r "$kit"/. "$work/cfg/winrust-vm/kit/"
 genisoimage -quiet -J -r -V WRCFG -o "$work/cfg.iso" "$work/cfg"
 qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G

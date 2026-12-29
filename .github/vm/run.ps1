@@ -37,6 +37,10 @@ switch ($phase) {
   '2' {
     Bench 'installed'
     Log "shell after a real sign-in: $(Shell)"
+    # 12-29: SearchHost stayed with rust-search installed; what WinRust's installer and its search block say
+    Copy-Item "$env:ProgramData\plugin-launcher\install.log" "$out\plugin-install.log" -ErrorAction SilentlyContinue
+    $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SearchHost.exe'
+    Log "search: SearchHost IFEO Debugger '$((Get-ItemProperty $ifeo -ErrorAction SilentlyContinue).Debugger)', KeepWindowsSearch '$((Get-ItemProperty 'HKLM:\SOFTWARE\plugin-launcher' -ErrorAction SilentlyContinue).KeepWindowsSearch)', WSearch $((Get-Service WSearch -ErrorAction SilentlyContinue).Status)/$((Get-Service WSearch -ErrorAction SilentlyContinue).StartType)"
     & "$kit\rs-session.exe" history *> "$out\history.txt"
     & "$kit\rs-tune.exe" check *> "$out\anti-cheat-2.txt"
     & "$kit\rs-env.exe" restore --yes *> "$out\restore.txt"; Log "restore exit $LASTEXITCODE"
@@ -85,6 +89,7 @@ switch ($phase) {
     if ("$($part.DriveLetter)" -notmatch '^[A-Z]$') { $part | Add-PartitionAccessPath -AssignDriveLetter; $part = $part | Get-Partition }
     $v = "$($part.DriveLetter):"
     New-Item -ItemType Directory "$v\Windows\Panther" -Force | Out-Null
+    if (-not (Test-Path "$here\vhd-unattend.xml")) { Log "vhd-unattend.xml is not next to run.ps1"; Log 'done'; Stop-Computer -Force; exit }
     Copy-Item "$here\vhd-unattend.xml" "$v\Windows\Panther\unattend.xml"
     # also in Sysprep, the other place a first start looks for its answer file
     Copy-Item "$here\vhd-unattend.xml" "$v\Windows\System32\Sysprep\unattend.xml" -ErrorAction SilentlyContinue
