@@ -11,7 +11,9 @@ out=$(realpath "$out") # live() runs from another folder
 .github/ci/make-iso.sh "$iso" "$work/win.iso" --answer .github/vm/autounattend.xml
 iso="$work/win.iso"
 cp .github/vm/run.ps1 .github/vm/vhd-unattend.xml "$work/cfg/winrust-vm/"  # 12-29: vhd-unattend.xml was missing before
-printf '%s' "${VHD_ARGS---minimal}" > "$work/cfg/winrust-vm/vhd-args.txt"  # what rs-vhd create adds (vm-test input vhd_args)
+# "none" is a plain image: GitHub puts the default back in place of an empty input
+a=${VHD_ARGS---minimal}; [ "$a" = none ] && a=
+printf '%s' "$a" > "$work/cfg/winrust-vm/vhd-args.txt"  # what rs-vhd create adds (vm-test input vhd_args)
 cp -r "$kit"/. "$work/cfg/winrust-vm/kit/"
 genisoimage -quiet -J -r -V WRCFG -o "$work/cfg.iso" "$work/cfg"
 qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G
@@ -38,17 +40,25 @@ vm() {
     -drive if=pflash,format=raw,unit=1,file="$work/vars.fd" \
     -chardev socket,id=chrtpm,path="$work/tpm.sock" -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0 \
     -drive file="$work/disk.qcow2",if=none,id=d0 -device ide-hd,drive=d0,bus=ide.2,bootindex=0 \
-    -drive file="$iso",media=cdrom,if=none,id=cd0 -device ide-cd,drive=cd0,bus=ide.0,bootindex=1 \
-    -drive file="$work/cfg.iso",media=cdrom,if=none,id=cd1 -device ide-cd,drive=cd1,bus=ide.1 \
+    -device qemu-xhci,id=xhci \
+    -drive file="$iso",media=cdrom,readonly=on,if=none,id=cd0 -device usb-storage,bus=xhci.0,drive=cd0,bootindex=1 \
+    -drive file="$work/cfg.iso",media=cdrom,readonly=on,if=none,id=cd1 -device usb-storage,bus=xhci.0,drive=cd1 \
     -nic none -display none -vga none -device virtio-vga -qmp unix:"$work/qmp.sock",server,nowait 2>>"$out/qemu.log" &
   qpid=$!
   sleep 3
 }
+# 12-29 (later): gdb on a core file put the segfault in QEMU's IDE CD code (ide_atapi_cmd_reply_end ->
+# ide_transfer_start_norecurse), so both CDs are USB storage on an xHCI controller now; Windows and OVMF read those in-box.
 # 12-29: QEMU still segfaulted (exit 139) twice in a run, once during setup's file copy, after which the disk never
 # got past "starting Windows Boot Manager"; the disk is on the built-in SATA controller now instead of emulated NVMe.
 # 12-28: QEMU segfaulted a minute after a screen dump three times (minutes 6 and 11, with -vga std): the display is
 # virtio-vga now (Windows drives it as a basic display), and the pictures are taken less often
-shot() { printf '{"execute":"qmp_capabilities"}\n{"execute":"screendump","arguments":{"filename":"%s"}}\n' "$1" | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true; }
+# 12-29: a Shift press first, so a screen that Windows turned off after 10 idle minutes shows what is on it
+shot() {
+  printf '{"execute":"qmp_capabilities"}\n{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"shift"}]}}\n' | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
+  sleep 3
+  printf '{"execute":"qmp_capabilities"}\n{"execute":"screendump","arguments":{"filename":"%s"}}\n' "$1" | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
+}
 # the newest picture on the vm-live branch while the VM runs (needs GH_TOKEN and GITHUB_REPOSITORY; skipped without)
 live() {
   [ -n "${GH_TOKEN:-}" ] || return 0

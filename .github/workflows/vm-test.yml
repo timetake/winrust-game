@@ -21,7 +21,7 @@ on:
         description: 'windows workflow run id whose winrust-game-kit to install (empty: the newest green one on main)'
         required: false
       vhd_args:
-        description: 'what rs-vhd create adds for the second Windows (12-29: --minimal ended at a black screen after setup; empty makes a plain image to compare)'
+        description: 'what rs-vhd create adds for the second Windows (12-29: --minimal ended at a black screen after setup; none makes a plain image to compare)'
         required: false
         default: '--minimal'
 permissions:
