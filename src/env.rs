@@ -29,7 +29,17 @@ pub enum Step {
     /// alpha.156: a sign-in task that runs `rs-session auto` (measure only), so frame times, the display watch and the
     /// idle ranking build up from normal play; undone first by restore
     Measure,
+    /// alpha.263: with rust-search, Windows' own "Fully disable Search UI" policy (Search.admx, Windows 11 22H2+), in place
+    /// of WinRust's way of ending SearchHost whenever it starts; undone by deleting the value (only set when absent)
+    SearchUi,
 }
+
+/// alpha.263: where Group Policy keeps "Fully disable Search UI" (Policy CSP Search/DisableSearch)
+pub const SEARCH_UI_KEY: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search";
+pub const SEARCH_UI_VALUE: &str = "DisableSearch";
+/// WinRust's own switch (rust-search settings, "keep Windows Search"): set, its installer leaves SearchHost alone
+pub const KEEP_SEARCH_KEY: &str = r"HKLM\SOFTWARE\plugin-launcher";
+pub const KEEP_SEARCH_VALUE: &str = "KeepWindowsSearch";
 
 /// alpha.156: the scheduled task of `Step::Measure`.
 pub const MEASURE_TASK: &str = r"\WinRust Game\session auto";
@@ -40,11 +50,14 @@ impl Step {
             Step::Tune(t) => format!("tune {}", t.name()),
             Step::Plugin(p) => format!("plugin {p}"),
             Step::Measure => "measure".into(),
+            Step::SearchUi => "search-ui".into(),
         }
     }
     fn parse(l: &str) -> Option<Step> {
-        if l.trim() == "measure" {
-            return Some(Step::Measure);
+        match l.trim() {
+            "measure" => return Some(Step::Measure),
+            "search-ui" => return Some(Step::SearchUi),
+            _ => {}
         }
         match l.trim().split_once(' ')? {
             ("tune", t) => Tier::parse(t).map(Step::Tune),
@@ -66,6 +79,9 @@ pub fn plan(tier: Option<Tier>, search: bool, installed: &[String], tune_in_use:
             v.push(Step::Plugin(p));
         }
     }
+    if search {
+        v.push(Step::SearchUi);
+    }
     if measure {
         v.push(Step::Measure);
     }
@@ -80,7 +96,7 @@ pub fn parse_state(text: &str) -> Result<Vec<Step>, usize> {
 /// Reverse of install: plugins in reverse table order, then rs-tune (both may set PcaSvc and the like, and each journal
 /// holds the value from before its own change).
 pub fn undo_order(done: &[Step]) -> Vec<Step> {
-    let mut v: Vec<Step> = done.iter().filter(|s| **s == Step::Measure).copied().collect();
+    let mut v: Vec<Step> = [Step::Measure, Step::SearchUi].into_iter().filter(|s| done.contains(s)).collect();
     v.extend::<Vec<Step>>(TABLE.iter().rev().filter(|&&p| done.contains(&Step::Plugin(p))).map(|&p| Step::Plugin(p)).collect());
     v.extend(done.iter().filter(|s| matches!(s, Step::Tune(_))).copied());
     v
@@ -121,7 +137,13 @@ mod tests {
         let some = plan(Some(Tier::Safe), true, &["topbar".into()], true, false);
         assert_eq!(
             some,
-            [Step::Plugin("rust-search"), Step::Plugin("rtaskmgr-win32"), Step::Plugin("rust-explorer"), Step::Plugin("rust-settings")]
+            [
+                Step::Plugin("rust-search"),
+                Step::Plugin("rtaskmgr-win32"),
+                Step::Plugin("rust-explorer"),
+                Step::Plugin("rust-settings"),
+                Step::SearchUi
+            ]
         );
         assert_eq!(plan(None, false, &[], false, false).len(), 4);
         assert_eq!(plan(None, false, &[], false, true).last(), Some(&Step::Measure));
@@ -135,7 +157,8 @@ mod tests {
         assert_eq!(undo_order(&p)[0], Step::Measure);
         assert_eq!(parse_state("tune recommended\nplugin notepad\n"), Err(2));
         let u = undo_order(&p);
-        assert_eq!(u.get(1), Some(&Step::Plugin("rust-settings")));
+        assert_eq!(u.get(1), Some(&Step::SearchUi));
+        assert_eq!(u.get(2), Some(&Step::Plugin("rust-settings")));
         assert_eq!(u.last(), Some(&Step::Tune(Tier::Aggressive)));
         let i = |s: &str| u.iter().position(|x| *x == Step::Plugin(TABLE.iter().find(|&&t| t == s).unwrap()));
         assert!(i("rust-explorer") < i("topbar"));

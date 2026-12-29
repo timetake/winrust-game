@@ -3,7 +3,7 @@
 由 `rs-env changes` 生成（src/changes.rs），和程序里的清单一致；CI 检查两者相同。
 rs-tune 只改启动方式、任务状态和策略，全部能用 `rs-tune restore` 恢复；rs-vhd 只改你另建的 VHDX 镜像，不碰正在用的 Windows；`rs-vhd --trim` 在镜像里还会做 rs-tune 推荐档的禁用。
 
-## 禁用（东西还在，只改启动方式或状态）：104 项
+## 禁用（东西还在，只改启动方式或状态）：105 项
 
 | 项 | 由谁改 | 怎么恢复 |
 |---|---|---|
@@ -36,6 +36,7 @@ rs-tune 只改启动方式、任务状态和策略，全部能用 `rs-tune resto
 | 策略 HKLM\SOFTWARE\Policies\Microsoft\Edge\BackgroundModeEnabled = 0 | rs-tune apply | rs-tune restore |
 | 策略 HKLM\SOFTWARE\Policies\Microsoft\Dsh\AllowNewsAndInterests = 0 | rs-tune apply | rs-tune restore |
 | 策略 HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR\AllowGameDVR = 0 | rs-tune apply | rs-tune restore |
+| 策略 HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search\DisableSearch = 1（搜索界面；只在 --search 时） | rs-env install --search | rs-env restore |
 | 服务 vmickvpexchange（hyperv-guest 组） | rs-vhd group | rs-vhd group <镜像> on <组> --yes |
 | 服务 vmicguestinterface（hyperv-guest 组） | rs-vhd group | rs-vhd group <镜像> on <组> --yes |
 | 服务 vmicshutdown（hyperv-guest 组） | rs-vhd group | rs-vhd group <镜像> on <组> --yes |

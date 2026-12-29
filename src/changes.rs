@@ -47,6 +47,13 @@ pub fn all() -> Vec<Change> {
     for p in tune::POLICIES {
         v.push(c(Kind::Disabled, format!("策略 {}\\{} = {}", p.key, p.name, p.value), "rs-tune apply", "rs-tune restore"));
     }
+    // alpha.263: rs-env install --search, Windows' own "Fully disable Search UI" policy
+    v.push(c(
+        Kind::Disabled,
+        format!("策略 {}\\{} = 1（搜索界面；只在 --search 时）", crate::env::SEARCH_UI_KEY, crate::env::SEARCH_UI_VALUE),
+        "rs-env install --search",
+        "rs-env restore",
+    ));
     for g in inventory::GROUPS {
         for s in g.services {
             v.push(c(Kind::Disabled, format!("服务 {s}（{} 组）", g.name), "rs-vhd group", "rs-vhd group <镜像> on <组> --yes"));

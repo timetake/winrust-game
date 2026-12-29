@@ -175,6 +175,23 @@ mod win {
                         run(&tune, &["apply", t.name(), "--yes"])?;
                     }
                 }
+                // alpha.263: with rust-search, Windows' own policy that turns its Search UI off, and WinRust's own switch
+                // that keeps it from ending SearchHost whenever it starts (an image block that packaged apps ignore, then a
+                // kill on every start). Before the plugins, which read the switch when they install. Only when neither
+                // value is there yet; rs-tune already turns the WSearch indexer service off.
+                if steps.contains(&Step::SearchUi) {
+                    let have =
+                        |k: &str, v: &str| Command::new("reg.exe").args(["query", k, "/v", v]).output().is_ok_and(|o| o.status.success());
+                    let (k, v) = (winrust_game::env::SEARCH_UI_KEY, winrust_game::env::SEARCH_UI_VALUE);
+                    let (kk, kv) = (winrust_game::env::KEEP_SEARCH_KEY, winrust_game::env::KEEP_SEARCH_VALUE);
+                    if have(k, v) || have(kk, kv) {
+                        println!("{k}\\{v} or {kk}\\{kv} is already set; left as it is");
+                    } else {
+                        record(Step::SearchUi)?;
+                        run(&PathBuf::from("reg.exe"), &["add", k, "/v", v, "/t", "REG_DWORD", "/d", "1", "/f"])?;
+                        run(&PathBuf::from("reg.exe"), &["add", kk, "/v", kv, "/t", "REG_DWORD", "/d", "1", "/f"])?;
+                    }
+                }
                 // the plugins in one installer run, as WinRust's own install does it: it orders them by its table and
                 // only then ends Explorer (separate runs left Explorer running on CI)
                 let plugins: Vec<&str> = steps.iter().filter_map(|s| if let Step::Plugin(p) = s { Some(*p) } else { None }).collect();
@@ -234,6 +251,13 @@ mod win {
                     let r = match s {
                         Step::Tune(_) => run(&tune_exe()?, &["restore"]),
                         Step::Plugin(p) => run(&winrust(args)?, &["uninstall", p]),
+                        Step::SearchUi => [
+                            (winrust_game::env::SEARCH_UI_KEY, winrust_game::env::SEARCH_UI_VALUE),
+                            (winrust_game::env::KEEP_SEARCH_KEY, winrust_game::env::KEEP_SEARCH_VALUE),
+                        ]
+                        .iter()
+                        .filter(|(k, v)| Command::new("reg.exe").args(["query", k, "/v", v]).output().is_ok_and(|o| o.status.success()))
+                        .try_for_each(|(k, v)| run(&PathBuf::from("reg.exe"), &["delete", k, "/v", v, "/f"])),
                         Step::Measure => {
                             let task = winrust_game::env::MEASURE_TASK;
                             let _ = Command::new("schtasks.exe").args(["/end", "/tn", task]).output();

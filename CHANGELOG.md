@@ -1,5 +1,10 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.263 (2026-12-29)
+
+- `rs-env install --search`: SearchHost is handled our way, not WinRust's. WinRust (12-28) blocks SearchHost with an image-file debugger, which Windows ignores for packaged apps like SearchHost, and then ends it whenever it starts; in the 12-29 VM run SearchHost (112 MB) still ran next to WinRust's search (23 MB). rs-env now sets Windows' own Group Policy "Fully disable Search UI" (Search.admx, `DisableSearch`, Windows 11 22H2+, Microsoft's Policy CSP page) and WinRust's own "keep Windows Search" switch before the plugins install, so nothing ends SearchHost in a loop; rs-tune already turns the WSearch indexer off. Only set when neither value is there; `rs-env restore` deletes both. Implemented, CI-checked; whether the policy also keeps the SearchHost process from starting is measured in the VM next (Microsoft's page names the UI only).
+- what-changes.md: the policy is listed (105 items).
+
 ## 2.0.0-alpha.262 (2026-12-29)
 
 - WinRust upstream moved from c46def6e (12-08) to 86ff4590 (12-29), 2316 upstream changes. It brings their fixes for running without Explorer (Win key chords, AppBar space, opening programs), lower idle CPU in rust-explorer and topbar, and fullscreen games in Alt+Tab. Our code needed no change; tests and both clippy runs pass. Implemented, CI-checked; their effect on a real PC needs a physical-machine check.
