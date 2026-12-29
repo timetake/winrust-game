@@ -25,10 +25,13 @@ tpm() {
 # the disk boots (12-28: with the CD first, the no-key-press CD started setup again: "you started an upgrade")
 vm() {
   tpm
+  # 12-29: QEMU segfaults at the same instruction several times a run (a write near address 0): keep a core file without the
+  # guest's memory (dump-guest-core=off), so gdb can name the function after a crash
+  ulimit -c unlimited; sudo sysctl -qw kernel.core_pattern="$work/core.%p" || true
   # 12-28: with plain -cpu host Windows crashed during setup (SYSTEM_SERVICE_EXCEPTION, 0x3B). The runner is itself a
   # Hyper-V VM, so the guest gets no virtualization extensions (no third level of nesting; VBS cannot start in this
   # test VM) and Hyper-V enlightenments, the usual setup for Windows guests on KVM
-  qemu-system-x86_64 -machine q35,smm=on,accel=kvm -cpu host,-vmx,-svm,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer -smp 4 -m 8192 \
+  qemu-system-x86_64 -machine q35,smm=on,accel=kvm,dump-guest-core=off -cpu host,-vmx,-svm,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer -smp 4 -m 8192 \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd \
     -drive if=pflash,format=raw,unit=1,file="$work/vars.fd" \
@@ -87,7 +90,13 @@ while true; do
     # 12-27: QEMU itself crashed once (segfault, exit 139) 6 minutes in; the disk keeps what was done, so start it again
     # 12-29: which library QEMU crashed in (the kernel's segfault line names it)
     (( code > 128 )) && { sudo dmesg | grep -iE 'qemu|segfault' | tail -n 4 >> "$out/qemu.log" || true; }
-    if (( code > 128 && crashes < 3 )); then
+    for c in "$work"/core.*; do
+      [ -f "$c" ] || continue
+      DEBUGINFOD_URLS=https://debuginfod.ubuntu.com timeout 300 gdb -batch -ex 'set debuginfod enabled on' -ex bt -ex 'info registers rip' \
+        "$(command -v qemu-system-x86_64)" "$c" >> "$out/qemu-crash.txt" 2>&1 || true
+      sudo rm -f "$c"
+    done
+    if (( code > 128 && crashes < 6 )); then
       crashes=$((crashes + 1)); echo "QEMU ended with $code at minute $(( ($(date +%s) - start) / 60 )); starting it again ($crashes)"; vm; continue
     fi
     # the VM turned itself off. run.ps1 ends with a shutdown once it is done; any other shutdown (12-28: the
