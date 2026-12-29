@@ -39,7 +39,7 @@ vm() {
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd \
     -drive if=pflash,format=raw,unit=1,file="$work/vars.fd" \
     -chardev socket,id=chrtpm,path="$work/tpm.sock" -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0 \
-    -drive file="$work/disk.qcow2",if=none,id=d0 -device ide-hd,drive=d0,bus=ide.2,bootindex=0 \
+    -drive file="$work/disk.qcow2",if=none,id=d0 -device nvme,drive=d0,serial=winrust,bootindex=0 \
     -device qemu-xhci,id=xhci \
     -drive file="$iso",media=cdrom,readonly=on,if=none,id=cd0 -device usb-storage,bus=xhci.0,drive=cd0,bootindex=1 \
     -drive file="$work/cfg.iso",media=cdrom,readonly=on,if=none,id=cd1 -device usb-storage,bus=xhci.0,drive=cd1 \
@@ -47,6 +47,8 @@ vm() {
   qpid=$!
   sleep 3
 }
+# 12-29 (later still): with the CDs on USB it still crashed at the same instruction, the disk then being SATA: so nothing
+# is on the built-in AHCI controller any more, the disk is on NVMe again.
 # 12-29 (later): gdb on a core file put the segfault in QEMU's IDE CD code (ide_atapi_cmd_reply_end ->
 # ide_transfer_start_norecurse), so both CDs are USB storage on an xHCI controller now; Windows and OVMF read those in-box.
 # 12-29: QEMU still segfaulted (exit 139) twice in a run, once during setup's file copy, after which the disk never
