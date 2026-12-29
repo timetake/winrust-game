@@ -82,10 +82,12 @@ switch ($phase) {
     if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
     $img = Mount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' -PassThru
     $part = $img | Get-Disk | Get-Partition | Sort-Object Size -Descending | Select-Object -First 1
-    if (-not $part.DriveLetter) { $part | Add-PartitionAccessPath -AssignDriveLetter; $part = $part | Get-Partition }
+    if ("$($part.DriveLetter)" -notmatch '^[A-Z]$') { $part | Add-PartitionAccessPath -AssignDriveLetter; $part = $part | Get-Partition }
     $v = "$($part.DriveLetter):"
     New-Item -ItemType Directory "$v\Windows\Panther" -Force | Out-Null
     Copy-Item "$here\vhd-unattend.xml" "$v\Windows\Panther\unattend.xml"
+    # also in Sysprep, the other place a first start looks for its answer file
+    Copy-Item "$here\vhd-unattend.xml" "$v\Windows\System32\Sysprep\unattend.xml" -ErrorAction SilentlyContinue
     Set-Content "$v\winrust-vm-phase.txt" 'vhd'
     Log "VHDX mounted as $v; unattend.xml in its Panther: $(Test-Path "$v\Windows\Panther\unattend.xml"); Windows folder: $(Test-Path "$v\Windows\System32")"
     Dismount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' | Out-Null
