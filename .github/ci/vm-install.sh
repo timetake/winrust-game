@@ -85,6 +85,8 @@ while true; do
   if ! kill -0 "$qpid" 2>/dev/null; then
     code=0; wait "$qpid" || code=$?
     # 12-27: QEMU itself crashed once (segfault, exit 139) 6 minutes in; the disk keeps what was done, so start it again
+    # 12-29: which library QEMU crashed in (the kernel's segfault line names it)
+    (( code > 128 )) && { sudo dmesg | grep -iE 'qemu|segfault' | tail -n 4 >> "$out/qemu.log" || true; }
     if (( code > 128 && crashes < 3 )); then
       crashes=$((crashes + 1)); echo "QEMU ended with $code at minute $(( ($(date +%s) - start) / 60 )); starting it again ($crashes)"; vm; continue
     fi
