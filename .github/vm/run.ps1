@@ -30,7 +30,8 @@ switch ($phase) {
     Log "shell before: $(Shell)"
     # the phase moves on first: a restart during install (12-28: once) then lands in phase 2, not in a second install
     Set-Content $phaseFile 2
-    & "$kit\rs-env.exe" install --yes *> "$out\install.txt"; Log "install exit $LASTEXITCODE"
+    # 12-29: with rust-search too: WinRust (12-28 upstream) keeps SearchHost from running once its own search replaces Windows Search
+    & "$kit\rs-env.exe" install --yes --search *> "$out\install.txt"; Log "install exit $LASTEXITCODE"
     Restart-Computer -Force
   }
   '2' {
