@@ -86,6 +86,7 @@ mod win {
         let mut f = fs::OpenOptions::new().create(true).append(true).open(state()).map_err(|e| format!("{}: {e}", state().display()))?;
         writeln!(f, "{}", s.line()).and_then(|_| f.sync_all()).map_err(|e| format!("{}: {e}", state().display()))
     }
+    const WSEARCH_KEY: &str = r"HKLM\SYSTEM\CurrentControlSet\Services\WSearch";
     fn admin() -> Result<(), String> {
         if winrust_common::proc::elevated() { Ok(()) } else { Err("run as administrator".to_owned()) }
     }
@@ -190,6 +191,19 @@ mod win {
                         record(Step::SearchUi)?;
                         run(&PathBuf::from("reg.exe"), &["add", k, "/v", v, "/t", "REG_DWORD", "/d", "1", "/f"])?;
                         run(&PathBuf::from("reg.exe"), &["add", kk, "/v", kv, "/t", "REG_DWORD", "/d", "1", "/f"])?;
+                        // the WSearch indexer goes with Windows' search (rs-tune does this only at aggressive): its start
+                        // mode as it was is kept next to the record, for restore
+                        let q = Command::new("reg.exe")
+                            .args(["query", WSEARCH_KEY])
+                            .output()
+                            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+                        if let Some(start) = q.as_deref().ok().and_then(|o| winrust_game::env::reg_dword(o, "Start")) {
+                            let delayed = q.as_deref().ok().and_then(|o| winrust_game::env::reg_dword(o, "DelayedAutostart")) == Some(1);
+                            fs::write(journal_dir().join("search-ui-wsearch.txt"), format!("{start} {}", u8::from(delayed)))
+                                .map_err(|e| e.to_string())?;
+                            run(&PathBuf::from("sc.exe"), &["config", "WSearch", "start=", "disabled"])?;
+                            let _ = run(&PathBuf::from("sc.exe"), &["stop", "WSearch"]);
+                        }
                     }
                 }
                 // the plugins in one installer run, as WinRust's own install does it: it orders them by its table and
@@ -251,13 +265,27 @@ mod win {
                     let r = match s {
                         Step::Tune(_) => run(&tune_exe()?, &["restore"]),
                         Step::Plugin(p) => run(&winrust(args)?, &["uninstall", p]),
-                        Step::SearchUi => [
-                            (winrust_game::env::SEARCH_UI_KEY, winrust_game::env::SEARCH_UI_VALUE),
-                            (winrust_game::env::KEEP_SEARCH_KEY, winrust_game::env::KEEP_SEARCH_VALUE),
-                        ]
-                        .iter()
-                        .filter(|(k, v)| Command::new("reg.exe").args(["query", k, "/v", v]).output().is_ok_and(|o| o.status.success()))
-                        .try_for_each(|(k, v)| run(&PathBuf::from("reg.exe"), &["delete", k, "/v", v, "/f"])),
+                        Step::SearchUi => {
+                            let f = journal_dir().join("search-ui-wsearch.txt");
+                            if let Ok(t) = fs::read_to_string(&f) {
+                                let mut w = t.split_whitespace().map(|x| x.parse::<u32>().unwrap_or(0));
+                                let (start, delayed) = (w.next().unwrap_or(0), w.next() == Some(1));
+                                if let Some(mode) = winrust_game::env::sc_start_mode(start, delayed) {
+                                    let _ = run(&PathBuf::from("sc.exe"), &["config", "WSearch", "start=", mode]);
+                                    if start == 2 {
+                                        let _ = run(&PathBuf::from("sc.exe"), &["start", "WSearch"]);
+                                    }
+                                }
+                                let _ = fs::remove_file(&f);
+                            }
+                            [
+                                (winrust_game::env::SEARCH_UI_KEY, winrust_game::env::SEARCH_UI_VALUE),
+                                (winrust_game::env::KEEP_SEARCH_KEY, winrust_game::env::KEEP_SEARCH_VALUE),
+                            ]
+                            .iter()
+                            .filter(|(k, v)| Command::new("reg.exe").args(["query", k, "/v", v]).output().is_ok_and(|o| o.status.success()))
+                            .try_for_each(|(k, v)| run(&PathBuf::from("reg.exe"), &["delete", k, "/v", v, "/f"]))
+                        }
                         Step::Measure => {
                             let task = winrust_game::env::MEASURE_TASK;
                             let _ = Command::new("schtasks.exe").args(["/end", "/tn", task]).output();

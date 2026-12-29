@@ -54,6 +54,12 @@ pub fn all() -> Vec<Change> {
         "rs-env install --search",
         "rs-env restore",
     ));
+    v.push(c(
+        Kind::Disabled,
+        "服务 WSearch（禁用；只在 --search 时，rust-search 代替它）".into(),
+        "rs-env install --search",
+        "rs-env restore",
+    ));
     for g in inventory::GROUPS {
         for s in g.services {
             v.push(c(Kind::Disabled, format!("服务 {s}（{} 组）", g.name), "rs-vhd group", "rs-vhd group <镜像> on <组> --yes"));

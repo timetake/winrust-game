@@ -37,6 +37,27 @@ pub enum Step {
 /// alpha.263: where Group Policy keeps "Fully disable Search UI" (Policy CSP Search/DisableSearch)
 pub const SEARCH_UI_KEY: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search";
 pub const SEARCH_UI_VALUE: &str = "DisableSearch";
+/// alpha.263: `sc config <svc> start= <mode>` for a service's Start value and DelayedAutostart flag (2 auto, 3 demand,
+/// 4 disabled), to put WSearch back as it was
+pub fn sc_start_mode(start: u32, delayed: bool) -> Option<&'static str> {
+    match (start, delayed) {
+        (2, true) => Some("delayed-auto"),
+        (2, false) => Some("auto"),
+        (3, _) => Some("demand"),
+        (4, _) => Some("disabled"),
+        _ => None,
+    }
+}
+
+/// The value of a DWORD in `reg query` output (`    Start    REG_DWORD    0x2`)
+pub fn reg_dword(out: &str, name: &str) -> Option<u32> {
+    out.lines().find_map(|l| {
+        let mut w = l.split_whitespace();
+        (w.next()? == name && w.next()? == "REG_DWORD").then_some(())?;
+        u32::from_str_radix(w.next()?.trim_start_matches("0x"), 16).ok()
+    })
+}
+
 /// WinRust's own switch (rust-search settings, "keep Windows Search"): set, its installer leaves SearchHost alone
 pub const KEEP_SEARCH_KEY: &str = r"HKLM\SOFTWARE\plugin-launcher";
 pub const KEEP_SEARCH_VALUE: &str = "KeepWindowsSearch";
@@ -120,6 +141,17 @@ pub fn parse_list(out: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wsearch_back_as_it_was() {
+        assert_eq!(sc_start_mode(2, true), Some("delayed-auto"));
+        assert_eq!(sc_start_mode(3, false), Some("demand"));
+        assert_eq!(sc_start_mode(9, false), None);
+        let out = "\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\WSearch\r\n    Start    REG_DWORD    0x2\r\n    DelayedAutostart    REG_DWORD    0x1\r\n";
+        assert_eq!(reg_dword(out, "Start"), Some(2));
+        assert_eq!(reg_dword(out, "DelayedAutostart"), Some(1));
+        assert_eq!(reg_dword(out, "Type"), None);
+    }
 
     #[test]
     fn plan_skips_what_is_there() {

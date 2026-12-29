@@ -2,8 +2,9 @@
 
 ## 2.0.0-alpha.263 (2026-12-29)
 
-- `rs-env install --search`: SearchHost is handled our way, not WinRust's. WinRust (12-28) blocks SearchHost with an image-file debugger, which Windows ignores for packaged apps like SearchHost, and then ends it whenever it starts; in the 12-29 VM run SearchHost (112 MB) still ran next to WinRust's search (23 MB). rs-env now sets Windows' own Group Policy "Fully disable Search UI" (Search.admx, `DisableSearch`, Windows 11 22H2+, Microsoft's Policy CSP page) and WinRust's own "keep Windows Search" switch before the plugins install, so nothing ends SearchHost in a loop; rs-tune already turns the WSearch indexer off. Only set when neither value is there; `rs-env restore` deletes both. Implemented, CI-checked; whether the policy also keeps the SearchHost process from starting is measured in the VM next (Microsoft's page names the UI only).
-- what-changes.md: the policy is listed (105 items).
+- `rs-env install --search`: SearchHost is handled our way, not WinRust's. WinRust (12-28) blocks SearchHost with an image-file debugger, which Windows ignores for packaged apps like SearchHost, and then ends it whenever it starts; in the 12-29 VM run SearchHost (112 MB) still ran next to WinRust's search (23 MB). rs-env now sets Windows' own Group Policy "Fully disable Search UI" (Search.admx, `DisableSearch`, Windows 11 22H2+, Microsoft's Policy CSP page) and WinRust's own "keep Windows Search" switch before the plugins install, so nothing ends SearchHost in a loop; the WSearch indexer is turned off too (rs-tune does that only at aggressive), its start mode kept for restore. Only when neither value is there; `rs-env restore` deletes both and puts WSearch back. Implemented, CI-checked; whether the policy also keeps the SearchHost process from starting is measured in the VM next (Microsoft's page names the UI only).
+- what-changes.md: the policy and WSearch are listed (106 items).
+- VM (12-29, run 52600070590, alpha.263 kit, after a real sign-in): SearchHost no longer runs; 89 processes (91 without rust-search, 96 with WinRust's own SearchHost block), shell processes' memory 312 MB (381 with WinRust's block). VM numbers, not a physical PC; that run had WSearch still on (fixed above).
 
 ## 2.0.0-alpha.262 (2026-12-29)
 
