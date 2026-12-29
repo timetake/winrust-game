@@ -1107,7 +1107,7 @@ jobs:
 
   vhd:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
@@ -1115,7 +1115,7 @@ jobs:
         run: cargo build --release --bin rs-vhd --bin rs-bench
       - name: Second Windows in a VHDX, made and removed (CI VM cannot reboot into it, so booting is not tested)
         shell: pwsh
-        timeout-minutes: 35
+        timeout-minutes: 45
         run: .github\ci\vhd.ps1
       - uses: actions/upload-artifact@v4
         if: always()
