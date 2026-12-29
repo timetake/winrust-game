@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.262 (2026-12-29)
+
+- WinRust upstream moved from c46def6e (12-08) to 86ff4590 (12-29), 2316 upstream changes. It brings their fixes for running without Explorer (Win key chords, AppBar space, opening programs), lower idle CPU in rust-explorer and topbar, and fullscreen games in Alt+Tab. Our code needed no change; tests and both clippy runs pass. Implemented, CI-checked; their effect on a real PC needs a physical-machine check.
+- winrust-common now pulls in more crates (zip, serde_json, quick-xml, sha2); the kit job lists every program's size to compare with alpha.261.
+- THIRD-PARTY.md: the WinRust MIT OR Apache-2.0 notice, in the repo and in the kit.
+
 ## 2.0.0-alpha.261 (2026-12-28)
 
 - **虚拟机测试找到的真问题**：在全新的 Windows 11（微软企业评估版，虚拟机里自动装）上，工具包里每个程序都启动不了（0xC0000135，缺 DLL）：全新的 Windows 11 没有 Visual C++ 运行库（VCRUNTIME140.dll），CI 的运行器装了，所以以前的 CI 一直没发现。现在 C 运行库静态链接进程序（crt-static），WinRust 的 plugin-launcher 也一样；工具包检查里加了一条：任何程序都不能依赖 Visual C++ 运行库。

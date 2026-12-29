@@ -929,7 +929,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Lemxy/WinRust
-          ref: c46def6e53f3c747c3c514b2b401f93291d2b04e # the commit winrust_common is pinned to
+          ref: 86ff4590402beda2ac8fb1fec9266f96fd9a1e40 # the commit winrust_common is pinned to
           path: winrust
       - uses: Swatinem/rust-cache@v2
         with:
@@ -1014,6 +1014,7 @@ jobs:
           for f in rs-bench rs-tune rs-display rs-session rs-replay rs-env rs-vhd plugin-launcher; do test -s kit/$f.exe || { echo "missing $f.exe"; exit 1; }; done
           # alpha.261: no program may need the Visual C++ runtime DLLs, which a fresh Windows 11 does not have
           if grep -ilE 'vcruntime140|msvcp140|api-ms-win-crt' kit/*.exe; then echo 'these programs need the Visual C++ runtime'; exit 1; fi
+          cp THIRD-PARTY.md kit/ && test -s kit/THIRD-PARTY.md
           test -s kit/bundle.md && test -s kit/what-changes.md && test -s kit/baseline.cmd && test -s kit/frames.cmd && test -s kit/abtest.cmd && test -s kit/switchtest.cmd && test -s kit/START-HERE.txt && test -s kit/FIRST-TEST.txt
       - uses: actions/upload-artifact@v4
         with:
