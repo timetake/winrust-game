@@ -103,7 +103,9 @@ while true; do
   fi
   # a picture of the screen every 5 minutes for the first hour, then every 15 (shot-<minutes>.ppm)
   m=$(( ($(date +%s) - start) / 60 ))
-  if (( m % 10 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then
+  # 12-29: QEMU segfaulted at minute 10 in each of the last four runs, right at the picture; a crash then, while setup
+  # copies Windows, can leave a disk that never gets past the boot manager. So no pictures in the first 30 minutes.
+  if (( m % 10 == 0 && (m == 0 || m >= 30) )) && [ ! -f "$out/shot-$m.ppm" ]; then
     shot "$out/shot-$m.ppm"; live "$m"
     # the same picture four times in a row (30 minutes) means the VM is stuck: stop it and read what it left
     sleep 3; h=$(md5sum "$out/shot-$m.ppm" 2>/dev/null | cut -c1-32 || true)
