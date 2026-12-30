@@ -101,6 +101,22 @@ vm_done() {
   sudo qemu-nbd -d /dev/nbd1 >/dev/null
   return $ok
 }
+# 12-30: whether setup's first (Windows PE) part finished: the system disk's EFI partition has Windows' boot files
+setup_copied() {
+  sudo modprobe nbd max_part=8
+  sudo qemu-nbd -r -c /dev/nbd1 "$work/disk.qcow2" >/dev/null 2>&1 || return 1
+  sleep 2
+  local ok=1 p
+  mkdir -p "$work/peek"
+  for p in $(lsblk -nro NAME,FSTYPE /dev/nbd1 | awk '$2=="vfat"{print $1}'); do
+    if sudo mount -o ro "/dev/$p" "$work/peek" 2>/dev/null; then
+      sudo test -f "$work/peek/EFI/Microsoft/Boot/BCD" && ok=0
+      sudo umount "$work/peek"
+    fi
+  done
+  sudo qemu-nbd -d /dev/nbd1 >/dev/null
+  return $ok
+}
 powerons=0
 fresh=0
 start=$(date +%s)
@@ -125,8 +141,10 @@ while true; do
     # that later boots back into setup ("you started an upgrade"): start over with an empty disk, once
     # (12-30, installer on NVMe: setup's copy is over by minute 4, so only the first 5 minutes count; at minute 11 this
     # once wiped a finished install)
-    if (( $(date +%s) - start < 300 && fresh < 1 )); then
-      fresh=1; echo "QEMU ended with $code at minute $(( ($(date +%s) - start) / 60 )), during setup's copy: starting over with an empty disk"
+    # 12-30 (later): Windows PE turned the VM off (QMP: guest-shutdown) at minute 4 in one run and reset it in another; so
+    # the disk is only wiped when setup's first part did not finish (no boot files on its EFI partition), twice at most
+    if (( $(date +%s) - start < 1200 && fresh < 2 )) && ! setup_copied; then
+      fresh=$((fresh + 1)); echo "QEMU ended with $code at minute $(( ($(date +%s) - start) / 60 )), during setup's copy: starting over with an empty disk"
       qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G; cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"; vm; continue
     fi
     # the VM turned itself off. run.ps1 ends with a shutdown once it is done; any other shutdown (12-28: the

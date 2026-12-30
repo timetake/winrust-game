@@ -118,6 +118,28 @@ switch ($phase) {
     Start-Sleep 20
     Log "after the stand-in game: rs-session exited $($sess.HasExited); shell: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-in-game.json" *> "$out\diff-in-game.txt"
+    # 12-30: back to the first Windows 11, which removes the minimal image (rs-vhd remove) and is measured again
+    $hostg = "$(Get-Content "$out\host-guid.txt" -ErrorAction SilentlyContinue)".Trim()
+    Set-Content $phaseFile 'vhd-done'
+    if ($hostg) {
+      bcdedit /default $hostg *> "$out\back-bcd.txt"
+      Log "back to the first Windows next: bcdedit /default $hostg exit $LASTEXITCODE"
+      Restart-Computer -Force
+      exit
+    }
+    Log 'no entry of the first Windows recorded'; Log 'done'; Stop-Computer -Force
+  }
+  'vhd-done' { Log 'the minimal image started again instead of the first Windows'; Log 'done'; Stop-Computer -Force }
+  'back' {
+    Log "first Windows again: Windows $([Environment]::OSVersion.Version); shell: $(Shell)"
+    Bench 'host-back'
+    & "$kit\rs-vhd.exe" remove --yes *> "$out\vhd-remove.txt"
+    Log "rs-vhd remove exit $LASTEXITCODE"
+    $left = @(bcdedit /enum all /v | Select-String 'WinRust')
+    Log "after remove: boot entries naming WinRust $($left.Count); VHDX file there: $(Test-Path 'V:\WinRustGame\game.vhdx'); default entry: $([regex]::Match((bcdedit /enum '{default}' /v | Out-String), 'description\s+(.+)').Groups[1].Value.Trim())"
+    & "$kit\rs-vhd.exe" status *> "$out\vhd-status.txt"
+    bcdedit /enum all /v *> "$out\bcd-after-remove.txt"
+    & "$kit\rs-bench.exe" diff "$out\idle-restored.json" "$out\idle-host-back.json" *> "$out\diff-host-back.txt"
     Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -ErrorAction SilentlyContinue
     Log 'done'
     Stop-Computer -Force
@@ -171,6 +193,11 @@ switch ($phase) {
     # 12-28: rs-vhd next is for one restart only, but a new Windows restarts once more during its own setup
     # (specialize), and that second start came back to this Windows. In the test VM the VHDX entry becomes the default.
     $g = [regex]::Match((Get-Content "$out\vhd-next.txt" -Raw), '\{[0-9a-f-]{36}\}').Value
+    # 12-30: this Windows' own entry, to come back to after the minimal image (coexist and restore); this Windows runs
+    # phase 'back' when it starts again
+    $hostg = [regex]::Match((bcdedit /enum '{default}' /v | Out-String), 'identifier\s+(\{[0-9a-f-]{36}\})').Groups[1].Value
+    Set-Content "$out\host-guid.txt" $hostg
+    Set-Content $phaseFile 'back'
     if ($g) { bcdedit /default $g *>> "$out\vhd-next.txt" }
     bcdedit /enum *> "$out\bcd.txt"
     Log "rs-vhd next exit $LASTEXITCODE; default boot entry $g; restarting into the minimal image"

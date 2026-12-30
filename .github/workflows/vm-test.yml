@@ -131,7 +131,7 @@ jobs:
         run: |
           cd vm-out 2>/dev/null || exit 0
           { echo '### Windows 11 in the VM (functional check, not performance)'; echo; echo '```'; cat log.txt 2>/dev/null; echo '```'
-            for f in diff-installed.txt diff-restored.txt diff-minimal.txt diff-minimal-winrust.txt diff-stock-to-product.txt diff-in-game.txt vhd-create.txt; do [ -f $f ] && { echo; echo "#### $f"; echo '```'; cat $f; echo '```'; }; done; } >> "$GITHUB_STEP_SUMMARY"
+            for f in diff-installed.txt diff-restored.txt diff-minimal.txt diff-minimal-winrust.txt diff-stock-to-product.txt diff-in-game.txt diff-host-back.txt vhd-remove.txt vhd-create.txt; do [ -f $f ] && { echo; echo "#### $f"; echo '```'; cat $f; echo '```'; }; done; } >> "$GITHUB_STEP_SUMMARY"
           tr -d '\r' < log.txt | grep -q ' done$' || { echo 'the VM did not reach the end of run.ps1'; exit 1; }
       # the results as a branch of their own (vm-results), readable through the GitHub API without an artifact download
       - name: Publish the results to the vm-results branch
