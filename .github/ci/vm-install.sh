@@ -8,8 +8,9 @@ work=$(mktemp -d)
 mkdir -p "$out" "$work/cfg/winrust-vm/kit" "$work/tpm"
 out=$(realpath "$out") # live() runs from another folder
 # our own installer ISO (ROADMAP 4): the answer file inside, setup starting with no key press
-.github/ci/make-iso.sh "$iso" "$work/win.iso" --answer .github/vm/autounattend.xml
-iso="$work/win.iso"
+# 12-30: as a disk, not a CD (see the NVMe line below)
+.github/ci/make-iso.sh "$iso" "$work/win.img" --answer .github/vm/autounattend.xml --disk
+iso="$work/win.img"
 cp .github/vm/run.ps1 .github/vm/vhd-unattend.xml "$work/cfg/winrust-vm/"  # 12-29: vhd-unattend.xml was missing before
 # "none" is a plain image: GitHub puts the default back in place of an empty input
 a=${VHD_ARGS---minimal}; [ "$a" = none ] && a=
@@ -41,12 +42,14 @@ vm() {
     -chardev socket,id=chrtpm,path="$work/tpm.sock" -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0 \
     -drive file="$work/disk.qcow2",if=none,id=d0 -device nvme,drive=d0,serial=winrust,bootindex=0 \
     -device qemu-xhci,id=xhci \
-    -drive file="$iso",media=cdrom,readonly=on,if=none,id=cd0 -device usb-storage,bus=xhci.0,drive=cd0,bootindex=1 \
+    -drive file="$iso",format=raw,snapshot=on,if=none,id=inst -device nvme,drive=inst,serial=wininst,bootindex=1 \
     -drive file="$work/cfg.iso",media=cdrom,readonly=on,if=none,id=cd1 -device usb-storage,bus=xhci.0,drive=cd1 \
     -nic none -display none -vga none -device virtio-vga -qmp unix:"$work/qmp.sock",server,nowait 2>>"$out/qemu.log" &
   qpid=$!
   sleep 3
 }
+# 12-30: the installer as a second NVMe disk (FAT32, after the system disk so Setup sees the empty one as disk 0) instead
+# of a USB CD, which Windows read so slowly that a run took 2.5 hours; snapshot=on so nothing is ever written to it.
 # 12-29 (later still): with the CDs on USB it still crashed at the same instruction, the disk then being SATA: so nothing
 # is on the built-in AHCI controller any more, the disk is on NVMe again.
 # 12-29 (later): gdb on a core file put the segfault in QEMU's IDE CD code (ide_atapi_cmd_reply_end ->
