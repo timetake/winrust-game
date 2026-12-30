@@ -92,6 +92,10 @@ switch ($phase) {
   }
   'vhd3' {
     Bench 'minimal-winrust'
+    # 12-30 (v1.2 boot chain): the minimal image starts in about 60 s against stock's 30 (event 100); Windows' own list of
+    # what slowed this start (Diagnostics-Performance events 101-110: programs, drivers, services that took long)
+    Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100..110 } -MaxEvents 40 -ErrorAction SilentlyContinue |
+      ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message -replace '\s+', ' ')" } | Set-Content "$out\boot-slow-minimal.txt"
     Log "shell in the minimal image with WinRust: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-installed.json" "$out\idle-minimal-winrust.json" *> "$out\diff-minimal-winrust.txt"
     & "$kit\rs-bench.exe" diff "$out\idle-stock.json" "$out\idle-minimal-winrust.json" *> "$out\diff-stock-to-product.txt"
@@ -133,6 +137,8 @@ switch ($phase) {
   'back' {
     Log "first Windows again: Windows $([Environment]::OSVersion.Version); shell: $(Shell)"
     Bench 'host-back'
+    Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100..110 } -MaxEvents 40 -ErrorAction SilentlyContinue |
+      ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message -replace '\s+', ' ')" } | Set-Content "$out\boot-slow-host.txt"
     & "$kit\rs-vhd.exe" remove --yes *> "$out\vhd-remove.txt"
     Log "rs-vhd remove exit $LASTEXITCODE"
     $left = @(bcdedit /enum all /v | Select-String -SimpleMatch 'WinRustGame\game.vhdx')
