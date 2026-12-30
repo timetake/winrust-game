@@ -73,8 +73,14 @@ switch ($phase) {
     & "$kit\rs-bench.exe" diff "$out\idle-restored.json" "$out\idle-minimal.json" *> "$out\diff-minimal.txt"
     # 12-30: the trimmed image alone keeps the stock shell and most services (111 processes against restored stock's 116);
     # the whole product is the trimmed image with WinRust on it, measured after one restart as "installed" is
-    & "$kit\rs-env.exe" install --yes --search *> "$out\install-minimal.txt"
-    Log "rs-env install in the minimal image exit $LASTEXITCODE"
+    # 12-30: an image made with --setup installs WinRust at its first sign-in by itself (rs-env firstlogon): then this is
+    # the shipped path, and nothing is installed by hand
+    if ((Shell) -match 'rs-shell|topbar') {
+      Log "WinRust came with the image (rs-vhd create --setup): $(Shell)"
+    } else {
+      & "$kit\rs-env.exe" install --yes --search *> "$out\install-minimal.txt"
+      Log "rs-env install in the minimal image exit $LASTEXITCODE"
+    }
     Set-Content $phaseFile 'vhd3'
     Restart-Computer -Force
   }
