@@ -94,6 +94,7 @@ vm_done() {
   return $ok
 }
 powerons=0
+fresh=0
 start=$(date +%s)
 crashes=0
 vm
@@ -111,6 +112,12 @@ while true; do
     done
     if (( code > 128 && crashes < 6 )); then
       crashes=$((crashes + 1)); echo "QEMU ended with $code at minute $(( ($(date +%s) - start) / 60 )); starting it again ($crashes)"; vm; continue
+    fi
+    # 12-30: stopped in the first 40 minutes (setup still copying Windows from the CD), the disk can hold half an install
+    # that later boots back into setup ("you started an upgrade"): start over with an empty disk, once
+    if (( $(date +%s) - start < 2400 && fresh < 1 )); then
+      fresh=1; echo "QEMU ended with $code at minute $(( ($(date +%s) - start) / 60 )), during setup's copy: starting over with an empty disk"
+      qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G; cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"; vm; continue
     fi
     # the VM turned itself off. run.ps1 ends with a shutdown once it is done; any other shutdown (12-28: the
     # evaluation copy says its licence has expired, and Microsoft's page says such a PC shuts down every hour) is
