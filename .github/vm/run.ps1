@@ -50,10 +50,17 @@ switch ($phase) {
   'vhd' {
     # the minimal image's own Windows: it booted and signed in by itself, which is the first thing to know
     Log "minimal image booted: Windows $([Environment]::OSVersion.Version)"
+    # 12-30: the first sign-in right after setup is busy (133 processes, like stock's first sign-in), so this is only a
+    # record; the numbers to compare come after one restart, as with "installed" and "restored"
+    Bench 'minimal-first'
+    Set-Content $phaseFile 'vhd2'
+    Restart-Computer -Force
+  }
+  'vhd2' {
     Bench 'minimal'
     Get-Service | Where-Object Status -eq Running | Sort-Object Name | ForEach-Object Name | Set-Content "$out\running-minimal.txt"
     Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 25 Name, @{n='MB'; e={[math]::Round($_.WorkingSet64 / 1MB, 1)}} | Format-Table -AutoSize | Out-String | Set-Content "$out\processes-minimal.txt"
-    & "$kit\rs-bench.exe" diff "$out\idle-stock.json" "$out\idle-minimal.json" *> "$out\diff-minimal.txt"
+    & "$kit\rs-bench.exe" diff "$out\idle-restored.json" "$out\idle-minimal.json" *> "$out\diff-minimal.txt"
     Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -ErrorAction SilentlyContinue
     Log 'done'
     Stop-Computer -Force
