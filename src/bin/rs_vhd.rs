@@ -68,9 +68,10 @@ mod win {
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
         FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
-        diskpart_attach_ro, diskpart_create, diskpart_detach, features_to_disable, first_logon_task, groups_opt, groups_report, guid,
-        is_tool, like_args, manifest_commit, manifest_compiler, manifest_source, needed_bytes, offline_mode, parse_manifest, parse_record,
-        profiles, reg_query_dword, setup_complete, sidecar_line, sidecar_sha, start_value, utf16_file, verify_tools, vhd_device,
+        diskpart_attach_ro, diskpart_create, diskpart_detach, entries_on_vhdx, features_to_disable, first_logon_task, groups_opt,
+        groups_report, guid, is_tool, like_args, manifest_commit, manifest_compiler, manifest_source, needed_bytes, offline_mode,
+        parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, sidecar_line, sidecar_sha, start_value, utf16_file,
+        verify_tools, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -1191,6 +1192,14 @@ mod win {
                 }
                 Rec::File(f) if !Path::new(f).exists() => Ok(()),
                 Rec::File(f) => {
+                    // 12-30: the recovery environment that Windows in the VHDX registered for itself (found in the test VM)
+                    if let Ok(all) = bcdedit(&["/enum", "all", "/v"]) {
+                        for id in entries_on_vhdx(&all, f) {
+                            if let Err(e) = bcdedit(&["/delete", &id]) {
+                                println!("warning: {e}");
+                            }
+                        }
+                    }
                     let _ = diskpart(&diskpart_detach(f)); // fails when it is not attached; that is fine
                     let r = fs::remove_file(f).map_err(|e| format!("{f}: {e}"));
                     if let Some(d) = Path::new(f).parent() {

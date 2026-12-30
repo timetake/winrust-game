@@ -851,6 +851,40 @@ pub fn service_files(reg: &str) -> Vec<(String, String)> {
     out
 }
 
+/// 12-30: the boot entries that point into a VHDX file, from `bcdedit /enum all /v`. The Windows inside a VHDX registers
+/// its own recovery environment at its first start (a "Windows Recovery Environment" loader and a "Windows Recovery"
+/// device options object, both on `vhd=[V:]\WinRustGame\game.vhdx`); `rs-vhd remove` deletes the file, so these go too.
+/// Loaders first, then device options; nothing that does not name this file.
+pub fn entries_on_vhdx(bcd: &str, vhdx: &str) -> Vec<String> {
+    let Some((drive, rest)) = vhdx.split_once(':') else { return vec![] };
+    let needle = format!("[{drive}:]{rest}").to_lowercase();
+    let (mut loaders, mut options) = (vec![], vec![]);
+    for block in bcd.replace('\r', "").split("\n\n") {
+        let id = block.lines().find_map(|l| l.strip_prefix("identifier").map(|v| v.trim().to_owned()));
+        let Some(id) = id.filter(|i| i.starts_with('{')) else { continue };
+        if !block.lines().any(|l| l.to_lowercase().contains(&needle)) {
+            continue;
+        }
+        if block.lines().any(|l| l.starts_with("Device options")) { options.push(id) } else { loaders.push(id) }
+    }
+    loaders.extend(options);
+    loaders
+}
+
+#[cfg(test)]
+mod bcd_tests {
+    #[test]
+    fn recovery_entries_left_in_a_removed_vhdx() {
+        // from the test VM (run 52815580147): bcdedit /enum all /v after rs-vhd remove (shortened)
+        let bcd = "Firmware Application (101fffff)\n-------------------------------\nidentifier              {91a94203-04c5-11f2-8d6b-da6928f584c9}\ndescription             UEFI QEMU NVMe Ctrl winrust 1\n\nWindows Boot Loader\n-------------------\nidentifier              {91a94207-04c5-11f2-8d6b-da6928f584c9}\ndevice                  ramdisk=[\\Device\\HarddiskVolume5]\\Recovery\\WindowsRE\\Winre.wim,{91a94208-04c5-11f2-8d6b-da6928f584c9}\ndescription             Windows Recovery Environment\n\nWindows Boot Loader\n-------------------\nidentifier              {91a9420a-04c5-11f2-8d6b-da6928f584c9}\ndevice                  ramdisk=[[V:]\\WinRustGame\\game.vhdx,locate=custom:12000002]\\Recovery\\WindowsRE\\Winre.wim,{91a9420b-04c5-11f2-8d6b-da6928f584c9}\ndescription             Windows Recovery Environment\n\nDevice options\n--------------\nidentifier              {91a94208-04c5-11f2-8d6b-da6928f584c9}\ndescription             Windows Recovery\nramdisksdidevice        partition=\\Device\\HarddiskVolume5\n\nDevice options\n--------------\nidentifier              {91a9420b-04c5-11f2-8d6b-da6928f584c9}\ndescription             Windows Recovery\nramdisksdidevice        vhd=[V:]\\WinRustGame\\game.vhdx,locate=custom:12000002\n";
+        assert_eq!(
+            super::entries_on_vhdx(bcd, r"V:\WinRustGame\game.vhdx"),
+            ["{91a9420a-04c5-11f2-8d6b-da6928f584c9}", "{91a9420b-04c5-11f2-8d6b-da6928f584c9}"]
+        );
+        assert!(super::entries_on_vhdx(bcd, r"D:\WinRustGame\game.vhdx").is_empty());
+    }
+}
+
 #[cfg(test)]
 mod feature_service_tests {
     #[test]

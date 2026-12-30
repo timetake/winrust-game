@@ -135,8 +135,8 @@ switch ($phase) {
     Bench 'host-back'
     & "$kit\rs-vhd.exe" remove --yes *> "$out\vhd-remove.txt"
     Log "rs-vhd remove exit $LASTEXITCODE"
-    $left = @(bcdedit /enum all /v | Select-String 'WinRust')
-    Log "after remove: boot entries naming WinRust $($left.Count); VHDX file there: $(Test-Path 'V:\WinRustGame\game.vhdx'); default entry: $([regex]::Match((bcdedit /enum '{default}' /v | Out-String), 'description\s+(.+)').Groups[1].Value.Trim())"
+    $left = @(bcdedit /enum all /v | Select-String -SimpleMatch 'WinRustGame\game.vhdx')
+    Log "after remove: boot entry lines naming the VHDX $($left.Count); VHDX file there: $(Test-Path 'V:\WinRustGame\game.vhdx'); default entry: $([regex]::Match((bcdedit /enum '{default}' /v | Out-String), 'description\s+(.+)').Groups[1].Value.Trim())"
     & "$kit\rs-vhd.exe" status *> "$out\vhd-status.txt"
     bcdedit /enum all /v *> "$out\bcd-after-remove.txt"
     & "$kit\rs-bench.exe" diff "$out\idle-restored.json" "$out\idle-host-back.json" *> "$out\diff-host-back.txt"

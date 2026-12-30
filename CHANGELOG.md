@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.265（12-30）
+
+- `rs-vhd remove` 也删掉 VHDX 里的 Windows 第一次开机时给自己登记的恢复环境启动项（一个“Windows Recovery Environment”
+  加载项和一个“Windows Recovery”设备项，都指向 VHDX 文件）。虚拟机里删完镜像后这两项还在，指向已经不存在的文件。
+  只删指向这个 VHDX 的项。已实现；单元测试用虚拟机里的 bcdedit 输出，删干净要看下一轮虚拟机。
+
 ## 2.0.0-alpha.264（12-30）
 
 - `rs-session auto` 由登录任务启动时，关掉它自己的控制台窗口：虚拟机画面上它整天开着一个黑色窗口。
