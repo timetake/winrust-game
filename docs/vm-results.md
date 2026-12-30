@@ -144,4 +144,8 @@ GitHub 的 Linux 运行器上用 QEMU/KVM 跑的 Windows 11 企业评估版（�
 - 镜像做好后第一次登录，WinRust 自己装上（rs-env firstlogon），没有手动装；重启后外壳已经是 WinRust 的。
 - 重启后：进程 89、svchost 37、服务 79、已用内存 1627 MB；再重启一次：88、36、77、1589 MB，和手动装的一样。
 - 替身游戏运行时外壳内存 300→145 MB，结束后外壳回来。
+- StartMenuExperienceHost 也跟着 ShellAppRuntime：rs-session 结束 ShellAppRuntime 后再拉起它，开始菜单进程随之回来（上面替身游戏结束后的日志）。
+  所以空闲时它和 ShellAppRuntime 一起留着，游戏时一起收起。
+- CrossDeviceResume（手机续接）：微软的策略文档（Policy CSP - Experience）里没有关它的策略，只有设置里的开关；
+  按“不做没有依据的注册表修改”，WinRust 不改它，用户可以在设置里自己关。
 

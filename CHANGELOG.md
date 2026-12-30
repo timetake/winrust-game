@@ -1,5 +1,13 @@
 # 版本记录 / Changelog
 
+## 12-30 测试机（没有新版本号；只改虚拟机测试和文档）
+
+- 虚拟机安装盘改成 FAT32 的 NVMe 盘（make-iso.sh --disk），整轮从 2.5 小时以上降到约 50 分钟；卡住检测改成允许 0.5% 像素不同。
+- 找到最小镜像“无法完成安装”的原因（应答文件带着光盘的只读属性），已修；最小镜像开机、自动登录、重启都正常。
+- 测了完整成品（rs-vhd create --minimal --setup recommended --search，第一次登录自己装上 WinRust）：
+  88 进程、36 个 svchost、1589 MB（原版第一次登录 138、74、2517 MB）。虚拟机数字，见 docs/vm-results.md。
+- 测了游戏期间（rs-session --lean-shell --eco，替身游戏）：外壳内存 300→145 MB，结束后外壳回来。
+
 ## 2.0.0-alpha.263 (2026-12-29)
 
 - `rs-env install --search`: SearchHost is handled our way, not WinRust's. WinRust (12-28) blocks SearchHost with an image-file debugger, which Windows ignores for packaged apps like SearchHost, and then ends it whenever it starts; in the 12-29 VM run SearchHost (112 MB) still ran next to WinRust's search (23 MB). rs-env now sets Windows' own Group Policy "Fully disable Search UI" (Search.admx, `DisableSearch`, Windows 11 22H2+, Microsoft's Policy CSP page) and WinRust's own "keep Windows Search" switch before the plugins install, so nothing ends SearchHost in a loop; the WSearch indexer is turned off too (rs-tune does that only at aggressive), its start mode kept for restore. Only when neither value is there; `rs-env restore` deletes both and puts WSearch back. Implemented, CI-checked; whether the policy also keeps the SearchHost process from starting is measured in the VM next (Microsoft's page names the UI only).
