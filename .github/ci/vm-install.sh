@@ -58,9 +58,10 @@ vm() {
 # got past "starting Windows Boot Manager"; the disk is on the built-in SATA controller now instead of emulated NVMe.
 # 12-28: QEMU segfaulted a minute after a screen dump three times (minutes 6 and 11, with -vga std): the display is
 # virtio-vga now (Windows drives it as a basic display), and the pictures are taken less often
+# 12-30: Ctrl, not Shift: Shift pressed five times brought up the Sticky Keys question
 # 12-29: a Shift press first, so a screen that Windows turned off after 10 idle minutes shows what is on it
 shot() {
-  printf '{"execute":"qmp_capabilities"}\n{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"shift"}]}}\n' | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
+  printf '{"execute":"qmp_capabilities"}\n{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"ctrl"}]}}\n' | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
   sleep 3
   printf '{"execute":"qmp_capabilities"}\n{"execute":"screendump","arguments":{"filename":"%s"}}\n' "$1" | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
 }
@@ -140,12 +141,13 @@ while true; do
   if (( m % 10 == 0 && (m == 0 || m >= 30) )) && [ ! -f "$out/shot-$m.ppm" ]; then
     shot "$out/shot-$m.ppm"; live "$m"
     # the same picture four times in a row (30 minutes) means the VM is stuck: stop it and read what it left
-    sleep 3; h=$(md5sum "$out/shot-$m.ppm" 2>/dev/null | cut -c1-32 || true)
-    if [ -n "$h" ] && [ "$h" = "${last_h:-}" ]; then same=$((same + 1)); else same=0; fi
-    last_h=$h
+    # 12-30: "the same" allows 0.5% of the pixels to differ: an error box over a spinning circle never matched byte for byte
+    sleep 3
+    if [ -n "${last_shot:-}" ] && python3 .github/ci/same-picture.py "$last_shot" "$out/shot-$m.ppm"; then same=$((same + 1)); else same=0; fi
+    last_shot="$out/shot-$m.ppm"
     # 12-29: 50 minutes, not 30: with no pictures before minute 30, the host's long phase 3 (rs-vhd create, about 20
     # minutes, one PowerShell window) looked stuck at minute 60
-    if (( same >= 5 )); then echo "screen unchanged for 50 minutes at minute $m: stopping the VM"; kill "$qpid"; wait "$qpid" 2>/dev/null; break; fi
+    if (( same >= 4 )); then echo "screen unchanged for 40 minutes at minute $m: stopping the VM"; kill "$qpid"; wait "$qpid" 2>/dev/null; break; fi
   fi
   sleep 30
 done

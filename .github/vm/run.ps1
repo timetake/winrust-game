@@ -17,6 +17,11 @@ $phaseFile = 'C:\winrust-vm-phase.txt'
 $phase = if (Test-Path $phaseFile) { "$(Get-Content $phaseFile)".Trim() } else { '1' }
 function Log($m) { Add-Content "$out\log.txt" "$(Get-Date -Format o) phase $phase $m" }
 Log "run.ps1 started from $($MyInvocation.MyCommand.Path)"
+function SetupState {
+  $st = Get-ItemProperty 'HKLM:\SYSTEM\Setup' -ErrorAction SilentlyContinue
+  $im = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State' -ErrorAction SilentlyContinue).ImageState
+  "SystemSetupInProgress=$($st.SystemSetupInProgress) OOBEInProgress=$($st.OOBEInProgress) SetupType=$($st.SetupType) ImageState=$im"
+}
 function Bench($name) { & "$kit\rs-bench.exe" idle 60 --env vm --label $name --out "$out\idle-$name.json" *> "$out\bench-$name.txt"; Log "bench $name exit $LASTEXITCODE" }
 function Shell { (Get-Process explorer, SearchHost, StartMenuExperienceHost, ShellHost, topbar, rust-explorer, rs-shell, reshell -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.WorkingSet64/1MB,1)) MB" }) -join ', ' }
 # the next sign-in runs this script again (FirstLogonCommands runs only once)
@@ -53,10 +58,15 @@ switch ($phase) {
     # 12-30: the first sign-in right after setup is busy (133 processes, like stock's first sign-in), so this is only a
     # record; the numbers to compare come after one restart, as with "installed" and "restored"
     Bench 'minimal-first'
+    # 12-30: after this restart the minimal image showed setup's "The computer restarted unexpectedly": record setup's
+    # own state first, and wait (up to 10 minutes) for it to call itself complete before restarting
+    for ($i = 0; $i -lt 20 -and (SetupState) -notmatch 'IMAGE_STATE_COMPLETE'; $i++) { Start-Sleep 30 }
+    Log "setup state before restart (after $($i * 30) s): $(SetupState)"
     Set-Content $phaseFile 'vhd2'
     Restart-Computer -Force
   }
   'vhd2' {
+    Log "minimal image after a restart; setup state: $(SetupState)"
     Bench 'minimal'
     Get-Service | Where-Object Status -eq Running | Sort-Object Name | ForEach-Object Name | Set-Content "$out\running-minimal.txt"
     Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 25 Name, @{n='MB'; e={[math]::Round($_.WorkingSet64 / 1MB, 1)}} | Format-Table -AutoSize | Out-String | Set-Content "$out\processes-minimal.txt"
