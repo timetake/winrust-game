@@ -104,7 +104,7 @@ vm_done() {
 powerons=0
 fresh=0
 start=$(date +%s)
-crashes=0
+crashes=0; same=0
 vm
 while true; do
   if ! kill -0 "$qpid" 2>/dev/null; then
