@@ -119,7 +119,9 @@ GitHub 的 Linux 运行器上用 QEMU/KVM 跑的 Windows 11 企业评估版（�
 | CrossDeviceResume | 47 MB | sihost（Windows 外壳基础结构） | 手机续接功能 |
 | ShellHost | 40 MB | sihost | Windows 11 的外壳宿主 |
 
-- 下一步最直接的一项：ShellAppRuntime 改成用到时才启动，空闲时能省约 80 MB。
+- ShellAppRuntime 不改成按需启动：没有它，商店应用（设置、照片、计算器，以及别的程序用 ShellExecute 打开的 ms-settings: 之类）
+  激活会报“类未注册”（上游 rs-shell 的 overlay.rs 和 autostart/store.rs 都这样写）。别的程序怎么打开商店应用拦不住，
+  按需启动会让正常桌面里的一些点击失效，和“保留正常桌面使用能力”冲突。游戏期间 rs-session --lean-shell 已经把它和开始菜单一起收起。
 
 ### 完整成品在“玩游戏时”（run 52777117590，rs-session --lean-shell --eco，替身游戏，虚拟机数字）
 
