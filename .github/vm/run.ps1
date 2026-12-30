@@ -26,6 +26,12 @@ function Bench($name) { & "$kit\rs-bench.exe" idle 60 --env vm --label $name --o
 function Shell { (Get-Process explorer, SearchHost, StartMenuExperienceHost, ShellHost, topbar, rust-explorer, rs-shell, reshell -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.WorkingSet64/1MB,1)) MB" }) -join ', ' }
 # the next sign-in runs this script again (FirstLogonCommands runs only once)
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -Value "powershell -NoProfile -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`""
+# 12-30 (v1.2 boot chain): how long after Windows started this sign-in's RunOnce ran (kernel start to a desktop that runs
+# programs; firmware time not included), and Windows' own boot timing (Diagnostics-Performance event 100) when it is there
+$sinceBoot = [int]((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).TotalSeconds
+$e = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction SilentlyContinue
+$bt = if ($e) { $x = [xml]$e.ToXml(); $d = @{}; $x.Event.EventData.Data | ForEach-Object { $d[$_.Name] = $_.'#text' }; "last event 100 ($($e.TimeCreated)): BootTime $($d.BootTime) ms, MainPathBootTime $($d.MainPathBootTime) ms, BootPostBootTime $($d.BootPostBootTime) ms" } else { 'no event 100 yet' }
+Log "boot: this sign-in's script ran $sinceBoot s after Windows started; $bt"
 Start-Sleep 120  # let the first sign-in settle (Store app installs, indexing) before measuring
 switch ($phase) {
   '1' {
