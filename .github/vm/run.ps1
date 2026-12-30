@@ -92,6 +92,20 @@ switch ($phase) {
     } | Set-Content "$out\shell-parents.txt"
     Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue | Out-String | Add-Content "$out\shell-parents.txt"
     Get-ScheduledTask | Where-Object { $_.State -ne 'Disabled' -and $_.TaskName -match 'OneDrive|CrossDevice|Resume' } | ForEach-Object { "task $($_.TaskPath)$($_.TaskName)" } | Add-Content "$out\shell-parents.txt"
+    # 12-30: the whole product during a game: rs-session --lean-shell --eco around a stand-in game (a copy of ping that
+    # waits; no real game in this VM), measured while it runs. This is background left for a game, not game performance.
+    Copy-Item "$env:SystemRoot\System32\PING.EXE" C:\wrgame.exe -Force
+    $sess = Start-Process "$kit\rs-session.exe" -ArgumentList 'run', 'wrgame.exe', '--lean-shell', '--eco' -PassThru -WindowStyle Hidden -RedirectStandardOutput "$out\session-out.txt"
+    Start-Sleep 5
+    $game = Start-Process C:\wrgame.exe -ArgumentList '-n', '400', '127.0.0.1' -PassThru -WindowStyle Hidden
+    Start-Sleep 30
+    Bench 'in-game'
+    Log "shell during the stand-in game: $(Shell)"
+    Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
+    $sess.WaitForExit(60000) | Out-Null
+    Start-Sleep 20
+    Log "after the stand-in game: rs-session exited $($sess.HasExited); shell: $(Shell)"
+    & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-in-game.json" *> "$out\diff-in-game.txt"
     Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -ErrorAction SilentlyContinue
     Log 'done'
     Stop-Computer -Force
