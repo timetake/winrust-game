@@ -83,6 +83,15 @@ switch ($phase) {
     Log "shell in the minimal image with WinRust: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-installed.json" "$out\idle-minimal-winrust.json" *> "$out\diff-minimal-winrust.txt"
     & "$kit\rs-bench.exe" diff "$out\idle-stock.json" "$out\idle-minimal-winrust.json" *> "$out\diff-stock-to-product.txt"
+    # 12-30 (ROADMAP 6): what still runs with WinRust's shell, who started it and with what command line, so the next
+    # step rests on facts: StartMenuExperienceHost, ShellHost, ShellAppRuntime, CrossDeviceResume, OneDrive, widgets
+    $all = Get-CimInstance Win32_Process
+    $all | Where-Object Name -match 'StartMenuExperienceHost|ShellHost|ShellAppRuntime|CrossDeviceResume|OneDrive|Widget|PhoneExperience|msedgewebview2|RuntimeBroker|TextInputHost|sihost' | ForEach-Object {
+      $p = $_; $pp = $all | Where-Object ProcessId -eq $p.ParentProcessId | Select-Object -First 1
+      "{0} ({1} MB) <- {2}: {3}" -f $p.Name, [math]::Round($p.WorkingSetSize / 1MB, 1), $(if ($pp) { $pp.Name } else { "pid $($p.ParentProcessId), gone" }), $p.CommandLine
+    } | Set-Content "$out\shell-parents.txt"
+    Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue | Out-String | Add-Content "$out\shell-parents.txt"
+    Get-ScheduledTask | Where-Object { $_.State -ne 'Disabled' -and $_.TaskName -match 'OneDrive|CrossDevice|Resume' } | ForEach-Object { "task $($_.TaskPath)$($_.TaskName)" } | Add-Content "$out\shell-parents.txt"
     Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -ErrorAction SilentlyContinue
     Log 'done'
     Stop-Computer -Force
