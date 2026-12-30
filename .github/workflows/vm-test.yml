@@ -23,7 +23,7 @@ on:
       vhd_args:
         description: 'what rs-vhd create adds for the second Windows (12-29: --minimal ended at a black screen after setup; none makes a plain image to compare)'
         required: false
-        default: '--minimal'
+        default: '--minimal --setup recommended --search'
 permissions:
   contents: write # the vm-results branch
 jobs:

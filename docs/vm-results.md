@@ -137,3 +137,9 @@ GitHub 的 Linux 运行器上用 QEMU/KVM 跑的 Windows 11 企业评估版（�
 - 显示：4 次程序切换，屏幕一次没黑；虚拟机只有一个屏，副屏不闪这一项测不了。
 - 帧时间、1% Low、输入延迟、Vanguard：仍然要实体机。
 
+### 发出去的那条路：rs-vhd create --minimal --setup recommended --search（run 52791370604，虚拟机数字）
+
+- 镜像做好后第一次登录，WinRust 自己装上（rs-env firstlogon），没有手动装；重启后外壳已经是 WinRust 的。
+- 重启后：进程 89、svchost 37、服务 79、已用内存 1627 MB；再重启一次：88、36、77、1589 MB，和手动装的一样。
+- 替身游戏运行时外壳内存 300→145 MB，结束后外壳回来。
+
