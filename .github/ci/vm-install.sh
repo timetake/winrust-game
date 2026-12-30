@@ -44,9 +44,13 @@ vm() {
     -device qemu-xhci,id=xhci \
     -drive file="$iso",format=raw,snapshot=on,if=none,id=inst -device nvme,drive=inst,serial=wininst,bootindex=1 \
     -drive file="$work/cfg.iso",media=cdrom,readonly=on,if=none,id=cd1 -device usb-storage,bus=xhci.0,drive=cd1 \
-    -nic none -display none -vga none -device virtio-vga -qmp unix:"$work/qmp.sock",server,nowait 2>>"$out/qemu.log" &
+    -nic none -display none -vga none -device virtio-vga -qmp unix:"$work/qmp.sock",server,nowait -qmp unix:"$work/qmpev.sock",server,nowait 2>>"$out/qemu.log" &
   qpid=$!
   sleep 3
+  # 12-30: QEMU's own events (SHUTDOWN with its reason, RESET, ...) into qmp-events.txt: the VM went off at minute 11 twice
+  # with nothing in qemu.log
+  ( (printf '{"execute":"qmp_capabilities"}\n'; sleep 30000) | socat - UNIX-CONNECT:"$work/qmpev.sock" |
+    while IFS= read -r l; do echo "minute $(( ($(date +%s) - start) / 60 )) $l"; done >> "$out/qmp-events.txt" ) 2>/dev/null &
 }
 # 12-30: the installer as a second NVMe disk (FAT32, after the system disk so Setup sees the empty one as disk 0) instead
 # of a USB CD, which Windows read so slowly that a run took 2.5 hours; snapshot=on so nothing is ever written to it.
@@ -138,13 +142,17 @@ while true; do
   m=$(( ($(date +%s) - start) / 60 ))
   # 12-29: QEMU segfaulted at minute 10 in each of the last four runs, right at the picture; a crash then, while setup
   # copies Windows, can leave a disk that never gets past the boot manager. So no pictures in the first 30 minutes.
-  if (( m % 10 == 0 && (m == 0 || m >= 30) )) && [ ! -f "$out/shot-$m.ppm" ]; then
+  # 12-30: nothing is on IDE/AHCI any more, so pictures again before minute 30: every 3 minutes, then every 10
+  if (( (m < 30 && m % 3 == 0) || m % 10 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then
     shot "$out/shot-$m.ppm"; live "$m"
     # the same picture four times in a row (30 minutes) means the VM is stuck: stop it and read what it left
     # 12-30: "the same" allows 0.5% of the pixels to differ: an error box over a spinning circle never matched byte for byte
     sleep 3
-    if [ -n "${last_shot:-}" ] && python3 .github/ci/same-picture.py "$last_shot" "$out/shot-$m.ppm"; then same=$((same + 1)); else same=0; fi
-    last_shot="$out/shot-$m.ppm"
+    # (only the 10-minute pictures count, from minute 30)
+    if (( m >= 30 )); then
+      if [ -n "${last_shot:-}" ] && python3 .github/ci/same-picture.py "$last_shot" "$out/shot-$m.ppm"; then same=$((same + 1)); else same=0; fi
+      last_shot="$out/shot-$m.ppm"
+    fi
     # 12-29: 50 minutes, not 30: with no pictures before minute 30, the host's long phase 3 (rs-vhd create, about 20
     # minutes, one PowerShell window) looked stuck at minute 60
     if (( same >= 4 )); then echo "screen unchanged for 40 minutes at minute $m: stopping the VM"; kill "$qpid"; wait "$qpid" 2>/dev/null; break; fi
