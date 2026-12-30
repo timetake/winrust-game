@@ -71,6 +71,18 @@ switch ($phase) {
     Get-Service | Where-Object Status -eq Running | Sort-Object Name | ForEach-Object Name | Set-Content "$out\running-minimal.txt"
     Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 25 Name, @{n='MB'; e={[math]::Round($_.WorkingSet64 / 1MB, 1)}} | Format-Table -AutoSize | Out-String | Set-Content "$out\processes-minimal.txt"
     & "$kit\rs-bench.exe" diff "$out\idle-restored.json" "$out\idle-minimal.json" *> "$out\diff-minimal.txt"
+    # 12-30: the trimmed image alone keeps the stock shell and most services (111 processes against restored stock's 116);
+    # the whole product is the trimmed image with WinRust on it, measured after one restart as "installed" is
+    & "$kit\rs-env.exe" install --yes --search *> "$out\install-minimal.txt"
+    Log "rs-env install in the minimal image exit $LASTEXITCODE"
+    Set-Content $phaseFile 'vhd3'
+    Restart-Computer -Force
+  }
+  'vhd3' {
+    Bench 'minimal-winrust'
+    Log "shell in the minimal image with WinRust: $(Shell)"
+    & "$kit\rs-bench.exe" diff "$out\idle-installed.json" "$out\idle-minimal-winrust.json" *> "$out\diff-minimal-winrust.txt"
+    & "$kit\rs-bench.exe" diff "$out\idle-stock.json" "$out\idle-minimal-winrust.json" *> "$out\diff-stock-to-product.txt"
     Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -ErrorAction SilentlyContinue
     Log 'done'
     Stop-Computer -Force

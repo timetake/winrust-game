@@ -123,7 +123,9 @@ while true; do
     fi
     # 12-30: stopped in the first 40 minutes (setup still copying Windows from the CD), the disk can hold half an install
     # that later boots back into setup ("you started an upgrade"): start over with an empty disk, once
-    if (( $(date +%s) - start < 2400 && fresh < 1 )); then
+    # (12-30, installer on NVMe: setup's copy is over by minute 4, so only the first 5 minutes count; at minute 11 this
+    # once wiped a finished install)
+    if (( $(date +%s) - start < 300 && fresh < 1 )); then
       fresh=1; echo "QEMU ended with $code at minute $(( ($(date +%s) - start) / 60 )), during setup's copy: starting over with an empty disk"
       qemu-img create -q -f qcow2 "$work/disk.qcow2" 100G; cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"; vm; continue
     fi
