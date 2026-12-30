@@ -109,3 +109,15 @@ GitHub 的 Linux 运行器上用 QEMU/KVM 跑的 Windows 11 企业评估版（�
   CrossDeviceResume 47 MB、ShellHost 40 MB。这几个是下一步（路线图第 6 项）。
 - 这些都是虚拟机数字，不是实体机的帧时间或延迟。
 
+### 装上 WinRust 后还常驻的进程是谁启动的（run 52765071093，最小镜像 + WinRust）
+
+| 进程 | 内存 | 由谁启动 | 说明 |
+|---|---|---|---|
+| StartMenuExperienceHost | 131 MB | svchost（按需激活的打包应用） | 外壳已换掉，它仍被系统激活；路线图第 6 项 |
+| OneDrive | 115 MB | rs-shell（执行 HKCU\Run 里的开机启动项，和资源管理器一样） | 用户自己的开机启动项，可在启动项里关；WinRust 不替用户删 |
+| ShellAppRuntime | 79 MB | rs-shell（上游 WinRust 的外壳在登录时启动它，给设置、计算器等商店应用用） | 可以改成第一次打开商店应用时才启动；要改上游的 rs-shell |
+| CrossDeviceResume | 47 MB | sihost（Windows 外壳基础结构） | 手机续接功能 |
+| ShellHost | 40 MB | sihost | Windows 11 的外壳宿主 |
+
+- 下一步最直接的一项：ShellAppRuntime 改成用到时才启动，空闲时能省约 80 MB。
+
