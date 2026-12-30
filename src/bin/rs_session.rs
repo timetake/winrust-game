@@ -692,6 +692,12 @@ mod win {
     }
 
     fn auto(o: &Opts, borderless: bool, (idle_after, idle_secs): (u64, u64)) -> i32 {
+        // alpha.264: started by the sign-in task, the console window is this process's own (the VM showed it on the
+        // desktop all day): close it. Run from a terminal, other processes share the console, and the output stays.
+        let mut ids = [0u32; 2];
+        if unsafe { windows_sys::Win32::System::Console::GetConsoleProcessList(ids.as_mut_ptr(), 2) } == 1 {
+            launch::detach_console();
+        }
         start();
         println!("watching for a fullscreen game (exclusive{})", if borderless { " or borderless" } else { "" });
         let mut worst = 0;
