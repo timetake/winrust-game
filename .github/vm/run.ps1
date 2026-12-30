@@ -95,8 +95,13 @@ switch ($phase) {
     Copy-Item "$here\vhd-unattend.xml" "$v\Windows\Panther\unattend.xml"
     # also in Sysprep, the other place a first start looks for its answer file
     Copy-Item "$here\vhd-unattend.xml" "$v\Windows\System32\Sysprep\unattend.xml" -ErrorAction SilentlyContinue
+    # 12-29: a file copied off a CD keeps its read-only flag, and Windows' setup writes to its answer file at the end of
+    # oobeSystem (it takes the passwords out): "RunSMIPass for oobeSystem 0x80070005", then "could not complete the installation"
+    foreach ($f in "$v\Windows\Panther\unattend.xml", "$v\Windows\System32\Sysprep\unattend.xml") {
+        if (Test-Path $f) { (Get-Item $f).Attributes = 'Normal' }
+    }
     Set-Content "$v\winrust-vm-phase.txt" 'vhd'
-    Log "VHDX mounted as $v; unattend.xml in its Panther: $(Test-Path "$v\Windows\Panther\unattend.xml"); Windows folder: $(Test-Path "$v\Windows\System32")"
+    Log "VHDX mounted as $v; unattend.xml in its Panther: $(Test-Path "$v\Windows\Panther\unattend.xml") ($((Get-Item "$v\Windows\Panther\unattend.xml" -ErrorAction SilentlyContinue).Attributes)); Windows folder: $(Test-Path "$v\Windows\System32")"
     Dismount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' | Out-Null
     & "$kit\rs-vhd.exe" next --yes *> "$out\vhd-next.txt"
     # 12-28: rs-vhd next is for one restart only, but a new Windows restarts once more during its own setup
