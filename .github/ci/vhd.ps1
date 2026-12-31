@@ -240,7 +240,7 @@ try {
   $code = V @('usb', '--wim', $cap, '--media', $media, '--on', "${sl}:", '--yes') vhd-usb-again.txt
   if (-not $code) { throw 'usb wrote onto a stick that was not empty' }
   # a WIM over the part size (6 MB of random data, stored uncompressed) is split into .swm parts that DISM reads back
-  Get-ChildItem "${sl}:\" -Force | Where-Object Name -ne 'System Volume Information' | Remove-Item -Recurse -Force
+  Format-Volume -DriveLetter $sl -FileSystem FAT32 -NewFileSystemLabel STICK -Force | Out-Null  # the test's own stand-in stick
   New-Item -ItemType Directory "$PWD\vhd-big" -Force | Out-Null
   1..3 | ForEach-Object { $b = [byte[]]::new(2MB); [Random]::new($_).NextBytes($b); [IO.File]::WriteAllBytes("$PWD\vhd-big\r$_.bin", $b) }
   dism /English /Capture-Image "/ImageFile:$PWD\vhd-big.wim" "/CaptureDir:$PWD\vhd-big" /Name:big /Description:big /Compress:none | Out-Null
