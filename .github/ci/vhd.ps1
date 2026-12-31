@@ -233,15 +233,24 @@ if (-not $sl) { throw 'no drive letter for the stand-in stick' }
 try {
   $code = V @('usb', '--wim', $cap, '--media', $media, '--on', "${sl}:") vhd-usb-dry.txt
   if ($code -ne 2 -or (Get-ChildItem "${sl}:\" -Force | Where-Object Name -ne 'System Volume Information')) { throw "usb without --yes exited with $code or wrote files" }
+  # the test image's WIM is under 1 MB: copied whole as install.wim
   $code = V @('usb', '--wim', $cap, '--media', $media, '--on', "${sl}:", '--part-mb', '1', '--yes') vhd-usb.txt
   if ($code) { throw "usb exited with $code" }
-  $swm = @(Get-ChildItem "${sl}:\sources\install*.swm")
-  if (-not (Test-Path "${sl}:\setup.exe") -or -not (Test-Path "${sl}:\efi\boot\bootx64.efi") -or (Test-Path "${sl}:\sources\install.wim") -or $swm.Count -lt 1) { throw "usb: stick content wrong ($((Get-ChildItem "${sl}:\" -Recurse | ForEach-Object Name) -join ', '))" }
-  $info = dism /English /Get-ImageInfo "/ImageFile:${sl}:\sources\install.swm" | Out-String
-  if ($info -notmatch 'Name : WinRust Game') { throw "usb: DISM does not read the split image back: $info" }
+  if (-not (Test-Path "${sl}:\setup.exe") -or -not (Test-Path "${sl}:\efi\boot\bootx64.efi") -or -not (Test-Path "${sl}:\sources\install.wim") -or (Get-FileHash "${sl}:\sources\install.wim").Hash -ne (Get-FileHash $cap).Hash) { throw "usb: stick content wrong ($((Get-ChildItem "${sl}:\" -Recurse | ForEach-Object Name) -join ', '))" }
   $code = V @('usb', '--wim', $cap, '--media', $media, '--on', "${sl}:", '--yes') vhd-usb-again.txt
   if (-not $code) { throw 'usb wrote onto a stick that was not empty' }
-  Write-Host "usb: ok, $($swm.Count) .swm parts that DISM reads back as one image; refuses a stick that is not empty"
+  # a WIM over the part size (6 MB of random data, stored uncompressed) is split into .swm parts that DISM reads back
+  Get-ChildItem "${sl}:\" -Force | Where-Object Name -ne 'System Volume Information' | Remove-Item -Recurse -Force
+  New-Item -ItemType Directory "$PWD\vhd-big" -Force | Out-Null
+  1..3 | ForEach-Object { $b = [byte[]]::new(2MB); [Random]::new($_).NextBytes($b); [IO.File]::WriteAllBytes("$PWD\vhd-big\r$_.bin", $b) }
+  dism /English /Capture-Image "/ImageFile:$PWD\vhd-big.wim" "/CaptureDir:$PWD\vhd-big" /Name:big /Description:big /Compress:none | Out-Null
+  $code = V @('usb', '--wim', "$PWD\vhd-big.wim", '--media', $media, '--on', "${sl}:", '--part-mb', '1', '--yes') vhd-usb-split.txt
+  if ($code) { throw "usb (split) exited with $code" }
+  $swm = @(Get-ChildItem "${sl}:\sources\install*.swm")
+  if ($swm.Count -lt 2 -or (Test-Path "${sl}:\sources\install.wim")) { throw "usb: expected .swm parts ($((Get-ChildItem "${sl}:\sources" | ForEach-Object Name) -join ', '))" }
+  $info = dism /English /Get-ImageInfo "/ImageFile:${sl}:\sources\install.swm" | Out-String
+  if ($info -notmatch 'Name : big') { throw "usb: DISM does not read the split image back: $info" }
+  Write-Host "usb: ok; a small WIM copied whole, a 6 MB one split into $($swm.Count) .swm parts that DISM reads back; refuses a stick that is not empty"
 } finally {
   @("select vdisk file=`"$stick`"", 'detach vdisk') | Set-Content "$PWD\vhd-stick.txt"
   diskpart /s "$PWD\vhd-stick.txt" | Out-Null
