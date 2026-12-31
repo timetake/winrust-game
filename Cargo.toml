@@ -1,6 +1,6 @@
 [package]
 name = "winrust-game"
-version = "2.0.0-alpha.269"
+version = "2.0.0-alpha.270"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Lightweight, game-tuned Windows environment on WinRust: measurement, reversible tuning, game library"

@@ -18,7 +18,7 @@
 //!     so the first start already has the graphics and network drivers. --like <build.txt> (v2.0) repeats an earlier
 //!     build: its edition, --trim, --setup, --tools and --host-drivers, and only from the same official image (SHA-256).
 //!     The current Windows, the default entry and the firmware boot order are not touched.
-//! `rs-vhd capture --out <file.wim> [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
+//! `rs-vhd capture --out <file.wim> [--fast] [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
 //!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
 //! `rs-vhd verify [--wim <file>]`               (v2.0) the made VHDX, attached read-only, against its build.txt: each program's
 //!     size and SHA-256, the trim list, the first-logon task; with --wim also that it was made from that very image
@@ -910,6 +910,8 @@ mod win {
             return Ok(2);
         }
         admin()?;
+        // alpha.270 --fast: DISM's fast compression and no /Verify pass (a bigger WIM, made in a fraction of the time)
+        let fast = args.iter().any(|a| a == "--fast");
         let letter = free_letter().ok_or("no free drive letter")?;
         diskpart(&diskpart_attach(&file, letter))?;
         let res = (|| {
@@ -923,25 +925,24 @@ mod win {
                     signed.join(", ")
                 ));
             }
-            run(
-                "dism.exe",
-                &[
-                    "/English",
-                    "/Capture-Image",
-                    &format!("/ImageFile:{out}"),
-                    &format!(r"/CaptureDir:{letter}:\"),
-                    "/Name:WinRust Game",
-                    // alpha.269: Microsoft's "Deploy a custom image" (learn.microsoft.com): a name and a description are
-                    // both required by Windows Setup, and an image without them does not install correctly; the redeploy
-                    // check in the test VM stopped at Setup's 0x8007000D with no description
-                    "/Description:WinRust Game minimal image (rs-vhd capture)",
-                    "/Compress:max",
-                    // alpha.77: DISM's own checks (learn.microsoft.com, DISM image management options): /Verify checks
-                    // for errors while capturing, /CheckIntegrity adds the table DISM uses to find a damaged .wim later
-                    "/CheckIntegrity",
-                    "/Verify",
-                ],
-            )
+            let mut dism = vec![
+                "/English".to_string(),
+                "/Capture-Image".to_string(),
+                format!("/ImageFile:{out}"),
+                format!(r"/CaptureDir:{letter}:\"),
+                "/Name:WinRust Game".to_string(),
+                // alpha.269: Microsoft's "Deploy a custom image" (learn.microsoft.com): Windows Setup needs both a name
+                // and a description, and an image without them does not install correctly
+                "/Description:WinRust Game minimal image (rs-vhd capture)".to_string(),
+                if fast { "/Compress:fast" } else { "/Compress:max" }.to_string(),
+                // alpha.77: DISM's own checks (learn.microsoft.com, DISM image management options): /Verify checks
+                // for errors while capturing, /CheckIntegrity adds the table DISM uses to find a damaged .wim later
+                "/CheckIntegrity".to_string(),
+            ];
+            if !fast {
+                dism.push("/Verify".to_string());
+            }
+            run("dism.exe", &dism.iter().map(String::as_str).collect::<Vec<_>>())
         })();
         diskpart(&diskpart_detach(&file))?;
         res?;
@@ -1455,7 +1456,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--menu <s>] [--text-menu] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--menu <s>] [--text-menu] [--yes] | capture --out <file.wim> [--fast] [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
                 );
                 return Ok(2);
             }

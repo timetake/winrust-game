@@ -40,6 +40,46 @@ $w23 = $wi | Where-Object Id -eq 23 | Select-Object -First 1; $w15 = $wi | Where
 $wait = if ($w23 -and $w15) { [math]::Round(($w15.TimeCreated - $w23.TimeCreated).TotalSeconds, 1) } else { '?' }
 Log "boot: this sign-in's script ran $sinceBoot s after Windows started; Wininit wait $wait s; $bt"
 Start-Sleep 120  # let the first sign-in settle (Store app installs, indexing) before measuring
+# phase 3's second half (also after the capture start): the VM's own answer file into the VHDX, boot entry, restart into it
+function AfterCreate {
+    $img = Mount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' -PassThru
+    $part = $img | Get-Disk | Get-Partition | Sort-Object Size -Descending | Select-Object -First 1
+    if ("$($part.DriveLetter)" -notmatch '^[A-Z]$') { $part | Add-PartitionAccessPath -AssignDriveLetter; $part = $part | Get-Partition }
+    $v = "$($part.DriveLetter):"
+    New-Item -ItemType Directory "$v\Windows\Panther" -Force | Out-Null
+    if (-not (Test-Path "$here\vhd-unattend.xml")) { Log "vhd-unattend.xml is not next to run.ps1"; Log 'done'; Stop-Computer -Force; exit }
+    Copy-Item "$here\vhd-unattend.xml" "$v\Windows\Panther\unattend.xml"
+    # also in Sysprep, the other place a first start looks for its answer file
+    Copy-Item "$here\vhd-unattend.xml" "$v\Windows\System32\Sysprep\unattend.xml" -ErrorAction SilentlyContinue
+    # 12-29: a file copied off a CD keeps its read-only flag, and Windows' setup writes to its answer file at the end of
+    # oobeSystem (it takes the passwords out): "RunSMIPass for oobeSystem 0x80070005", then "could not complete the installation"
+    foreach ($f in "$v\Windows\Panther\unattend.xml", "$v\Windows\System32\Sysprep\unattend.xml") {
+        if (Test-Path $f) { (Get-Item $f).Attributes = 'Normal' }
+    }
+    Set-Content "$v\winrust-vm-phase.txt" 'vhd'
+    Log "VHDX mounted as $v; unattend.xml in its Panther: $(Test-Path "$v\Windows\Panther\unattend.xml") ($((Get-Item "$v\Windows\Panther\unattend.xml" -ErrorAction SilentlyContinue).Attributes)); Windows folder: $(Test-Path "$v\Windows\System32")"
+    Dismount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' | Out-Null
+    & "$kit\rs-vhd.exe" next --yes *> "$out\vhd-next.txt"
+    # 12-28: rs-vhd next is for one restart only, but a new Windows restarts once more during its own setup
+    # (specialize), and that second start came back to this Windows. In the test VM the VHDX entry becomes the default.
+    $g = [regex]::Match((Get-Content "$out\vhd-next.txt" -Raw), '\{[0-9a-f-]{36}\}').Value
+    # 12-30: this Windows' own entry, to come back to after the minimal image (coexist and restore); this Windows runs
+    # phase 'back' when it starts again
+    $hostg = [regex]::Match((bcdedit /enum '{default}' /v | Out-String), 'identifier\s+(\{[0-9a-f-]{36}\})').Groups[1].Value
+    Set-Content "$out\host-guid.txt" $hostg
+    Set-Content $phaseFile 'back'
+    if ($g) { bcdedit /default $g *>> "$out\vhd-next.txt" }
+    # 12-31 experiment (test VM only, not something rs-vhd does): the text boot menu of the boot manager instead of
+    # Windows' graphical one, on both entries, to see whether Wininit's 31 s wait with two systems is that menu
+    if ("$(Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue)" -match 'legacy-menu-test') {
+      bcdedit /set '{current}' bootmenupolicy legacy *>> "$out\vhd-next.txt"
+      if ($g) { bcdedit /set $g bootmenupolicy legacy *>> "$out\vhd-next.txt" }
+      Log "experiment: bootmenupolicy legacy on both entries"
+    }
+    bcdedit /enum *> "$out\bcd.txt"
+    Log "rs-vhd next exit $LASTEXITCODE; default boot entry $g; restarting into the minimal image"
+    Restart-Computer -Force
+}
 switch ($phase) {
   '1' {
     Log "Windows $([Environment]::OSVersion.Version), $(Get-CimInstance Win32_OperatingSystem | ForEach-Object Caption)"
@@ -188,54 +228,24 @@ switch ($phase) {
     & "$kit\rs-vhd.exe" create --wim $src --index 1 --on V: --size 30 @vargs --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
     Log "rs-vhd create $($vargs -join ' ') exit $LASTEXITCODE"
     if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
-    # 12-31 (v2.0): the never-started image packed into a WIM with rs-vhd capture, before the test VM's own answer file goes
-    # in; the Linux host takes it off V: (not encrypted) afterwards and installs a second VM from it (vm-test vhd_args redeploy)
+    # 12-31 (v2.0): with "redeploy" the never-started image is packed into a WIM first, in a start of its own: this evaluation
+    # copy turns itself off about once an hour, and that cut the first capture short (a 208-byte WIM)
     if ("$(Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue)" -match '\bredeploy\b') {
-      # 12-31: DISM takes a long time with /Compress:max /Verify and the console stays still, which the host took for a
-      # stuck VM after 40 minutes: a line a minute on the screen while it runs
-      $cap = Start-Process "$kit\rs-vhd.exe" -ArgumentList 'capture', '--out', 'V:\capture.wim', '--yes' -PassThru -NoNewWindow -RedirectStandardOutput "$out\capture.txt" -RedirectStandardError "$out\capture-err.txt"
-      $t0 = Get-Date
-      while (-not $cap.HasExited) { Start-Sleep 60; Write-Host "$(Get-Date -Format T) rs-vhd capture running $([int]((Get-Date) - $t0).TotalMinutes) min, V:\capture.wim $([math]::Round((Get-Item V:\capture.wim -ErrorAction SilentlyContinue).Length / 1MB)) MB" }
-      $LASTEXITCODE = $cap.ExitCode
-      Log "rs-vhd capture took $([int]((Get-Date) - $t0).TotalMinutes) min"
-      Log "rs-vhd capture exit $LASTEXITCODE; V:\capture.wim $([math]::Round((Get-Item V:\capture.wim -ErrorAction SilentlyContinue).Length / 1GB, 2)) GB"
+      Set-Content $phaseFile 'cap'
+      Log 'restarting to capture the image in a start of its own'
+      Restart-Computer -Force
+      exit
     }
-    $img = Mount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' -PassThru
-    $part = $img | Get-Disk | Get-Partition | Sort-Object Size -Descending | Select-Object -First 1
-    if ("$($part.DriveLetter)" -notmatch '^[A-Z]$') { $part | Add-PartitionAccessPath -AssignDriveLetter; $part = $part | Get-Partition }
-    $v = "$($part.DriveLetter):"
-    New-Item -ItemType Directory "$v\Windows\Panther" -Force | Out-Null
-    if (-not (Test-Path "$here\vhd-unattend.xml")) { Log "vhd-unattend.xml is not next to run.ps1"; Log 'done'; Stop-Computer -Force; exit }
-    Copy-Item "$here\vhd-unattend.xml" "$v\Windows\Panther\unattend.xml"
-    # also in Sysprep, the other place a first start looks for its answer file
-    Copy-Item "$here\vhd-unattend.xml" "$v\Windows\System32\Sysprep\unattend.xml" -ErrorAction SilentlyContinue
-    # 12-29: a file copied off a CD keeps its read-only flag, and Windows' setup writes to its answer file at the end of
-    # oobeSystem (it takes the passwords out): "RunSMIPass for oobeSystem 0x80070005", then "could not complete the installation"
-    foreach ($f in "$v\Windows\Panther\unattend.xml", "$v\Windows\System32\Sysprep\unattend.xml") {
-        if (Test-Path $f) { (Get-Item $f).Attributes = 'Normal' }
-    }
-    Set-Content "$v\winrust-vm-phase.txt" 'vhd'
-    Log "VHDX mounted as $v; unattend.xml in its Panther: $(Test-Path "$v\Windows\Panther\unattend.xml") ($((Get-Item "$v\Windows\Panther\unattend.xml" -ErrorAction SilentlyContinue).Attributes)); Windows folder: $(Test-Path "$v\Windows\System32")"
-    Dismount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' | Out-Null
-    & "$kit\rs-vhd.exe" next --yes *> "$out\vhd-next.txt"
-    # 12-28: rs-vhd next is for one restart only, but a new Windows restarts once more during its own setup
-    # (specialize), and that second start came back to this Windows. In the test VM the VHDX entry becomes the default.
-    $g = [regex]::Match((Get-Content "$out\vhd-next.txt" -Raw), '\{[0-9a-f-]{36}\}').Value
-    # 12-30: this Windows' own entry, to come back to after the minimal image (coexist and restore); this Windows runs
-    # phase 'back' when it starts again
-    $hostg = [regex]::Match((bcdedit /enum '{default}' /v | Out-String), 'identifier\s+(\{[0-9a-f-]{36}\})').Groups[1].Value
-    Set-Content "$out\host-guid.txt" $hostg
-    Set-Content $phaseFile 'back'
-    if ($g) { bcdedit /default $g *>> "$out\vhd-next.txt" }
-    # 12-31 experiment (test VM only, not something rs-vhd does): the text boot menu of the boot manager instead of
-    # Windows' graphical one, on both entries, to see whether Wininit's 31 s wait with two systems is that menu
-    if ("$(Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue)" -match 'legacy-menu-test') {
-      bcdedit /set '{current}' bootmenupolicy legacy *>> "$out\vhd-next.txt"
-      if ($g) { bcdedit /set $g bootmenupolicy legacy *>> "$out\vhd-next.txt" }
-      Log "experiment: bootmenupolicy legacy on both entries"
-    }
-    bcdedit /enum *> "$out\bcd.txt"
-    Log "rs-vhd next exit $LASTEXITCODE; default boot entry $g; restarting into the minimal image"
-    Restart-Computer -Force
+    AfterCreate
+  }
+  'cap' {
+    # the Linux host takes the WIM off V: (not encrypted) afterwards and installs a second VM from it; --fast so it fits
+    # well inside one hour, and a line a minute on screen so the host does not take the still console for a stuck VM
+    Remove-Item V:\capture.wim, V:\capture.wim.sha256 -Force -ErrorAction SilentlyContinue  # a start cut short before
+    $cap = Start-Process "$kit\rs-vhd.exe" -ArgumentList 'capture', '--out', 'V:\capture.wim', '--fast', '--yes' -PassThru -NoNewWindow -RedirectStandardOutput "$out\capture.txt" -RedirectStandardError "$out\capture-err.txt"
+    $t0 = Get-Date
+    while (-not $cap.HasExited) { Start-Sleep 60; Write-Host "$(Get-Date -Format T) rs-vhd capture running $([int]((Get-Date) - $t0).TotalMinutes) min" }
+    Log "rs-vhd capture exit $($cap.ExitCode) after $([int]((Get-Date) - $t0).TotalMinutes) min; V:\capture.wim $([math]::Round((Get-Item V:\capture.wim -ErrorAction SilentlyContinue).Length / 1GB, 2)) GB"
+    AfterCreate
   }
 }
