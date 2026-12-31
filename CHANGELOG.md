@@ -1,5 +1,13 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.267（12-31）
+
+- `rs-vhd create --text-menu`：两条启动项（原来的 Windows 和新加的）都改用启动管理器的文字菜单（bootmenupolicy Legacy），
+  改之前记下原来那条的设置，`rs-vhd remove` 改回去。不加就不改。
+- 原因（虚拟机里量的）：有两个系统时，Windows 8 以后的图形启动菜单由先起来的那个 Windows 在 Wininit 里显示，
+  每次开机停约 31 秒，和菜单等待时间（`--menu`）无关；改用文字菜单后 Wininit 只停 0.1 秒，
+  最小镜像 + WinRust 开机 28 秒（事件 100），原版 32 秒。已实现；单元测试，虚拟机验证要看下一轮。
+
 ## 2.0.0-alpha.266（12-30）
 
 - `rs-vhd create --menu <秒>`：加第二个系统后，Windows 的启动菜单每次开机都会等（默认 30 秒）。虚拟机里量到的

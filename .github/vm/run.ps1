@@ -148,7 +148,7 @@ switch ($phase) {
     Log "rs-vhd remove exit $LASTEXITCODE"
     $left = @(bcdedit /enum all /v | Select-String -SimpleMatch 'WinRustGame\game.vhdx')
     Log "after remove: boot entry lines naming the VHDX $($left.Count); VHDX file there: $(Test-Path 'V:\WinRustGame\game.vhdx'); default entry: $([regex]::Match((bcdedit /enum '{default}' /v | Out-String), 'description\s+(.+)').Groups[1].Value.Trim())"
-    Log "boot menu wait after remove: $([regex]::Match((bcdedit /enum '{bootmgr}' | Out-String), 'timeout\s+(\d+)').Groups[1].Value) s"
+    Log "boot menu wait after remove: $([regex]::Match((bcdedit /enum '{bootmgr}' | Out-String), 'timeout\s+(\d+)').Groups[1].Value) s; this Windows' bootmenupolicy: $([regex]::Match((bcdedit /enum '{current}' | Out-String), 'bootmenupolicy\s+(\w+)').Groups[1].Value)"
     & "$kit\rs-vhd.exe" status *> "$out\vhd-status.txt"
     bcdedit /enum all /v *> "$out\bcd-after-remove.txt"
     & "$kit\rs-bench.exe" diff "$out\idle-restored.json" "$out\idle-host-back.json" *> "$out\diff-host-back.txt"

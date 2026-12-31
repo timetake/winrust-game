@@ -9,6 +9,8 @@ pub enum Rec {
     Boot(String),
     /// 12-30: the boot menu's wait before `--menu` changed it (put back by remove)
     Timeout(u32),
+    /// 12-31: an existing entry's bootmenupolicy before `--text-menu` changed it ("-" when it had none; put back by remove)
+    Policy(String, String),
 }
 
 impl Rec {
@@ -17,6 +19,7 @@ impl Rec {
             Rec::File(f) => format!("file {f}"),
             Rec::Boot(g) => format!("boot {g}"),
             Rec::Timeout(t) => format!("timeout {t}"),
+            Rec::Policy(g, p) => format!("policy {g} {p}"),
         }
     }
 }
@@ -29,6 +32,12 @@ pub fn parse_record(text: &str) -> Result<Vec<Rec>, String> {
             Some(("file", f)) => Ok(Rec::File(f.to_owned())),
             Some(("boot", g)) if guid(g).as_deref() == Some(g) => Ok(Rec::Boot(g.to_owned())),
             Some(("timeout", t)) if t.parse::<u32>().is_ok() => Ok(Rec::Timeout(t.parse().unwrap_or(30))),
+            Some(("policy", rest)) => match rest.split_once(' ') {
+                Some((g, p)) if guid(g).as_deref() == Some(g) && !p.trim().is_empty() && !p.contains(' ') => {
+                    Ok(Rec::Policy(g.to_owned(), p.to_owned()))
+                }
+                _ => Err(l.to_owned()),
+            },
             _ => Err(l.to_owned()),
         })
         .collect()
@@ -39,6 +48,16 @@ pub fn parse_record(text: &str) -> Result<Vec<Rec>, String> {
 /// more on every start, for the first Windows too.
 pub fn bootmgr_timeout(bcd: &str) -> Option<u32> {
     bcd.lines().find_map(|l| l.strip_prefix("timeout").and_then(|v| v.trim().parse().ok()))
+}
+
+/// 12-31: an entry's own id and bootmenupolicy (None when it has none), from `bcdedit /enum {current} /v`. With two
+/// systems and the policy Standard (Windows 8 and later), Windows' graphical menu is shown by the Windows that starts
+/// first, inside Wininit; in the test VM it held every start for about 31 s whatever the timeout, the text menu
+/// (Legacy, the boot manager's own) for the timeout only.
+pub fn entry_policy(bcd: &str) -> Option<(String, Option<String>)> {
+    let id = bcd.lines().find_map(|l| l.strip_prefix("identifier").and_then(|v| guid(v.trim())))?;
+    let p = bcd.lines().find_map(|l| l.strip_prefix("bootmenupolicy").map(|v| v.trim().to_owned()));
+    Some((id, p))
 }
 
 /// The first {xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx} in bcdedit's output (its words depend on the language, the GUID does not).
@@ -904,6 +923,20 @@ mod bcd_tests {
         assert!(matches!(r[1], super::Rec::Timeout(30)));
         assert_eq!(r[1].line(), "timeout 30");
         assert!(super::parse_record("timeout soon\n").is_err());
+    }
+
+    #[test]
+    fn text_menu_record() {
+        let bcd = "Windows Boot Loader\n-------------------\nidentifier              {854aa905-04f9-11f2-87de-b1453bc23722}\ndevice                  partition=C:\nbootmenupolicy          Standard\n";
+        assert_eq!(super::entry_policy(bcd), Some(("{854aa905-04f9-11f2-87de-b1453bc23722}".into(), Some("Standard".into()))));
+        assert_eq!(super::entry_policy("identifier {854aa905-04f9-11f2-87de-b1453bc23722}\n").unwrap().1, None);
+        let r = super::parse_record(
+            "policy {854aa905-04f9-11f2-87de-b1453bc23722} Standard\npolicy {854aa905-04f9-11f2-87de-b1453bc23722} -\n",
+        )
+        .unwrap();
+        assert_eq!(r[0].line(), "policy {854aa905-04f9-11f2-87de-b1453bc23722} Standard");
+        assert!(matches!(&r[1], super::Rec::Policy(_, p) if p == "-"));
+        assert!(super::parse_record("policy {854aa905-04f9-11f2-87de-b1453bc23722}\n").is_err());
     }
 }
 
