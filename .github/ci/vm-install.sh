@@ -64,10 +64,19 @@ vm() {
 # virtio-vga now (Windows drives it as a basic display), and the pictures are taken less often
 # 12-30: Ctrl, not Shift: Shift pressed five times brought up the Sticky Keys question
 # 12-29: a Shift press first, so a screen that Windows turned off after 10 idle minutes shows what is on it
-shot() {
-  printf '{"execute":"qmp_capabilities"}\n{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"ctrl"}]}}\n' | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
-  sleep 3
+# 12-31: a key press only when the picture is (nearly) all black, to wake a blanked display: a key on the boot
+# manager's text menu stops its countdown, and the VM then waited there for good (run 52907451323)
+dump() {
   printf '{"execute":"qmp_capabilities"}\n{"execute":"screendump","arguments":{"filename":"%s"}}\n' "$1" | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
+  sleep 3
+}
+shot() {
+  dump "$1"
+  if python3 -c 'import sys; d=open(sys.argv[1],"rb").read()[20:]; sys.exit(0 if sum(b > 40 for b in d[::97]) * 97 < len(d) // 500 else 1)' "$1" 2>/dev/null; then
+    printf '{"execute":"qmp_capabilities"}\n{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"ctrl"}]}}\n' | socat - UNIX-CONNECT:"$work/qmp.sock" >/dev/null 2>&1 || true
+    sleep 3
+    dump "$1"
+  fi
 }
 # the newest picture on the vm-live branch while the VM runs (needs GH_TOKEN and GITHUB_REPOSITORY; skipped without)
 live() {
