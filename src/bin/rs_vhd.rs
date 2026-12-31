@@ -20,7 +20,7 @@
 //!     The current Windows, the default entry and the firmware boot order are not touched.
 //! `rs-vhd capture --out <file.wim> [--fast] [--yes]`   (v2.0) the VHDX's Windows, before its first start, captured with DISM
 //!     into a WIM; `create --wim <that file> --index 1` then gives the same trimmed image on any PC.
-//! `rs-vhd verify [--wim <file>]`               (v2.0) the made VHDX, attached read-only, against its build.txt: each program's
+//! `rs-vhd verify [--wim <file>] [--here]`      (v2.0) the made VHDX, attached read-only, against its build.txt: each program's
 //!     size and SHA-256, the trim list, the first-logon task; with --wim also that it was made from that very image
 //!     (build.txt keeps the source image's size and SHA-256). 0 when all match, 1 with each problem.
 //! `rs-vhd tune-image <dir> [--tier safe|recommended|aggressive] [--yes]`   (v1.2) rs-tune's service start modes and
@@ -824,73 +824,88 @@ mod win {
 
     /// v2.0: the made VHDX, attached read-only, against its build.txt: every program there with the same size and
     /// SHA-256, the trim list when it was trimmed, the first-logon task and its SetupComplete line when it has --setup.
+    /// The checks of `verify` on one Windows: `root` is the attached VHDX's drive (`Z:`) or, with `--here`, this
+    /// running Windows' own drive.
+    fn verify_root(root: &str, wim: &Option<Tool>) -> Result<(usize, Vec<String>), String> {
+        let dir = format!(r"{root}\WinRustGame");
+        let m =
+            fs::read_to_string(format!(r"{dir}\build.txt")).map_err(|_| "no WinRustGame\\build.txt in the image (made without --tools)")?;
+        let (trim, setup, promised) = parse_manifest(&m);
+        let found: Vec<(String, Option<Tool>)> = promised
+            .iter()
+            .map(|p| {
+                let f = PathBuf::from(format!(r"{dir}\{}", p.name));
+                (p.name.clone(), f.is_file().then(|| tool(&f, &p.name)).transpose().ok().flatten())
+            })
+            .collect();
+        let mut bad = verify_tools(&promised, &found);
+        match (&wim, manifest_source(&m)) {
+            (Some(w), Some(s)) if w.size != s.size || w.sha256 != s.sha256 => bad.push(format!(
+                "made from another image: build.txt has {} bytes sha256 {}, --wim is {} bytes sha256 {}",
+                s.size, s.sha256, w.size, w.sha256
+            )),
+            (Some(_), None) => bad.push("build.txt has no source SHA-256 (made before 2.0.0-alpha.12)".into()),
+            _ => {}
+        }
+        if trim && !Path::new(&format!(r"{root}\WinRustGame-trim.txt")).exists() {
+            bad.push("build.txt says trimmed but WinRustGame-trim.txt is missing".into());
+        }
+        if setup.is_some() {
+            if !Path::new(&format!(r"{dir}\first-logon.xml")).exists() {
+                bad.push("first-logon.xml missing".into());
+            }
+            let sc = fs::read_to_string(format!(r"{root}\Windows\Setup\Scripts\SetupComplete.cmd")).unwrap_or_default();
+            if !sc.contains(&setup_complete()) {
+                bad.push("SetupComplete.cmd does not register the first-logon task".into());
+            }
+        }
+        println!("{}", m.trim_end());
+        let off = fs::read_to_string(format!(r"{root}\Windows\WinRust\groups.txt")).unwrap_or_default();
+        if let Some(g) = groups_report(&m, &off) {
+            println!("{g}");
+        }
+        // alpha.72: where to rebuild from to check the programs byte for byte (docs/reproducible.md)
+        if let Some(c) = manifest_commit(&m) {
+            let with = manifest_compiler(&m).map(|r| format!(" with {r}")).unwrap_or_default();
+            println!(
+                "programs built from commit {c}{with}: rebuilding it with that Rust and CARGO_HOME=C:\\wr-cargo should give the same SHA-256"
+            );
+        }
+        Ok((promised.len(), bad))
+    }
+
     fn verify(args: &[String]) -> Result<i32, String> {
         // --wim <install.wim>: also check that the VHDX was made from this very image (same size and SHA-256)
         let wim = match opt(args, "--wim") {
             Some(w) => Some(tool(Path::new(w), "source")?),
             None => None,
         };
+        // alpha.271 --here: this running Windows, e.g. one installed from a WIM that rs-vhd capture made (the test VM's
+        // redeploy check found that verify could only check a VHDX that rs-vhd itself had made on this PC)
+        if args.iter().any(|a| a == "--here") {
+            let root = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+            let (n, bad) = verify_root(&root, &wim)?;
+            return Ok(verify_report(n, &bad));
+        }
         let Some(file) = recorded()?.into_iter().find_map(|r| if let Rec::File(f) = r { Some(f) } else { None }) else {
             return Err("rs-vhd has made no VHDX to verify".into());
         };
         admin()?;
         let letter = free_letter().ok_or("no free drive letter")?;
         diskpart(&diskpart_attach_ro(&file, letter))?;
-        let res = (|| {
-            let dir = format!(r"{letter}:\WinRustGame");
-            let m = fs::read_to_string(format!(r"{dir}\build.txt"))
-                .map_err(|_| "no WinRustGame\\build.txt in the image (made without --tools)")?;
-            let (trim, setup, promised) = parse_manifest(&m);
-            let found: Vec<(String, Option<Tool>)> = promised
-                .iter()
-                .map(|p| {
-                    let f = PathBuf::from(format!(r"{dir}\{}", p.name));
-                    (p.name.clone(), f.is_file().then(|| tool(&f, &p.name)).transpose().ok().flatten())
-                })
-                .collect();
-            let mut bad = verify_tools(&promised, &found);
-            match (&wim, manifest_source(&m)) {
-                (Some(w), Some(s)) if w.size != s.size || w.sha256 != s.sha256 => bad.push(format!(
-                    "made from another image: build.txt has {} bytes sha256 {}, --wim is {} bytes sha256 {}",
-                    s.size, s.sha256, w.size, w.sha256
-                )),
-                (Some(_), None) => bad.push("build.txt has no source SHA-256 (made before 2.0.0-alpha.12)".into()),
-                _ => {}
-            }
-            if trim && !Path::new(&format!(r"{letter}:\WinRustGame-trim.txt")).exists() {
-                bad.push("build.txt says trimmed but WinRustGame-trim.txt is missing".into());
-            }
-            if setup.is_some() {
-                if !Path::new(&format!(r"{dir}\first-logon.xml")).exists() {
-                    bad.push("first-logon.xml missing".into());
-                }
-                let sc = fs::read_to_string(format!(r"{letter}:\Windows\Setup\Scripts\SetupComplete.cmd")).unwrap_or_default();
-                if !sc.contains(&setup_complete()) {
-                    bad.push("SetupComplete.cmd does not register the first-logon task".into());
-                }
-            }
-            println!("{}", m.trim_end());
-            let off = fs::read_to_string(format!(r"{letter}:\Windows\WinRust\groups.txt")).unwrap_or_default();
-            if let Some(g) = groups_report(&m, &off) {
-                println!("{g}");
-            }
-            // alpha.72: where to rebuild from to check the programs byte for byte (docs/reproducible.md)
-            if let Some(c) = manifest_commit(&m) {
-                let with = manifest_compiler(&m).map(|r| format!(" with {r}")).unwrap_or_default();
-                println!(
-                    "programs built from commit {c}{with}: rebuilding it with that Rust and CARGO_HOME=C:\\wr-cargo should give the same SHA-256"
-                );
-            }
-            Ok::<_, String>((promised.len(), bad))
-        })();
+        let res = verify_root(&format!("{letter}:"), &wim);
         diskpart(&diskpart_detach(&file))?;
         let (n, bad) = res?;
+        Ok(verify_report(n, &bad))
+    }
+
+    fn verify_report(n: usize, bad: &[String]) -> i32 {
         if bad.is_empty() {
             println!("verified: {n} program(s) match build.txt{}", if n == 0 { " (it lists none)" } else { "" });
-            Ok(0)
+            0
         } else {
             bad.iter().for_each(|b| println!("problem: {b}"));
-            Ok(1)
+            1
         }
     }
 
@@ -1456,7 +1471,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--menu <s>] [--text-menu] [--yes] | capture --out <file.wim> [--fast] [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--menu <s>] [--text-menu] [--yes] | capture --out <file.wim> [--fast] [--yes] | verify [--wim <file>] [--here] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
                 );
                 return Ok(2);
             }

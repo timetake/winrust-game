@@ -1,5 +1,12 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.271 — 2026-12-31
+
+- 虚拟机里第一次跑通 v2.0“打包后装到另一台”：alpha.270 的 `rs-vhd capture --fast` 打出 7.8 GB 的 WIM，Windows 安装程序把它装到
+  一台全新虚拟机，自动登录，WinRust 随镜像装好；那台 83 进程、36 个 svchost、1548 MB（虚拟机数字）。详见 docs/vm-results.md。
+- `rs-vhd verify --here`：核对正在运行的这个 Windows（从 WIM 装好的机器上用）。之前 verify 只会核对本机 rs-vhd 做的 VHDX，
+  在第二台上报“没有可核对的 VHDX”。
+
 ## 2.0.0-alpha.270 — 2026-12-31
 
 - `rs-vhd capture --fast`：DISM 用快速压缩、不做 /Verify 校验，WIM 大一些、快很多；不加时和以前一样（最大压缩加校验）。

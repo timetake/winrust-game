@@ -123,7 +123,7 @@ alpha.75 起：原来带了程序（build.txt 有 `tool` 行）就也带上 `--t
 ## v2.0 第四步：校验（`verify`）
 
 `rs-vhd verify`：只读挂上做好的 VHDX，按 `\WinRustGame\build.txt` 核对每个程序的大小和 SHA-256、精简记录、首次登录任务。
-全对返回 0；有改动或缺失就逐条列出、返回 1。做好后、`capture` 前、在别的电脑上从 WIM 部署后都可以跑。
+全对返回 0；有改动或缺失就逐条列出、返回 1。做好后、`capture` 前可以跑；在别的电脑上从 WIM 装好后，用 `rs-vhd verify --here` 核对正在运行的这个 Windows（alpha.271 起；之前只能核对本机 rs-vhd 做的 VHDX）。
 
 ## 待实体机验证
 

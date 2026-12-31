@@ -109,7 +109,7 @@ switch ($phase) {
     # the minimal image's own Windows: it booted and signed in by itself, which is the first thing to know
     Log "minimal image booted: Windows $([Environment]::OSVersion.Version)"
     # 12-31 (v2.0): installed from the captured WIM: do the image's trim, services and policies match what rs-vhd made?
-    if (Test-Path "$here\redeploy.txt") { & "$kit\rs-vhd.exe" verify *> "$out\verify-redeployed.txt"; Log "installed from the captured WIM; rs-vhd verify exit $LASTEXITCODE" }
+    if (Test-Path "$here\redeploy.txt") { & "$kit\rs-vhd.exe" verify --here *> "$out\verify-redeployed.txt"; Log "installed from the captured WIM; rs-vhd verify exit $LASTEXITCODE" }
     # 12-30: the first sign-in right after setup is busy (133 processes, like stock's first sign-in), so this is only a
     # record; the numbers to compare come after one restart, as with "installed" and "restored"
     Bench 'minimal-first'
