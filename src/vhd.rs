@@ -7,6 +7,8 @@
 pub enum Rec {
     File(String),
     Boot(String),
+    /// 12-30: the boot menu's wait before `--menu` changed it (put back by remove)
+    Timeout(u32),
 }
 
 impl Rec {
@@ -14,6 +16,7 @@ impl Rec {
         match self {
             Rec::File(f) => format!("file {f}"),
             Rec::Boot(g) => format!("boot {g}"),
+            Rec::Timeout(t) => format!("timeout {t}"),
         }
     }
 }
@@ -25,9 +28,17 @@ pub fn parse_record(text: &str) -> Result<Vec<Rec>, String> {
         .map(|l| match l.trim().split_once(' ') {
             Some(("file", f)) => Ok(Rec::File(f.to_owned())),
             Some(("boot", g)) if guid(g).as_deref() == Some(g) => Ok(Rec::Boot(g.to_owned())),
+            Some(("timeout", t)) if t.parse::<u32>().is_ok() => Ok(Rec::Timeout(t.parse().unwrap_or(30))),
             _ => Err(l.to_owned()),
         })
         .collect()
+}
+
+/// 12-30: the boot menu's wait in seconds, from `bcdedit /enum {bootmgr}` (its element names are not translated). With
+/// a second system the menu shows at every start for this long; Windows' default is 30, which the test VM showed as 30 s
+/// more on every start, for the first Windows too.
+pub fn bootmgr_timeout(bcd: &str) -> Option<u32> {
+    bcd.lines().find_map(|l| l.strip_prefix("timeout").and_then(|v| v.trim().parse().ok()))
 }
 
 /// The first {xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx} in bcdedit's output (its words depend on the language, the GUID does not).
@@ -882,6 +893,17 @@ mod bcd_tests {
             ["{91a9420a-04c5-11f2-8d6b-da6928f584c9}", "{91a9420b-04c5-11f2-8d6b-da6928f584c9}"]
         );
         assert!(super::entries_on_vhdx(bcd, r"D:\WinRustGame\game.vhdx").is_empty());
+    }
+
+    #[test]
+    fn menu_wait_and_its_record() {
+        let bcd = "identifier              {bootmgr}\ndescription             Windows Boot Manager\ntoolsdisplayorder       {memdiag}\ntimeout                 30\n";
+        assert_eq!(super::bootmgr_timeout(bcd), Some(30));
+        assert_eq!(super::bootmgr_timeout("identifier {bootmgr}\n"), None);
+        let r = super::parse_record("boot {91a9420a-04c5-11f2-8d6b-da6928f584c9}\ntimeout 30\n").unwrap();
+        assert!(matches!(r[1], super::Rec::Timeout(30)));
+        assert_eq!(r[1].line(), "timeout 30");
+        assert!(super::parse_record("timeout soon\n").is_err());
     }
 }
 

@@ -67,11 +67,11 @@ mod win {
     use winrust_game::env::journal_dir;
     use winrust_game::tune::{POLICIES, Tier, plan};
     use winrust_game::vhd::{
-        FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, build_manifest, caps_to_remove, diskpart_attach,
-        diskpart_attach_ro, diskpart_create, diskpart_detach, entries_on_vhdx, features_to_disable, first_logon_task, groups_opt,
-        groups_report, guid, is_tool, like_args, manifest_commit, manifest_compiler, manifest_source, needed_bytes, offline_mode,
-        parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, sidecar_line, sidecar_sha, start_value, utf16_file,
-        verify_tools, vhd_device,
+        FIRST_LOGON_TASK, Rec, TRIM_APPS, TRIM_CAPS, TRIM_FEATURES, Tool, appx_to_remove, bootmgr_timeout, build_manifest, caps_to_remove,
+        diskpart_attach, diskpart_attach_ro, diskpart_create, diskpart_detach, entries_on_vhdx, features_to_disable, first_logon_task,
+        groups_opt, groups_report, guid, is_tool, like_args, manifest_commit, manifest_compiler, manifest_source, needed_bytes,
+        offline_mode, parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, sidecar_line, sidecar_sha, start_value,
+        utf16_file, verify_tools, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -953,6 +953,10 @@ mod win {
         if !recorded()?.is_empty() {
             return Err("rs-vhd already made a VHDX; run rs-vhd remove --yes first".into());
         }
+        let menu = match opt(args, "--menu") {
+            Some(v) => Some(v.parse::<u32>().ok().filter(|s| *s <= 999).ok_or("--menu takes the boot menu's wait in seconds (0 to 999)")?),
+            None => None,
+        };
         // --like <build.txt>: the same build again (another PC, or after remove), from the same official image
         let mut all = args.to_vec();
         let like = match opt(args, "--like") {
@@ -1139,6 +1143,14 @@ mod win {
         bcdedit(&["/set", &g, "device", &dev])?;
         bcdedit(&["/set", &g, "osdevice", &dev])?;
         bcdedit(&["/displayorder", &g, "/addlast"])?;
+        // 12-30 --menu <s>: with two systems the boot menu waits at every start (Windows' default 30 s, seen in the VM
+        // as 30 s more on each start); the old wait is recorded first, so remove puts it back
+        if let Some(s) = menu {
+            let old = bcdedit(&["/enum", "{bootmgr}"]).ok().as_deref().and_then(bootmgr_timeout).unwrap_or(30);
+            record(&Rec::Timeout(old))?;
+            bcdedit(&["/timeout", &s.to_string()])?;
+            println!("boot menu wait: {old} s -> {s} s (rs-vhd remove puts {old} s back)");
+        }
         println!("done. Restart and pick \"{name}\" in the boot menu; its first start sets up Windows. Undo: rs-vhd remove --yes");
         Ok(0)
     }
@@ -1190,6 +1202,7 @@ mod win {
                     }
                     bcdedit(&["/delete", g]).map(drop)
                 }
+                Rec::Timeout(t) => bcdedit(&["/timeout", &t.to_string()]).map(drop),
                 Rec::File(f) if !Path::new(f).exists() => Ok(()),
                 Rec::File(f) => {
                     // 12-30: the recovery environment that Windows in the VHDX registered for itself (found in the test VM)
@@ -1425,7 +1438,7 @@ mod win {
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--menu <s>] [--yes] | capture --out <file.wim> [--yes] | verify [--wim <file>] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
                 );
                 return Ok(2);
             }

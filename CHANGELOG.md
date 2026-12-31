@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.266（12-30）
+
+- `rs-vhd create --menu <秒>`：加第二个系统后，Windows 的启动菜单每次开机都会等（默认 30 秒）。虚拟机里量到的
+  “最小镜像开机慢一倍”其实就是这 30 秒：原来的 Windows 11 在有两个系统时开机也一样多了约 30 秒。
+  `--menu` 把等待改短，改之前先记下原值，`rs-vhd remove` 改回去。不加就不改。已实现；单元测试，虚拟机里验证要看下一轮。
+
 ## 2.0.0-alpha.265（12-30）
 
 - `rs-vhd remove` 也删掉 VHDX 里的 Windows 第一次开机时给自己登记的恢复环境启动项（一个“Windows Recovery Environment”
