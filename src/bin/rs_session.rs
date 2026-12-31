@@ -603,14 +603,16 @@ mod win {
     }
 
     /// The exe name of the foreground window's program when Windows reports it as a fullscreen game.
-    fn fullscreen_game(borderless: bool) -> Option<String> {
+    /// alpha.268: the process list is the one `auto` already took this tick, and it is read only when Windows reports a
+    /// fullscreen program (before, every 2-second tick took a second snapshot of all processes for this).
+    fn fullscreen_game(borderless: bool, procs: &[(u32, String)]) -> Option<String> {
         let mut quns = 0;
-        if unsafe { SHQueryUserNotificationState(&mut quns) } != 0 {
+        if unsafe { SHQueryUserNotificationState(&mut quns) } != 0 || !auto_game(quns, borderless, "game.exe") {
             return None;
         }
         let mut fg = 0u32;
         unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut fg) };
-        let exe = proc::list().into_iter().find(|p| p.0 == fg).map(|p| p.1)?;
+        let exe = procs.iter().find(|p| p.0 == fg).map(|p| p.1.clone())?;
         auto_game(quns, borderless, &exe).then_some(exe)
     }
 
@@ -716,8 +718,11 @@ mod win {
             // a game with a --display size is caught when it starts, so its desktop is ready before it goes fullscreen
             // alpha.193: Valorant is caught by name too, so a game in windowed fullscreen (which Windows does not report as
             // a fullscreen game) still gets its session
-            let listed = o.displays.iter().map(|d| d.0.clone()).chain(KNOWN_GAMES.iter().map(|g| g.to_string())).find(|g| running(g));
-            if let Some(game) = listed.or_else(|| fullscreen_game(borderless)) {
+            // alpha.268: one process snapshot per tick for every check (before: one per listed game, plus one more)
+            let procs = proc::list();
+            let up = |g: &String| procs.iter().any(|p| p.1.eq_ignore_ascii_case(g));
+            let listed = o.displays.iter().map(|d| d.0.clone()).chain(KNOWN_GAMES.iter().map(|g| g.to_string())).find(up);
+            if let Some(game) = listed.or_else(|| fullscreen_game(borderless, &procs)) {
                 worst = worst.max(session(&game, o));
             }
             std::thread::sleep(AUTO_TICK);
