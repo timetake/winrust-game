@@ -120,6 +120,18 @@ alpha.75 起：原来带了程序（build.txt 有 `tool` 行）就也带上 `--t
 
 `build.txt` 记 `source <大小> <SHA-256>`（install.wim 本身）。`rs-vhd verify --wim <install.wim>` 核对 VHDX 是用这个文件做的。
 
+## v2.0 装到另一台电脑：安装 U 盘（`usb`，alpha.272）
+
+`capture` 打出的 WIM 可以用 Windows 自己的安装程序装到另一台电脑：
+
+1. 准备一个空 U 盘，在资源管理器里格式化成 FAT32（UEFI 只从 FAT32 启动；rs-vhd 不会格式化或删除 U 盘上的任何东西）。
+2. 双击你自己的 Windows 11 ISO，资源管理器会把它打开成一个盘（比如 F:）。
+3. 管理员：`rs-vhd usb --wim D:\winrust-game.wim --media F:\ --on E: --yes`。它把 ISO 里的文件复制到 U 盘，用捕获的 WIM 代替原来的安装镜像；
+   WIM 超过 FAT32 的 4 GB 上限时，用 DISM 拆成 `install*.swm`（Windows 安装程序认这种拆分文件）。
+4. 另一台电脑从这个 U 盘启动，安装程序装的就是精简镜像，第一次登录时 WinRust 自己装好。装完用 `rs-vhd verify --here` 核对。
+
+虚拟机里已经验证过同样的流程（安装盘是 Linux 上用同样方法做的，见 docs/vm-results.md）；`usb` 命令本身在 CI 上用虚拟 U 盘验证（复制、拆分、DISM 读回、拒绝非空 U 盘），实体 U 盘启动待实体机。
+
 ## v2.0 第四步：校验（`verify`）
 
 `rs-vhd verify`：只读挂上做好的 VHDX，按 `\WinRustGame\build.txt` 核对每个程序的大小和 SHA-256、精简记录、首次登录任务。

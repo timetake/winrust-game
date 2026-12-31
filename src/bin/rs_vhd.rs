@@ -61,7 +61,7 @@ mod win {
     use std::io::Write;
     use std::path::{Path, PathBuf};
     use std::process::Command;
-    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetLogicalDrives};
+    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetLogicalDrives, GetVolumeInformationW};
     use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
     use windows_sys::Win32::System::SystemInformation::{FIRMWARE_TYPE, GetFirmwareType, GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use winrust_game::env::journal_dir;
@@ -71,7 +71,7 @@ mod win {
         diskpart_attach, diskpart_attach_ro, diskpart_create, diskpart_detach, entries_on_vhdx, entry_policy, features_to_disable,
         first_logon_task, groups_opt, groups_report, guid, is_tool, like_args, manifest_commit, manifest_compiler, manifest_source,
         needed_bytes, offline_mode, parse_manifest, parse_record, profiles, reg_query_dword, setup_complete, sidecar_line, sidecar_sha,
-        start_value, utf16_file, verify_tools, vhd_device,
+        start_value, usb_skip, usb_split, utf16_file, verify_tools, vhd_device,
     };
 
     fn w(s: &str) -> Vec<u16> {
@@ -824,6 +824,156 @@ mod win {
 
     /// v2.0: the made VHDX, attached read-only, against its build.txt: every program there with the same size and
     /// SHA-256, the trim list when it was trimmed, the first-logon task and its SetupComplete line when it has --setup.
+    /// alpha.77: a WIM from rs-vhd capture has <wim>.sha256 next to it: a damaged copy stops here, before anything changes
+    fn check_sidecar(wim: &str) -> Result<(), String> {
+        let side = format!("{wim}.sha256");
+        if let Ok(t) = fs::read_to_string(&side) {
+            let want = sidecar_sha(&t).ok_or(format!("{side} has no SHA-256 in it"))?;
+            let w = tool(Path::new(wim), "the WIM")?;
+            if w.sha256 != want {
+                return Err(format!(
+                    "{wim} does not match {side} (sha256 {}, expected {want}): the copy is damaged, copy it again",
+                    w.sha256
+                ));
+            }
+            println!("{wim}: matches {side}");
+        }
+        Ok(())
+    }
+
+    /// The file system of a drive (`FAT32`, `NTFS`, ...), from Windows.
+    fn volume_fs(drive: &str) -> Option<String> {
+        let root: Vec<u16> = format!("{drive}\\").encode_utf16().chain([0]).collect();
+        let mut name = [0u16; 32];
+        let ok = unsafe {
+            GetVolumeInformationW(
+                root.as_ptr(),
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                name.as_mut_ptr(),
+                name.len() as u32,
+            )
+        };
+        (ok != 0).then(|| String::from_utf16_lossy(&name[..name.iter().position(|&c| c == 0).unwrap_or(0)]))
+    }
+
+    /// Every file under `dir`, as (path under `dir`, full path, size).
+    fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf, u64)>) -> Result<(), String> {
+        for e in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let r = if rel.is_empty() { name.clone() } else { format!(r"{rel}\{name}") };
+            let md = e.metadata().map_err(|e| format!("{r}: {e}"))?;
+            if md.is_dir() {
+                walk(&e.path(), &r, out)?;
+            } else {
+                out.push((r, e.path(), md.len()));
+            }
+        }
+        Ok(())
+    }
+
+    /// alpha.272 v2.0: a Windows installer USB stick that installs the image `capture` made, for another PC: the files of
+    /// Microsoft's own install media (an ISO opened in Explorer) and the captured WIM in place of its install image, split
+    /// into .swm parts when FAT32 cannot hold it (Windows Setup reads those). The stick must already be FAT32 and empty:
+    /// rs-vhd never formats or deletes anything on it.
+    fn usb(args: &[String], yes: bool) -> Result<i32, String> {
+        let wim = opt(args, "--wim").ok_or("--wim <file.wim> is needed (the image rs-vhd capture made)")?;
+        let media = opt(args, "--media")
+            .ok_or("--media <folder> is needed: your Windows 11 ISO opened in Explorer (its drive, like F:\\) or a copy of its files")?;
+        let on =
+            opt(args, "--on").ok_or("--on <E:> is needed: the USB stick, formatted FAT32 and empty")?.trim_end_matches('\\').to_uppercase();
+        if !(on.len() == 2 && on.ends_with(':') && on.as_bytes()[0].is_ascii_uppercase()) {
+            return Err(format!("--on {on}: give a drive like E:"));
+        }
+        let part_mb = match opt(args, "--part-mb") {
+            Some(v) => v.parse::<u64>().ok().filter(|n| (1..=4000).contains(n)).ok_or("--part-mb takes 1 to 4000")?,
+            None => 3800,
+        };
+        let media = Path::new(media);
+        for f in [r"sources\boot.wim", r"efi\boot\bootx64.efi", "setup.exe"] {
+            if !media.join(f).is_file() {
+                return Err(format!("{} has no {f}: not Windows install media", media.display()));
+            }
+        }
+        if !Path::new(wim).is_file() {
+            return Err(format!("{wim} not found"));
+        }
+        check_sidecar(wim)?;
+        let fsname = volume_fs(&on).ok_or(format!("{on}: no such drive"))?;
+        if fsname != "FAT32" {
+            return Err(format!(
+                "{on} is {fsname}: a stick formatted FAT32 is needed (UEFI starts from FAT32); rs-vhd never formats a drive, nothing changed"
+            ));
+        }
+        let root = PathBuf::from(format!("{on}\\"));
+        let busy: Vec<String> = fs::read_dir(&root)
+            .map_err(|e| format!("{on}: {e}"))?
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.eq_ignore_ascii_case("System Volume Information"))
+            .collect();
+        if !busy.is_empty() {
+            return Err(format!("{on} is not empty ({}): give an empty stick; nothing changed", busy.join(", ")));
+        }
+        let mut files = vec![];
+        walk(media, "", &mut files)?;
+        files.retain(|f| !usb_skip(&f.0));
+        let w = fs::metadata(wim).map_err(|e| format!("{wim}: {e}"))?.len();
+        let need = files.iter().map(|f| f.2).sum::<u64>() + w;
+        let free = free_bytes(&on).unwrap_or(0);
+        if need > free {
+            return Err(format!("{on} has {} MB free, {} MB needed; nothing changed", free >> 20, need >> 20));
+        }
+        let split = usb_split(w, part_mb);
+        println!(
+            "plan: copy {} files of the install media ({} MB) from {} to {on}, then {}",
+            files.len(),
+            (need - w) >> 20,
+            media.display(),
+            if split {
+                format!("DISM splits {wim} ({} MB) into {on}\\sources\\install*.swm, {part_mb} MB each", w >> 20)
+            } else {
+                format!("{wim} ({} MB) as {on}\\sources\\install.wim", w >> 20)
+            }
+        );
+        println!("the stick then starts Windows Setup, which installs the captured image (index 1)");
+        if !yes {
+            println!("nothing changed; repeat with --yes");
+            return Ok(2);
+        }
+        if split {
+            admin()?;
+        }
+        for (rel, path, _) in &files {
+            let to = root.join(rel);
+            if let Some(d) = to.parent() {
+                fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            }
+            fs::copy(path, &to).map_err(|e| format!("{rel}: {e}"))?;
+        }
+        let sources = root.join("sources");
+        fs::create_dir_all(&sources).map_err(|e| format!("{}: {e}", sources.display()))?;
+        if split {
+            run(
+                "dism.exe",
+                &[
+                    "/English",
+                    "/Split-Image",
+                    &format!("/ImageFile:{wim}"),
+                    &format!(r"/SWMFile:{on}\sources\install.swm"),
+                    &format!("/FileSize:{part_mb}"),
+                ],
+            )?;
+        } else {
+            fs::copy(wim, sources.join("install.wim")).map_err(|e| format!("install.wim: {e}"))?;
+        }
+        println!("done: {on} installs the captured image; start the other PC from it (its boot menu, often F12 or F8)");
+        Ok(0)
+    }
+
     /// The checks of `verify` on one Windows: `root` is the attached VHDX's drive (`Z:`) or, with `--here`, this
     /// running Windows' own drive.
     fn verify_root(root: &str, wim: &Option<Tool>) -> Result<(usize, Vec<String>), String> {
@@ -1008,19 +1158,7 @@ mod win {
         if !Path::new(wim).is_file() {
             return Err(format!("{wim} not found"));
         }
-        // alpha.77: a WIM from rs-vhd capture has <wim>.sha256 next to it: a damaged copy stops here, before anything changes
-        let side = format!("{wim}.sha256");
-        if let Ok(t) = fs::read_to_string(&side) {
-            let want = sidecar_sha(&t).ok_or(format!("{side} has no SHA-256 in it"))?;
-            let w = tool(Path::new(wim), "the WIM")?;
-            if w.sha256 != want {
-                return Err(format!(
-                    "{wim} does not match {side} (sha256 {}, expected {want}): the copy is damaged, copy it again",
-                    w.sha256
-                ));
-            }
-            println!("{wim}: matches {side}");
-        }
+        check_sidecar(wim)?;
         if let Some(s) = like.as_deref().and_then(manifest_source) {
             let w = tool(Path::new(wim), "source")?;
             if (w.size, &w.sha256) != (s.size, &s.sha256) {
@@ -1467,11 +1605,12 @@ mod win {
             }
             Some("remove") => return remove(yes),
             Some("capture") => return capture(args, yes),
+            Some("usb") => return usb(args, yes),
             Some("verify") => return verify(args),
             Some("next") => return next(args, yes),
             _ => {
                 eprintln!(
-                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--menu <s>] [--text-menu] [--yes] | capture --out <file.wim> [--fast] [--yes] | verify [--wim <file>] [--here] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
+                    "usage: rs-vhd check --on <D:> | create --wim <file> --on <D:> [--index <n>] [--size <GB>] [--name <text>] [--trim] [--tools] [--setup <tier> [--search] [--winrust <exe>]] [--drivers <dir> | --host-drivers] [--groups <a,b> [--keep <services>]] [--like <build.txt>] [--menu <s>] [--text-menu] [--yes] | capture --out <file.wim> [--fast] [--yes] | usb --wim <file.wim> --media <ISO drive or folder> --on <E:> [--yes] | verify [--wim <file>] [--here] | tune-image <dir> [--tier <t>] [--yes] | next [--yes] [--restart] | remove [--yes] | status | inventory [<image dir>] [--out file] | features [<image dir>] [--feature <name> | --all] [--services] | group <image dir | vhd> [off|on <name>] [--yes] | asked <image dir | vhd>"
                 );
                 return Ok(2);
             }

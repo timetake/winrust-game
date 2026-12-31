@@ -320,6 +320,22 @@ pub fn sidecar_sha(t: &str) -> Option<String> {
     (h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit())).then_some(h)
 }
 
+/// alpha.272 `rs-vhd usb`: a file of the Windows install media that is not copied to the stick, because the stick gets the
+/// captured image in its place (`sources\install.wim`, `.esd`, or the `.swm` parts of a split one). `rel` is the path
+/// under the media's root, with either slash.
+pub fn usb_skip(rel: &str) -> bool {
+    let r = rel.replace('/', "\\").to_ascii_lowercase();
+    let r = r.trim_start_matches('\\');
+    r.strip_prefix("sources\\")
+        .is_some_and(|f| !f.contains('\\') && f.starts_with("install") && [".wim", ".esd", ".swm"].iter().any(|e| f.ends_with(e)))
+}
+
+/// Whether the image has to be split into `.swm` parts: FAT32 (which UEFI starts from) holds files of up to 4 GiB less one
+/// byte; `part_mb` is the part size asked for, and a smaller image than that is copied whole.
+pub fn usb_split(wim_size: u64, part_mb: u64) -> bool {
+    wim_size > 4_294_967_295 || wim_size > part_mb * 1024 * 1024
+}
+
 /// v2.0 repeatable: the size and SHA-256 of the official image the VHDX was made from, when build.txt has them.
 pub fn manifest_source(t: &str) -> Option<Tool> {
     t.lines().find_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
@@ -961,5 +977,28 @@ mod feature_service_tests {
             super::service_files(svc),
             [("Fax".to_owned(), "fxssvc.dll".to_owned()), ("Spooler".to_owned(), "spoolsv.exe".to_owned())]
         );
+    }
+}
+
+#[cfg(test)]
+mod usb_tests {
+    use super::{usb_skip, usb_split};
+
+    #[test]
+    fn skips_only_the_install_image() {
+        for f in [r"sources\install.wim", "sources/install.esd", r"\sources\install2.swm", r"SOURCES\INSTALL.SWM"] {
+            assert!(usb_skip(f), "{f}");
+        }
+        for f in [r"sources\boot.wim", "setup.exe", r"efi\boot\bootx64.efi", r"sources\x\install.wim", r"sources\install.txt"] {
+            assert!(!usb_skip(f), "{f}");
+        }
+    }
+
+    #[test]
+    fn splits_over_fat32_or_the_part_size() {
+        assert!(!usb_split(3_000_000_000, 3800));
+        assert!(usb_split(4_294_967_296, 5000));
+        assert!(usb_split(50 * 1024 * 1024, 40));
+        assert!(!usb_split(40 * 1024 * 1024, 40));
     }
 }

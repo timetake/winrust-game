@@ -1,5 +1,11 @@
 # 版本记录 / Changelog
 
+## 2.0.0-alpha.272 — 2026-12-31
+
+- `rs-vhd usb --wim <捕获的 WIM> --media <打开的 ISO 盘> --on <U 盘>`：做一个安装 U 盘，把 `capture` 打出的精简镜像装到另一台电脑。
+  复制微软安装介质的文件，用捕获的 WIM 代替原来的安装镜像，超过 4 GB 时用 DISM 拆成 `.swm`。U 盘必须已经是 FAT32 且为空，
+  不格式化、不删任何东西；有 `.sha256` 时先核对 WIM。CI 上用虚拟 U 盘验证；实体 U 盘启动待实体机。说明在 docs/mode-b.md。
+
 ## 2.0.0-alpha.271 — 2026-12-31
 
 - 虚拟机里第一次跑通 v2.0“打包后装到另一台”：alpha.270 的 `rs-vhd capture --fast` 打出 7.8 GB 的 WIM，Windows 安装程序把它装到

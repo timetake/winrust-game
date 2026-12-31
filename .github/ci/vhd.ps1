@@ -219,6 +219,33 @@ if ($files -notmatch 'rs-vhd-marker\.txt' -or $files -notmatch 'build\.txt') { t
 $capSha = (Get-FileHash $cap -Algorithm SHA256).Hash.ToLower()
 if ((Get-Content "$cap.sha256" -Raw).Trim() -ne "$capSha  vhd-capture.wim") { throw "vhd-capture.wim.sha256: $(Get-Content "$cap.sha256" -Raw)" }
 Write-Host "capture: ok in $capSecs s, $([math]::Round((Get-Item $cap).Length / 1MB, 1)) MB, sha256 file matches"
+# alpha.272: rs-vhd usb puts the captured WIM on an installer stick: a FAT32 VHD stands in for the stick and a folder
+# with the files Setup starts from stands in for the opened ISO; --part-mb 1 makes it split even this small WIM
+$media = "$PWD\vhd-media"
+New-Item -ItemType Directory "$media\sources", "$media\efi\boot" -Force | Out-Null
+'boot' | Set-Content "$media\sources\boot.wim"; 'efi' | Set-Content "$media\efi\boot\bootx64.efi"; 'setup' | Set-Content "$media\setup.exe"
+'old image' | Set-Content "$media\sources\install.wim"
+$stick = "$PWD\vhd-stick.vhd"
+@("create vdisk file=`"$stick`" maximum=512 type=expandable", "select vdisk file=`"$stick`"", 'attach vdisk', 'create partition primary', 'format fs=fat32 quick label=STICK', 'assign') | Set-Content "$PWD\vhd-stick.txt"
+diskpart /s "$PWD\vhd-stick.txt" | Out-Null
+$sl = (Get-DiskImage -ImagePath $stick | Get-Disk | Get-Partition | Get-Volume | Where-Object DriveLetter).DriveLetter
+if (-not $sl) { throw 'no drive letter for the stand-in stick' }
+try {
+  $code = V @('usb', '--wim', $cap, '--media', $media, '--on', "${sl}:") vhd-usb-dry.txt
+  if ($code -ne 2 -or (Get-ChildItem "${sl}:\" -Force | Where-Object Name -ne 'System Volume Information')) { throw "usb without --yes exited with $code or wrote files" }
+  $code = V @('usb', '--wim', $cap, '--media', $media, '--on', "${sl}:", '--part-mb', '1', '--yes') vhd-usb.txt
+  if ($code) { throw "usb exited with $code" }
+  $swm = @(Get-ChildItem "${sl}:\sources\install*.swm")
+  if (-not (Test-Path "${sl}:\setup.exe") -or -not (Test-Path "${sl}:\efi\boot\bootx64.efi") -or (Test-Path "${sl}:\sources\install.wim") -or $swm.Count -lt 1) { throw "usb: stick content wrong ($((Get-ChildItem "${sl}:\" -Recurse | ForEach-Object Name) -join ', '))" }
+  $info = dism /English /Get-ImageInfo "/ImageFile:${sl}:\sources\install.swm" | Out-String
+  if ($info -notmatch 'Name : WinRust Game') { throw "usb: DISM does not read the split image back: $info" }
+  $code = V @('usb', '--wim', $cap, '--media', $media, '--on', "${sl}:", '--yes') vhd-usb-again.txt
+  if (-not $code) { throw 'usb wrote onto a stick that was not empty' }
+  Write-Host "usb: ok, $($swm.Count) .swm parts that DISM reads back as one image; refuses a stick that is not empty"
+} finally {
+  @("select vdisk file=`"$stick`"", 'detach vdisk') | Set-Content "$PWD\vhd-stick.txt"
+  diskpart /s "$PWD\vhd-stick.txt" | Out-Null
+}
 # a signed-in profile in the image: capture must refuse
 $img = Mount-DiskImage -ImagePath $file -PassThru
 try {
