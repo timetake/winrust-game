@@ -31,7 +31,12 @@ Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name
 $sinceBoot = [int]((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).TotalSeconds
 $e = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction SilentlyContinue
 $bt = if ($e) { $x = [xml]$e.ToXml(); $d = @{}; $x.Event.EventData.Data | ForEach-Object { $d[$_.Name] = $_.'#text' }; "last event 100 ($($e.TimeCreated)): BootTime $($d.BootTime) ms, MainPathBootTime $($d.MainPathBootTime) ms, BootPostBootTime $($d.BootPostBootTime) ms" } else { 'no event 100 yet' }
-Log "boot: this sign-in's script ran $sinceBoot s after Windows started; $bt"
+# 12-31: with two systems in the boot configuration, Wininit waited about 31 s in this start (between its events 23 and 15),
+# 0.1 s with one; the boot menu's timeout (3 s by --menu) did not change it
+$wi = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Wininit' } -MaxEvents 12 -ErrorAction SilentlyContinue
+$w23 = $wi | Where-Object Id -eq 23 | Select-Object -First 1; $w15 = $wi | Where-Object Id -eq 15 | Select-Object -First 1
+$wait = if ($w23 -and $w15) { [math]::Round(($w15.TimeCreated - $w23.TimeCreated).TotalSeconds, 1) } else { '?' }
+Log "boot: this sign-in's script ran $sinceBoot s after Windows started; Wininit wait $wait s; $bt"
 Start-Sleep 120  # let the first sign-in settle (Store app installs, indexing) before measuring
 switch ($phase) {
   '1' {
@@ -175,7 +180,7 @@ switch ($phase) {
     manage-bde -status V: *>> "$out\vhd-volume.txt"
     Log "volume V: for the VHDX: $(if (Test-Path V:\) { 'made' } else { 'not made' })"
     # 12-29: what create adds comes from vhd-args.txt (vm-test input vhd_args, default --minimal; empty = a plain image)
-    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ })
+    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ -and $_ -ne 'legacy-menu-test' })
     & "$kit\rs-vhd.exe" create --wim $src --index 1 --on V: --size 30 @vargs --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
     Log "rs-vhd create $($vargs -join ' ') exit $LASTEXITCODE"
     if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
@@ -206,6 +211,13 @@ switch ($phase) {
     Set-Content "$out\host-guid.txt" $hostg
     Set-Content $phaseFile 'back'
     if ($g) { bcdedit /default $g *>> "$out\vhd-next.txt" }
+    # 12-31 experiment (test VM only, not something rs-vhd does): the text boot menu of the boot manager instead of
+    # Windows' graphical one, on both entries, to see whether Wininit's 31 s wait with two systems is that menu
+    if ("$(Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue)" -match 'legacy-menu-test') {
+      bcdedit /set '{current}' bootmenupolicy legacy *>> "$out\vhd-next.txt"
+      if ($g) { bcdedit /set $g bootmenupolicy legacy *>> "$out\vhd-next.txt" }
+      Log "experiment: bootmenupolicy legacy on both entries"
+    }
     bcdedit /enum *> "$out\bcd.txt"
     Log "rs-vhd next exit $LASTEXITCODE; default boot entry $g; restarting into the minimal image"
     Restart-Computer -Force
