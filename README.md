@@ -63,7 +63,7 @@ rs-display status                  每块屏的桌面、信号、缩放、HDR，
 ```
 rs-env install --session "--display VALORANT-Win64-Shipping.exe=game:1280x960 --replay 2m" --yes
                                    装在现在的系统上，登录后自动测量；rs-env restore --yes 按反顺序撤销
-rs-vhd create --wim <install.wim> --on D: --index <n> --minimal --tools --setup recommended --yes
+rs-vhd create --wim <install.wim> --on D: --index <n> --minimal --tools --setup recommended --search --menu 3 --text-menu --yes
                                    第二个系统：最小起步（删预装应用、关全部 19 组服务），现在的 Windows 不动
 rs-vhd asked vhd                   在这里看第二系统缺什么服务（读它自己的系统日志），加回：rs-vhd group vhd on <服务> --yes
 ```
