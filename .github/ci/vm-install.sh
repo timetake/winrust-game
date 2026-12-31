@@ -86,7 +86,7 @@ live() {
   [ -n "${GH_TOKEN:-}" ] || return 0
   sleep 3 # the screen dump is written after QMP answers
   ( d=$(mktemp -d) && cd "$d" && pnmtopng "$out/shot-$1.ppm" > screen.png 2>/dev/null && echo "minute $1, crashes $crashes" > state.txt &&
-    tail -n 20 "$out/qemu.log" > qemu-tail.txt 2>/dev/null; git init -q -b vm-live && git add . &&
+    tail -n 20 "$out/qemu.log" > qemu-tail.txt 2>/dev/null; cp "$out/capture-copy.txt" . 2>/dev/null; git init -q -b vm-live && git add . &&
     git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "minute $1" &&
     git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" vm-live; rm -rf "$d" ) >/dev/null 2>&1 || true
 }
@@ -206,7 +206,12 @@ for part in $(lsblk -nro NAME,FSTYPE /dev/nbd0 | awk '$2=="ntfs"{print $1}'); do
     [ -f "$work/mnt/winrust-vm-phase.txt" ] && sudo cp "$work/mnt/winrust-vm-phase.txt" "$out/phase-$part.txt"
     for l in System Application; do [ -f "$work/mnt/Windows/System32/winevt/Logs/$l.evtx" ] && sudo cp "$work/mnt/Windows/System32/winevt/Logs/$l.evtx" "$out/$l-$part.evtx"; done
     # 12-31: the WIM rs-vhd capture made (vhd_args redeploy), for the second VM
-    if [ -f "$work/mnt/capture.wim" ] && [ -n "${CAPTURE_TO:-}" ]; then sudo cp "$work/mnt/capture.wim" "$CAPTURE_TO" && sudo chown "$(id -u)" "$CAPTURE_TO" && echo "capture.wim copied to $CAPTURE_TO ($(stat -c %s "$CAPTURE_TO") bytes)"; fi
+    if [ -f "$work/mnt/capture.wim" ] && [ -n "${CAPTURE_TO:-}" ]; then
+      df -h "$(dirname "$CAPTURE_TO")" | tail -1
+      sudo cp "$work/mnt/capture.wim" "$CAPTURE_TO" && sudo chown "$(id -u)" "$CAPTURE_TO" || echo "capture.wim copy failed"
+      echo "capture.wim on the VM $(sudo stat -c %s "$work/mnt/capture.wim") bytes, copied $(stat -c %s "$CAPTURE_TO" 2>/dev/null) bytes" | tee "$out/capture-copy.txt"
+      wimlib-imagex info "$CAPTURE_TO" 2>&1 | head -40 >> "$out/capture-copy.txt" || true
+    fi
     # 12-28: the minimal VHDX stopped at the region page, as if its unattend.xml was not read: its own setup logs say why
     if [ -f "$work/mnt/WinRustGame/game.vhdx" ]; then
       mkdir -p "$work/vmnt" "$out/vhdx"
@@ -240,4 +245,4 @@ sudo chown -R "$(id -u)" "$out"
 ls -la "$out"
 # 12-31: the VM's disk and the installer go (several GB each), so a second VM fits on the runner
 pkill -f "swtpm socket.*$work/tpm.sock" 2>/dev/null || true
-[ -d "$work" ] && sudo rm -rf -- "$work"
+[ -d "$work" ] && { sudo rm -rf -- "$work" || echo "could not remove all of $work"; }

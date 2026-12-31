@@ -931,6 +931,10 @@ mod win {
                     &format!("/ImageFile:{out}"),
                     &format!(r"/CaptureDir:{letter}:\"),
                     "/Name:WinRust Game",
+                    // alpha.269: Microsoft's "Deploy a custom image" (learn.microsoft.com): a name and a description are
+                    // both required by Windows Setup, and an image without them does not install correctly; the redeploy
+                    // check in the test VM stopped at Setup's 0x8007000D with no description
+                    "/Description:WinRust Game minimal image (rs-vhd capture)",
                     "/Compress:max",
                     // alpha.77: DISM's own checks (learn.microsoft.com, DISM image management options): /Verify checks
                     // for errors while capturing, /CheckIntegrity adds the table DISM uses to find a damaged .wim later
