@@ -89,6 +89,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools socat netpbm genisoimage dosfstools mtools xorriso p7zip-full wimtools ntfs-3g gdb >/dev/null
           sudo chmod 666 /dev/kvm
+      # 12-31: the redeploy check needs room for a second installer and a 5 GB WIM next to the first VM's disk; the first try
+      # lost the runner (its log never came back) after the first VM's step failed, most likely a full disk
+      - name: Free disk space
+        if: contains(inputs.vhd_args, 'redeploy')
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - name: Which kit
         id: kit
         env:

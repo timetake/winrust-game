@@ -192,6 +192,7 @@ while true; do
   sleep 30
 done
 echo "VM ran $(( ($(date +%s) - start) / 60 )) minutes"
+df -h / | tail -1
 # the results folder from the VM's own disk (read-only), the largest NTFS partition
 sudo modprobe nbd max_part=8
 sudo qemu-nbd -r -c /dev/nbd0 "$work/disk.qcow2" && sleep 2
