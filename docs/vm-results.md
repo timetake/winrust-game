@@ -196,3 +196,10 @@ GitHub 的 Linux 运行器上用 QEMU/KVM 跑的 Windows 11 企业评估版（�
 - 删镜像后：等待改回 30 秒，原来那条的启动菜单改回 Standard，启动配置里没有一行再提到这个 VHDX。
 - 最小镜像 + WinRust：87 进程、36 个 svchost、76 个服务、1600 MB。
 
+### ShellAppRuntime 和开始菜单宿主能不能不常驻（run 52907451323，alpha.267）
+
+- 在装好 WinRust 的最小镜像里结束 ShellAppRuntime（约 87 MB）和 StartMenuExperienceHost（约 140 MB），60 秒后两个都回来了：
+  WinRust 的 rs-shell 每 30 秒检查一次，没有就重新拉起 ShellAppRuntime（上游的设计：没有它商店应用打不开），开始菜单宿主随后由系统自己拉起。
+- 重新拉起前后，记事本都能正常开出窗口；计算器的进程起来了（窗口在 ApplicationFrameHost 里，这个测法看不出）。
+- 结论：平时不动这两个，不改上游 rs-shell。玩游戏时 `rs-session --lean-shell` 已经把它们收起、退出后放回（见上面“游戏中”一节）。
+

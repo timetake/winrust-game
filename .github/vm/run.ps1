@@ -127,29 +127,6 @@ switch ($phase) {
     Start-Sleep 20
     Log "after the stand-in game: rs-session exited $($sess.HasExited); shell: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-in-game.json" *> "$out\diff-in-game.txt"
-    # 12-31 (ROADMAP 6): does StartMenuExperienceHost (about 130 MB) come back without ShellAppRuntime (about 80 MB), and do
-    # Store apps open without it? Facts for deciding whether rs-shell could start ShellAppRuntime only when needed.
-    function Rt([string]$what) {
-      $r = foreach ($n in 'ShellAppRuntime', 'StartMenuExperienceHost', 'CalculatorApp', 'Notepad') {
-        $ps = @(Get-Process $n -ErrorAction SilentlyContinue)
-        if ($ps) { "$n $([math]::Round(($ps | Measure-Object WorkingSet64 -Sum).Sum / 1MB)) MB window $([bool]($ps | Where-Object MainWindowHandle -ne 0))" } else { "$n -" }
-      }
-      Log "runtime test, $what`: $($r -join '; ')"
-    }
-    # this script runs elevated; an elevated ShellAppRuntime breaks Store activation, so start things with the normal token
-    function AsUser([string]$exe) {
-      $t = 'WinRustVM-' + [IO.Path]::GetFileNameWithoutExtension($exe)
-      Register-ScheduledTask $t -Action (New-ScheduledTaskAction -Execute $exe) -Principal (New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited) -Force | Out-Null
-      Start-ScheduledTask $t; Start-Sleep 2; Unregister-ScheduledTask $t -Confirm:$false
-    }
-    Stop-Process -Name ShellAppRuntime, StartMenuExperienceHost -Force -ErrorAction SilentlyContinue
-    Start-Sleep 60; Rt 'ended both, 60 s later'
-    AsUser calc.exe; AsUser notepad.exe; Start-Sleep 20; Rt 'calc and notepad started without ShellAppRuntime'
-    Stop-Process -Name CalculatorApp, Notepad -Force -ErrorAction SilentlyContinue
-    AsUser "$env:SystemRoot\System32\ShellAppRuntime.exe"; Start-Sleep 60; Rt 'ShellAppRuntime started again, 60 s later'
-    AsUser calc.exe; AsUser notepad.exe; Start-Sleep 20; Rt 'calc and notepad started with ShellAppRuntime'
-    Stop-Process -Name CalculatorApp, Notepad -Force -ErrorAction SilentlyContinue
-    Get-AppxPackage *Calculator*, *Notepad* | ForEach-Object { "installed: $($_.Name) $($_.Version)" } | Add-Content "$out\log.txt"
     # 12-30: back to the first Windows 11, which removes the minimal image (rs-vhd remove) and is measured again
     $hostg = "$(Get-Content "$out\host-guid.txt" -ErrorAction SilentlyContinue)".Trim()
     Set-Content $phaseFile 'vhd-done'
