@@ -9,9 +9,12 @@ mkdir -p "$out" "$work/cfg/winrust-vm/kit" "$work/tpm"
 out=$(realpath "$out") # live() runs from another folder
 # our own installer ISO (ROADMAP 4): the answer file inside, setup starting with no key press
 # 12-30: as a disk, not a CD (see the NVMe line below)
-.github/ci/make-iso.sh "$iso" "$work/win.img" --answer .github/vm/autounattend.xml --disk
+# 12-31 (v2.0 redeploy check): REDEPLOY_WIM installs from the WIM that rs-vhd capture made in an earlier VM instead of
+# Microsoft's own install image; run.ps1 then starts at the minimal image's phases (redeploy.txt)
+.github/ci/make-iso.sh "$iso" "$work/win.img" --answer .github/vm/autounattend.xml --disk ${REDEPLOY_WIM:+--wim "$REDEPLOY_WIM"}
 iso="$work/win.img"
 cp .github/vm/run.ps1 .github/vm/vhd-unattend.xml "$work/cfg/winrust-vm/"  # 12-29: vhd-unattend.xml was missing before
+[ -n "${REDEPLOY_WIM:-}" ] && echo yes > "$work/cfg/winrust-vm/redeploy.txt"
 # "none" is a plain image: GitHub puts the default back in place of an empty input
 a=${VHD_ARGS---minimal}; [ "$a" = none ] && a=
 printf '%s' "$a" > "$work/cfg/winrust-vm/vhd-args.txt"  # what rs-vhd create adds (vm-test input vhd_args)
@@ -201,6 +204,8 @@ for part in $(lsblk -nro NAME,FSTYPE /dev/nbd0 | awk '$2=="ntfs"{print $1}'); do
     [ -d "$work/mnt/winrust-vm-results" ] && sudo cp -r "$work/mnt/winrust-vm-results/." "$out/"
     [ -f "$work/mnt/winrust-vm-phase.txt" ] && sudo cp "$work/mnt/winrust-vm-phase.txt" "$out/phase-$part.txt"
     for l in System Application; do [ -f "$work/mnt/Windows/System32/winevt/Logs/$l.evtx" ] && sudo cp "$work/mnt/Windows/System32/winevt/Logs/$l.evtx" "$out/$l-$part.evtx"; done
+    # 12-31: the WIM rs-vhd capture made (vhd_args redeploy), for the second VM
+    if [ -f "$work/mnt/capture.wim" ] && [ -n "${CAPTURE_TO:-}" ]; then sudo cp "$work/mnt/capture.wim" "$CAPTURE_TO" && sudo chown "$(id -u)" "$CAPTURE_TO" && echo "capture.wim copied to $CAPTURE_TO ($(stat -c %s "$CAPTURE_TO") bytes)"; fi
     # 12-28: the minimal VHDX stopped at the region page, as if its unattend.xml was not read: its own setup logs say why
     if [ -f "$work/mnt/WinRustGame/game.vhdx" ]; then
       mkdir -p "$work/vmnt" "$out/vhdx"
@@ -232,3 +237,6 @@ done
 sudo qemu-nbd -d /dev/nbd0 >/dev/null
 sudo chown -R "$(id -u)" "$out"
 ls -la "$out"
+# 12-31: the VM's disk and the installer go (several GB each), so a second VM fits on the runner
+pkill -f "swtpm socket.*$work/tpm.sock" 2>/dev/null || true
+[ -d "$work" ] && sudo rm -rf -- "$work"

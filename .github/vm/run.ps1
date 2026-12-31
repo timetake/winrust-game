@@ -14,7 +14,9 @@ if (-not (Test-Path 'S:\EFI')) { mountvol S: /s | Out-Null }
 $out = 'S:\winrust-vm-results\'
 New-Item -ItemType Directory $out -Force | Out-Null
 $phaseFile = 'C:\winrust-vm-phase.txt'
-$phase = if (Test-Path $phaseFile) { "$(Get-Content $phaseFile)".Trim() } else { '1' }
+# 12-31 (v2.0 redeploy check): a second VM installed from the WIM that rs-vhd capture made in the first one starts at
+# the minimal image's own phases
+$phase = if (Test-Path $phaseFile) { "$(Get-Content $phaseFile)".Trim() } elseif (Test-Path "$here\redeploy.txt") { 'vhd' } else { '1' }
 function Log($m) { Add-Content "$out\log.txt" "$(Get-Date -Format o) phase $phase $m" }
 Log "run.ps1 started from $($MyInvocation.MyCommand.Path)"
 function SetupState {
@@ -66,6 +68,8 @@ switch ($phase) {
   'vhd' {
     # the minimal image's own Windows: it booted and signed in by itself, which is the first thing to know
     Log "minimal image booted: Windows $([Environment]::OSVersion.Version)"
+    # 12-31 (v2.0): installed from the captured WIM: do the image's trim, services and policies match what rs-vhd made?
+    if (Test-Path "$here\redeploy.txt") { & "$kit\rs-vhd.exe" verify *> "$out\verify-redeployed.txt"; Log "installed from the captured WIM; rs-vhd verify exit $LASTEXITCODE" }
     # 12-30: the first sign-in right after setup is busy (133 processes, like stock's first sign-in), so this is only a
     # record; the numbers to compare come after one restart, as with "installed" and "restored"
     Bench 'minimal-first'
@@ -180,10 +184,16 @@ switch ($phase) {
     manage-bde -status V: *>> "$out\vhd-volume.txt"
     Log "volume V: for the VHDX: $(if (Test-Path V:\) { 'made' } else { 'not made' })"
     # 12-29: what create adds comes from vhd-args.txt (vm-test input vhd_args, default --minimal; empty = a plain image)
-    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ -and $_ -ne 'legacy-menu-test' })
+    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ -and $_ -notin 'legacy-menu-test', 'redeploy' })
     & "$kit\rs-vhd.exe" create --wim $src --index 1 --on V: --size 30 @vargs --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
     Log "rs-vhd create $($vargs -join ' ') exit $LASTEXITCODE"
     if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
+    # 12-31 (v2.0): the never-started image packed into a WIM with rs-vhd capture, before the test VM's own answer file goes
+    # in; the Linux host takes it off V: (not encrypted) afterwards and installs a second VM from it (vm-test vhd_args redeploy)
+    if ("$(Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue)" -match '\bredeploy\b') {
+      & "$kit\rs-vhd.exe" capture --out V:\capture.wim --yes *> "$out\capture.txt"
+      Log "rs-vhd capture exit $LASTEXITCODE; V:\capture.wim $([math]::Round((Get-Item V:\capture.wim -ErrorAction SilentlyContinue).Length / 1GB, 2)) GB"
+    }
     $img = Mount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' -PassThru
     $part = $img | Get-Disk | Get-Partition | Sort-Object Size -Descending | Select-Object -First 1
     if ("$($part.DriveLetter)" -notmatch '^[A-Z]$') { $part | Add-PartitionAccessPath -AssignDriveLetter; $part = $part | Get-Partition }
