@@ -203,3 +203,11 @@ GitHub 的 Linux 运行器上用 QEMU/KVM 跑的 Windows 11 企业评估版（�
 - 重新拉起前后，记事本都能正常开出窗口；计算器的进程起来了（窗口在 ApplicationFrameHost 里，这个测法看不出）。
 - 结论：平时不动这两个，不改上游 rs-shell。玩游戏时 `rs-session --lean-shell` 已经把它们收起、退出后放回（见上面“游戏中”一节）。
 
+### v2.0 打包后装到另一台（12-31，进行中）
+
+- 测试流程（vm-test 的 vhd_args 加 `redeploy`）：第一台里 `rs-vhd create` 做好最小镜像，还没开机时 `rs-vhd capture` 打包成 WIM；
+  Linux 主机把 WIM 拿出来，放进我们自己的安装盘，用 Windows 安装程序装到第二台全新虚拟机，再量第二台。
+- 前三次都没装成，安装程序报 0x8007000D。原因：打包用最大压缩加校验要 35 分钟以上，评估版 Windows 大约每小时自己关机一次，
+  打包被打断，WIM 只写了 208 字节（还有一次是测试脚本把不动的屏幕当成卡住）。
+- alpha.270 加了 `rs-vhd capture --fast`，测试改在单独一次开机里打包。结果待下一轮。
+
