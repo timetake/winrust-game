@@ -189,3 +189,10 @@ GitHub 的 Linux 运行器上用 QEMU/KVM 跑的 Windows 11 企业评估版（�
   不跟着菜单等待时间变。alpha.267 把这个做成 `rs-vhd create --text-menu`（记下原设置，删镜像时改回）。
 - 实体机上图形菜单可能表现不同，要再量；文字菜单的代价是开机时选择系统的界面变成黑底白字。
 
+### alpha.267 验证（run 52897821922，`--minimal --setup recommended --search --menu 3 --text-menu`）
+
+- 做镜像时：原来那条的启动菜单从 Standard 改成文字菜单，等待 30→3 秒，都记下了原值。
+- 开机（事件 100）：最小镜像 + WinRust 28.7 秒（主路径 9.0 秒），原版 28.0 秒（主路径 7.8 秒）；每次 Wininit 只停 0.1–0.5 秒。
+- 删镜像后：等待改回 30 秒，原来那条的启动菜单改回 Standard，启动配置里没有一行再提到这个 VHDX。
+- 最小镜像 + WinRust：87 进程、36 个 svchost、76 个服务、1600 MB。
+
