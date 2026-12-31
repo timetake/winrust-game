@@ -218,7 +218,7 @@ for part in $(lsblk -nro NAME,FSTYPE /dev/nbd0 | awk '$2=="ntfs"{print $1}'); do
       sudo qemu-nbd -r -f vhdx -c /dev/nbd2 "$work/mnt/WinRustGame/game.vhdx" && sleep 2
       for q in $(lsblk -nro NAME,FSTYPE /dev/nbd2 | awk '$2=="ntfs"{print $1}'); do
         sudo ntfs-3g -o ro "/dev/$q" "$work/vmnt" 2>/dev/null || continue
-        ls -la "$work/vmnt/Windows/Panther" "$work/vmnt/Windows/Panther/UnattendGC" > "$out/vhdx/panther-$q.txt" 2>&1
+        ls -la "$work/vmnt/Windows/Panther" "$work/vmnt/Windows/Panther/UnattendGC" > "$out/vhdx/panther-$q.txt" 2>&1 || true  # 12-31: missing in a never-started image, and ls then ended the script
         # 12-29: oobeSystem ended with 0x80070005 and the screen stayed black: its own event logs say what failed
         for l in System Application Setup; do [ -f "$work/vmnt/Windows/System32/winevt/Logs/$l.evtx" ] && sudo cp "$work/vmnt/Windows/System32/winevt/Logs/$l.evtx" "$out/vhdx/$q-$l.evtx" || true; done
         for f in setupact.log setuperr.log unattend.xml UnattendGC/setupact.log UnattendGC/diagerr.xml diagerr.xml; do

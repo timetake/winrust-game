@@ -191,7 +191,13 @@ switch ($phase) {
     # 12-31 (v2.0): the never-started image packed into a WIM with rs-vhd capture, before the test VM's own answer file goes
     # in; the Linux host takes it off V: (not encrypted) afterwards and installs a second VM from it (vm-test vhd_args redeploy)
     if ("$(Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue)" -match '\bredeploy\b') {
-      & "$kit\rs-vhd.exe" capture --out V:\capture.wim --yes *> "$out\capture.txt"
+      # 12-31: DISM takes a long time with /Compress:max /Verify and the console stays still, which the host took for a
+      # stuck VM after 40 minutes: a line a minute on the screen while it runs
+      $cap = Start-Process "$kit\rs-vhd.exe" -ArgumentList 'capture', '--out', 'V:\capture.wim', '--yes' -PassThru -NoNewWindow -RedirectStandardOutput "$out\capture.txt" -RedirectStandardError "$out\capture-err.txt"
+      $t0 = Get-Date
+      while (-not $cap.HasExited) { Start-Sleep 60; Write-Host "$(Get-Date -Format T) rs-vhd capture running $([int]((Get-Date) - $t0).TotalMinutes) min, V:\capture.wim $([math]::Round((Get-Item V:\capture.wim -ErrorAction SilentlyContinue).Length / 1MB)) MB" }
+      $LASTEXITCODE = $cap.ExitCode
+      Log "rs-vhd capture took $([int]((Get-Date) - $t0).TotalMinutes) min"
       Log "rs-vhd capture exit $LASTEXITCODE; V:\capture.wim $([math]::Round((Get-Item V:\capture.wim -ErrorAction SilentlyContinue).Length / 1GB, 2)) GB"
     }
     $img = Mount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' -PassThru
