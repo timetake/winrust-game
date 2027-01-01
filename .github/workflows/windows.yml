@@ -931,6 +931,10 @@ jobs:
           repository: Lemxy/WinRust
           ref: 86ff4590402beda2ac8fb1fec9266f96fd9a1e40 # the commit winrust_common is pinned to
           path: winrust
+      # 01-01: our changes to WinRust (MIT/Apache at this commit), each a small switch that is off unless set
+      - name: Apply patches/winrust
+        shell: bash
+        run: for p in patches/winrust/*.patch; do git -C winrust apply --verbose "../$p"; done
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |

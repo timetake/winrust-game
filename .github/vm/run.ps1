@@ -26,6 +26,37 @@ function SetupState {
 }
 function Bench($name) { & "$kit\rs-bench.exe" idle 60 --env vm --label $name --out "$out\idle-$name.json" *> "$out\bench-$name.txt"; Log "bench $name exit $LASTEXITCODE" }
 function Shell { (Get-Process explorer, SearchHost, StartMenuExperienceHost, ShellHost, topbar, rust-explorer, rs-shell, reshell -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $([math]::Round($_.WorkingSet64/1MB,1)) MB" }) -join ', ' }
+# 01-01 (goal: normal desktop use stays): open what a desktop user opens (two Store apps, Settings, a folder, Edge,
+# Task Manager) and record which got a window within 20 s, with a picture of the screen
+function DesktopUse($tag) {
+  $open = [ordered]@{ Calculator = 'calc.exe'; Notepad = 'notepad.exe'; Settings = 'ms-settings:'; Folder = 'C:\Windows'; Edge = 'msedge.exe'; TaskManager = 'taskmgr.exe' }
+  $before = @(Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object Id)
+  foreach ($k in $open.Keys) { try { Start-Process $open[$k] } catch { Log "desktop use: $k did not start: $($_.Exception.Message)" }; Start-Sleep 3 }
+  Start-Sleep 20
+  $wins = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Id -notin $before } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" })
+  $wins | Set-Content "$out\desktop-use$tag.txt"
+  try {
+    Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+    $b = [Windows.Forms.SystemInformation]::VirtualScreen; $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+    [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size); $bmp.Save("$out\desktop-use$tag.png", [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+  } catch { Log "desktop use: no screen picture: $($_.Exception.Message)" }
+  Log "desktop use$tag (new windows after 20 s): $($wins -join ' | ')"
+  Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Id -notin $before -and $_.ProcessName -ne 'powershell' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+  Start-Sleep 5
+}
+# 12-30: back to the first Windows 11, which removes the minimal image (rs-vhd remove) and is measured again
+function GoBack {
+  $hostg = "$(Get-Content "$out\host-guid.txt" -ErrorAction SilentlyContinue)".Trim()
+  Set-Content $phaseFile 'vhd-done'
+  if ($hostg) {
+    bcdedit /default $hostg *> "$out\back-bcd.txt"
+    Log "back to the first Windows next: bcdedit /default $hostg exit $LASTEXITCODE"
+    Restart-Computer -Force
+    exit
+  }
+  Log 'no entry of the first Windows recorded'; Log 'done'; Stop-Computer -Force
+  
+}
 # the next sign-in runs this script again (FirstLogonCommands runs only once)
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name WinRustVM -Value "powershell -NoProfile -ExecutionPolicy Bypass -File `"$($MyInvocation.MyCommand.Path)`""
 # 12-30 (v1.2 boot chain): how long after Windows started this sign-in's RunOnce ran (kernel start to a desktop that runs
@@ -171,32 +202,29 @@ switch ($phase) {
     Start-Sleep 20
     Log "after the stand-in game: rs-session exited $($sess.HasExited); shell: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-in-game.json" *> "$out\diff-in-game.txt"
-    # 01-01 (goal: normal desktop use stays): in the finished product, open what a desktop user opens (two Store apps,
-    # Settings, a folder, Edge, Task Manager) and record which got a window within 20 s, with a picture of the screen
-    $open = [ordered]@{ Calculator = 'calc.exe'; Notepad = 'notepad.exe'; Settings = 'ms-settings:'; Folder = 'C:\Windows'; Edge = 'msedge.exe'; TaskManager = 'taskmgr.exe' }
-    $before = @(Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object Id)
-    foreach ($k in $open.Keys) { try { Start-Process $open[$k] } catch { Log "desktop use: $k did not start: $($_.Exception.Message)" }; Start-Sleep 3 }
-    Start-Sleep 20
-    $wins = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Id -notin $before } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" })
-    $wins | Set-Content "$out\desktop-use.txt"
-    try {
-      Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-      $b = [Windows.Forms.SystemInformation]::VirtualScreen; $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
-      [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size); $bmp.Save("$out\desktop-use.png", [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
-    } catch { Log "desktop use: no screen picture: $($_.Exception.Message)" }
-    Log "desktop use (new windows after 20 s): $($wins -join ' | ')"
-    Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Id -notin $before -and $_.ProcessName -ne 'powershell' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
-    Start-Sleep 5
-    # 12-30: back to the first Windows 11, which removes the minimal image (rs-vhd remove) and is measured again
-    $hostg = "$(Get-Content "$out\host-guid.txt" -ErrorAction SilentlyContinue)".Trim()
-    Set-Content $phaseFile 'vhd-done'
-    if ($hostg) {
-      bcdedit /default $hostg *> "$out\back-bcd.txt"
-      Log "back to the first Windows next: bcdedit /default $hostg exit $LASTEXITCODE"
+    DesktopUse ''
+    # 01-01 experiment (vhd_args word no-runtime-test): the same with WinRust's shell not starting ShellAppRuntime
+    # (patches/winrust/0001), which also brings the Start menu host; what still opens without them, and what it saves
+    if ("$(Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue)" -match 'no-runtime-test') {
+      New-Item 'HKCU:\Software\rs-shell' -Force | Out-Null
+      Set-ItemProperty 'HKCU:\Software\rs-shell' -Name AppRuntime -Value 0 -Type DWord
+      Set-Content $phaseFile 'vhd4'
+      Log 'restarting with HKCU\Software\rs-shell\AppRuntime = 0'
       Restart-Computer -Force
       exit
     }
-    Log 'no entry of the first Windows recorded'; Log 'done'; Stop-Computer -Force
+    GoBack
+  }
+  'vhd4' {
+    $rt = { @(Get-Process ShellAppRuntime, StartMenuExperienceHost -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) $([math]::Round($_.WorkingSet64 / 1MB, 1)) MB" }) -join ', ' }
+    Log "no ShellAppRuntime from rs-shell: running now: [$(& $rt)]; shell: $(Shell)"
+    Bench 'no-runtime'
+    Log "after the bench: [$(& $rt)]"
+    & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-no-runtime.json" *> "$out\diff-no-runtime.txt"
+    DesktopUse '-noruntime'
+    Log "after opening the apps: [$(& $rt)]"
+    Remove-ItemProperty 'HKCU:\Software\rs-shell' -Name AppRuntime -ErrorAction SilentlyContinue
+    GoBack
   }
   'vhd-done' { Log 'the minimal image started again instead of the first Windows'; Log 'done'; Stop-Computer -Force }
   'back' {
@@ -240,7 +268,7 @@ switch ($phase) {
     manage-bde -status V: *>> "$out\vhd-volume.txt"
     Log "volume V: for the VHDX: $(if (Test-Path V:\) { 'made' } else { 'not made' })"
     # 12-29: what create adds comes from vhd-args.txt (vm-test input vhd_args, default --minimal; empty = a plain image)
-    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ -and $_ -notin 'legacy-menu-test', 'redeploy' })
+    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ -and $_ -notin 'legacy-menu-test', 'redeploy', 'no-runtime-test' })
     & "$kit\rs-vhd.exe" create --wim $src --index 1 --on V: --size 30 @vargs --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
     Log "rs-vhd create $($vargs -join ' ') exit $LASTEXITCODE"
     if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
