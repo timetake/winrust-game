@@ -1,0 +1,6 @@
+nbd0     107374182400      
+├─nbd0p1    314572800 vfat SYSTEM
+├─nbd0p2     16777216      
+├─nbd0p3  47048556544 ntfs Windows
+├─nbd0p4  59055800320 ntfs WRVHD
+└─nbd0p5    935329792 ntfs 

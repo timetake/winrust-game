@@ -1,0 +1,50 @@
+2027-01-01T12:42:07.9835250-08:00 phase 1 run.ps1 started from E:\winrust-vm\run.ps1
+2027-01-01T12:42:10.9178767-08:00 phase 1 boot: this sign-in's script ran 54 s after Windows started; Wininit wait 0.1 s; no event 100 yet
+2027-01-01T12:44:11.0282971-08:00 phase 1 Windows 10.0.26300.0, Microsoft Windows 11 Enterprise Evaluation
+2027-01-01T12:45:14.4097616-08:00 phase 1 bench stock exit 0
+2027-01-01T12:45:14.4473597-08:00 phase 1 shell before: explorer 185 MB, SearchHost 116.3 MB, ShellHost 40.9 MB, StartMenuExperienceHost 149.4 MB
+2027-01-01T12:46:27.3612712-08:00 phase 1 install exit 0
+2027-01-01T12:46:58.9411122-08:00 phase 2 run.ps1 started from E:\winrust-vm\run.ps1
+2027-01-01T12:47:00.4201154-08:00 phase 2 boot: this sign-in's script ran 11 s after Windows started; Wininit wait 0.1 s; no event 100 yet
+2027-01-01T12:50:03.1628468-08:00 phase 2 bench installed exit 0
+2027-01-01T12:50:03.2039878-08:00 phase 2 shell after a real sign-in: reshell 4.5 MB, rs-shell 9.5 MB, rust-explorer 40.5 MB, ShellHost 40.3 MB, StartMenuExperienceHost 132.5 MB, topbar 23.6 MB
+2027-01-01T12:50:03.7536695-08:00 phase 2 search: SearchHost IFEO Debugger '', KeepWindowsSearch '1', WSearch Stopped/Disabled
+2027-01-01T12:50:31.8572732-08:00 phase 2 restore exit 0
+2027-01-01T12:50:53.0587917-08:00 phase 3 run.ps1 started from E:\winrust-vm\run.ps1
+2027-01-01T12:50:54.4921365-08:00 phase 3 boot: this sign-in's script ran 11 s after Windows started; Wininit wait 0.1 s; last event 100 (01/01/2027 12:48:26): BootTime 28734 ms, MainPathBootTime 7634 ms, BootPostBootTime 21100 ms
+2027-01-01T12:53:57.4567010-08:00 phase 3 bench restored exit 0
+2027-01-01T12:53:57.4981090-08:00 phase 3 shell after restore: explorer 155.2 MB, SearchHost 106.5 MB, ShellHost 40.2 MB, StartMenuExperienceHost 132.6 MB
+2027-01-01T12:54:45.0502281-08:00 phase 3 joined install.swm into C:\install.wim: exit 0
+2027-01-01T12:54:56.0456465-08:00 phase 3 volume V: for the VHDX: made
+2027-01-01T13:10:21.3268481-08:00 phase 3 rs-vhd create --minimal --setup recommended --search --menu 3 --text-menu exit 0
+2027-01-01T13:10:22.1766675-08:00 phase 3 VHDX CrashControl AutoReboot = 0: exit 0
+2027-01-01T13:10:22.2399142-08:00 phase 3 VHDX mounted as Z:; unattend.xml in its Panther: True (Normal); Windows folder: True
+2027-01-01T13:10:22.7275032-08:00 phase 3 rs-vhd next exit 0; default boot entry {5537fa90-0623-11f2-9d82-a7b9e1d993ff}; restarting into the minimal image
+2027-01-01T13:13:45.9140021-08:00 phase vhd run.ps1 started from G:\winrust-vm\run.ps1
+2027-01-01T13:13:49.1765117-08:00 phase vhd boot: this sign-in's script ran 49 s after Windows started; Wininit wait 0.1 s; no event 100 yet
+2027-01-01T13:15:49.2113093-08:00 phase vhd minimal image booted: Windows 10.0.26300.0
+2027-01-01T13:16:49.9526220-08:00 phase vhd bench minimal-first exit 0
+2027-01-01T13:16:49.9881911-08:00 phase vhd setup state before restart (after 0 s): SystemSetupInProgress=0 OOBEInProgress=0 SetupType=0 ImageState=IMAGE_STATE_COMPLETE
+2027-01-01T13:17:55.7056443-08:00 phase vhd2 run.ps1 started from G:\winrust-vm\run.ps1
+2027-01-01T13:17:56.9023794-08:00 phase vhd2 boot: this sign-in's script ran 11 s after Windows started; Wininit wait 0.1 s; no event 100 yet
+2027-01-01T13:19:56.9219460-08:00 phase vhd2 minimal image after a restart; setup state: SystemSetupInProgress=0 OOBEInProgress=0 SetupType=0 ImageState=IMAGE_STATE_COMPLETE
+2027-01-01T13:20:59.8317852-08:00 phase vhd2 bench minimal exit 0
+2027-01-01T13:21:00.1136092-08:00 phase vhd2 WinRust came with the image (rs-vhd create --setup): reshell 4.5 MB, rs-shell 9.5 MB, rust-explorer 40.7 MB, ShellHost 40.3 MB, StartMenuExperienceHost 132.1 MB, topbar 24.5 MB
+2027-01-01T13:21:50.4688947-08:00 phase vhd3 run.ps1 started from G:\winrust-vm\run.ps1
+2027-01-01T13:21:51.6299217-08:00 phase vhd3 boot: this sign-in's script ran 10 s after Windows started; Wininit wait 0.1 s; last event 100 (01/01/2027 13:19:23): BootTime 26105 ms, MainPathBootTime 6805 ms, BootPostBootTime 19300 ms
+2027-01-01T13:24:54.5256063-08:00 phase vhd3 bench minimal-winrust exit 0
+2027-01-01T13:24:54.6442786-08:00 phase vhd3 shell in the minimal image with WinRust: reshell 4 MB, rs-shell 9.5 MB, rust-explorer 40.9 MB, ShellHost 40.3 MB, StartMenuExperienceHost 130.7 MB, topbar 23.7 MB
+2027-01-01T13:26:33.6781290-08:00 phase vhd3 bench in-game exit 0
+2027-01-01T13:26:33.6881926-08:00 phase vhd3 shell during the stand-in game: reshell 2.4 MB, rs-shell 9.7 MB, rust-explorer 40.9 MB, ShellHost 40.4 MB, topbar 17.2 MB
+2027-01-01T13:26:54.8470956-08:00 phase vhd3 after the stand-in game: rs-session exited True; shell: reshell 2.7 MB, rs-shell 10 MB, rust-explorer 41.1 MB, ShellHost 40.6 MB, StartMenuExperienceHost 134.5 MB, topbar 20 MB
+2027-01-01T13:27:36.0453471-08:00 phase vhd3 desktop use (new windows after 20 s): ApplicationFrameHost: Settings | msedge: New tab - Profile 1 - Microsoft? Edge | Notepad: Untitled - Notepad | rtaskmgr-win32: Task Manager | rust-explorer: C:\Windows
+2027-01-01T13:27:51.1790187-08:00 phase vhd3 Start menu host back after 10 s, started by svchost.exe (C:\WINDOWS\system32\svchost.exe -k DcomLaunch -p)
+2027-01-01T13:30:41.6198733-08:00 phase vhd3 back to the first Windows next: bcdedit /default {5537fa8d-0623-11f2-9d82-a7b9e1d993ff} exit 0
+2027-01-01T13:31:27.9337815-08:00 phase back run.ps1 started from E:\winrust-vm\run.ps1
+2027-01-01T13:31:29.1640343-08:00 phase back boot: this sign-in's script ran 11 s after Windows started; Wininit wait 0.1 s; last event 100 (01/01/2027 12:52:19): BootTime 23280 ms, MainPathBootTime 7980 ms, BootPostBootTime 15300 ms
+2027-01-01T13:33:29.1995496-08:00 phase back first Windows again: Windows 10.0.26300.0; shell: explorer 155.1 MB, SearchHost 111.6 MB, ShellHost 40.2 MB, StartMenuExperienceHost 132.7 MB
+2027-01-01T13:34:32.1097821-08:00 phase back bench host-back exit 0
+2027-01-01T13:34:34.6467954-08:00 phase back rs-vhd remove exit 0
+2027-01-01T13:34:34.8491794-08:00 phase back after remove: boot entry lines naming the VHDX 0; VHDX file there: False; default entry: Windows 11
+2027-01-01T13:34:34.9540899-08:00 phase back boot menu wait after remove: 30 s; this Windows' bootmenupolicy: Standard
+2027-01-01T13:34:35.1800687-08:00 phase back done

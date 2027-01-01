@@ -1,0 +1,31 @@
+
+Name                       MB
+----                       --
+MsMpEng                 268.9
+StartMenuExperienceHost 132.1
+OneDrive                115.2
+powershell               93.3
+ShellAppRuntime            82
+dwm                      79.8
+svchost                  64.7
+Registry                 64.6
+sihost                     48
+CrossDeviceResume        46.9
+svchost                  46.1
+svchost                  45.9
+svchost                    45
+rust-explorer            40.7
+ShellHost                40.3
+svchost                  35.5
+svchost                  31.1
+svchost                  30.7
+svchost                  29.8
+svchost                  26.2
+lsass                    25.4
+NisSrv                   24.6
+topbar                   24.5
+rs-launcher              24.1
+MpDefenderCoreService      24
+
+
+

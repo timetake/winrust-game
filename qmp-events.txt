@@ -1,0 +1,29 @@
+minute 0 {"QMP": {"version": {"qemu": {"micro": 1, "minor": 2, "major": 10}, "package": "Debian 1:10.2.1+ds-1ubuntu3.4"}, "capabilities": ["oob"]}}
+minute 0 {"return": {}}
+minute 0 {"timestamp": {"seconds": 1798806377, "microseconds": 86009}, "event": "RTC_CHANGE", "data": {"offset": -1, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 7 {"timestamp": {"seconds": 1798806818, "microseconds": 92280}, "event": "SHUTDOWN", "data": {"guest": true, "reason": "guest-shutdown"}}
+minute 7 {"QMP": {"version": {"qemu": {"micro": 1, "minor": 2, "major": 10}, "package": "Debian 1:10.2.1+ds-1ubuntu3.4"}, "capabilities": ["oob"]}}
+minute 7 {"return": {}}
+minute 12 {"timestamp": {"seconds": 1798807127, "microseconds": 974334}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 12 {"timestamp": {"seconds": 1798807128, "microseconds": 571252}, "event": "RTC_CHANGE", "data": {"offset": -1, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 14 {"timestamp": {"seconds": 1798807242, "microseconds": 834561}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 14 {"timestamp": {"seconds": 1798807243, "microseconds": 440743}, "event": "RTC_CHANGE", "data": {"offset": -2, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 15 {"timestamp": {"seconds": 1798807289, "microseconds": 326293}, "event": "RTC_CHANGE", "data": {"offset": -3, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 15 {"timestamp": {"seconds": 1798807289, "microseconds": 326542}, "event": "RTC_CHANGE", "data": {"offset": -3, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 20 {"timestamp": {"seconds": 1798807607, "microseconds": 316186}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 20 {"timestamp": {"seconds": 1798807607, "microseconds": 914469}, "event": "RTC_CHANGE", "data": {"offset": -3, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 24 {"timestamp": {"seconds": 1798807842, "microseconds": 418045}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 24 {"timestamp": {"seconds": 1798807843, "microseconds": 13348}, "event": "RTC_CHANGE", "data": {"offset": -4, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 44 {"timestamp": {"seconds": 1798809046, "microseconds": 796989}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 44 {"timestamp": {"seconds": 1798809047, "microseconds": 473123}, "event": "RTC_CHANGE", "data": {"offset": -4, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 46 {"timestamp": {"seconds": 1798809149, "microseconds": 437453}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 46 {"timestamp": {"seconds": 1798809150, "microseconds": 117889}, "event": "RTC_CHANGE", "data": {"offset": -5, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 47 {"timestamp": {"seconds": 1798809195, "microseconds": 199160}, "event": "RTC_CHANGE", "data": {"offset": -6, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 47 {"timestamp": {"seconds": 1798809195, "microseconds": 200161}, "event": "RTC_CHANGE", "data": {"offset": -6, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 51 {"timestamp": {"seconds": 1798809438, "microseconds": 210386}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 51 {"timestamp": {"seconds": 1798809438, "microseconds": 838522}, "event": "RTC_CHANGE", "data": {"offset": -6, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 55 {"timestamp": {"seconds": 1798809674, "microseconds": 215631}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 55 {"timestamp": {"seconds": 1798809674, "microseconds": 851181}, "event": "RTC_CHANGE", "data": {"offset": -6, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 64 {"timestamp": {"seconds": 1798810250, "microseconds": 578692}, "event": "RESET", "data": {"guest": true, "reason": "guest-reset"}}
+minute 64 {"timestamp": {"seconds": 1798810251, "microseconds": 220737}, "event": "RTC_CHANGE", "data": {"offset": -7, "qom-path": "/machine/unattached/device[6]/rtc"}}
+minute 68 {"timestamp": {"seconds": 1798810489, "microseconds": 978630}, "event": "SHUTDOWN", "data": {"guest": true, "reason": "guest-shutdown"}}

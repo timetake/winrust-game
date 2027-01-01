@@ -1,0 +1,28 @@
+rs-session itself: efficiency mode on
+waiting for wrgame.exe
+wrgame.exe started: session on (lean-shell true, eco true, standby false)
+background CPU over 90 s: 5.5 s in all (6.1% of one core); the game itself 0.0 s
+  MsMpEng.exe                          1.8 s    2.0%
+  svchost.exe                          0.9 s    1.0%
+  rs-session.exe                       0.8 s    0.8%
+  dwm.exe                              0.5 s    0.5%
+  System                               0.5 s    0.5%
+  topbar.exe                           0.2 s    0.2%
+  sihost.exe                           0.1 s    0.1%
+  rust-explorer.exe                    0.1 s    0.1%
+  SoftLandingTask.exe                  0.1 s    0.1%, 1 started during the game
+  rs-shell.exe                         0.1 s    0.1%
+DWM during the game: 0.5% of one core
+options: lean-shell true, eco true, ecores false, standby false, eco-list none, display false, gpu-scheduling unsupported, windows-game-mode default, windowed-optimizations default, compat-settings none, replay off
+DPC + interrupts during the game: 0.90% of all CPU time (DPC 0.03%, interrupts 0.87%), busiest core 0 at 1.18%; compare with dpc_pct + isr_pct from rs-bench idle
+system when the game started / ended: 92 / 89 processes, 1016 / 961 threads, 1450 / 1374 MB committed
+power plan while the game ran: Balanced
+lowest available RAM while the game ran: 6441 MB of 8105 MB (79%)
+hard page reads while the game ran: 17 pages/s on average, 142 at most (18 samples)
+system timer resolution while the game ran: 15.62 to 15.62 ms (finest possible 0.50 ms, Windows default 15.62 ms)
+display: 0 change(s), 0 signal change(s) (a signal change is a screen going black), 6 program switch(es)
+display: \\.\DISPLAY1: never went black
+display: none of 6 program switch(es) changed a display; target none: met
+display: second screen: only one display is on, so this run cannot check it
+frames (DXGI events): fewer than 10 frames presented (not a Direct3D game through DXGI?)
+wrgame.exe ended after 90.4 s: session off; shell processes ended 7, efficiency mode undone for 0, standby purges 0

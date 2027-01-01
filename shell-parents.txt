@@ -1,0 +1,28 @@
+sihost.exe (48.3 MB) <- svchost.exe: sihost.exe
+ShellHost.exe (40.3 MB) <- sihost.exe: "C:\Windows\System32\ShellHost.exe"
+CrossDeviceResume.exe (47 MB) <- sihost.exe: "C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\CrossDeviceResume.exe" /tileid MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CrossDeviceResumeApp
+ShellAppRuntime.exe (80.7 MB) <- rs-shell.exe: "C:\WINDOWS\System32\ShellAppRuntime.exe"
+StartMenuExperienceHost.exe (130.7 MB) <- svchost.exe: "C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe" -ServerName:FullTrustApp.AppXykjsye98af63ez2annt9djke8trg8stn.mca
+OneDrive.exe (114.1 MB) <- rs-shell.exe: "C:\Users\winrust\AppData\Local\Microsoft\OneDrive\OneDrive.exe" /background
+
+
+OneDrive     : "C:\Users\winrust\AppData\Local\Microsoft\OneDrive\OneDrive.exe" /background
+PSPath       : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run
+PSParentPath : Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion
+PSChildName  : Run
+PSDrive      : HKCU
+PSProvider   : Microsoft.PowerShell.Core\Registry
+
+SecurityHealth : C:\WINDOWS\system32\SecurityHealthSystray.exe
+PSPath         : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run
+PSParentPath   : Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion
+PSChildName    : Run
+PSDrive        : HKLM
+PSProvider     : Microsoft.PowerShell.Core\Registry
+
+
+
+
+task \OneDrive Reporting Task-S-1-5-21-360130314-2945543841-3052768027-1000
+task \OneDrive Standalone Update Task-S-1-5-21-360130314-2945543841-3052768027-1000
+task \OneDrive Startup Task-S-1-5-21-360130314-2945543841-3052768027-1000

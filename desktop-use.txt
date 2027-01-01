@@ -1,0 +1,5 @@
+ApplicationFrameHost: Settings
+msedge: New tab - Profile 1 - Microsoft? Edge
+Notepad: Untitled - Notepad
+rtaskmgr-win32: Task Manager
+rust-explorer: C:\Windows

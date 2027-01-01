@@ -1,0 +1,11 @@
+[1798836370] rust-search: installed restore point was not created: powershell -NoProfile -Command Checkpoint-Computer -Description 'Plugin Launcher' -RestorePointType MODIFY_SETTINGS: Checkpoint-Computer : This command cannot be run due to the following error: the service cannot be started because it 
+is disabled or does not have enabled devices associated with it.
+At line:1 char:1
++ Checkpoint-Computer -Description 'Plugin Launcher' -RestorePointType  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [Checkpoint-Computer], ArgumentException
+    + FullyQualifiedErrorId : ServiceDisabled,Microsoft.PowerShell.Commands.CheckpointComputerCommand
+[1798836372] rtaskmgr-win32: installed 
+[1798836378] topbar: installed 
+[1798836383] rust-explorer: installed 
+[1798836387] rust-settings: installed 

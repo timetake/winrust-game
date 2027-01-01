@@ -1,0 +1,18 @@
+$Recycle.Bin
+Documents and Settings
+DumpStack.log.tmp
+PerfLogs
+Program Files
+Program Files (x86)
+ProgramData
+Recovery
+System Volume Information
+Users
+Windows
+Windows.old
+hiberfil.sys
+inetpub
+install.wim
+pagefile.sys
+swapfile.sys
+winrust-vm-phase.txt
