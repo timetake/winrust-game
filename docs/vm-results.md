@@ -230,3 +230,14 @@ GitHub 的 Linux 运行器上用 QEMU/KVM 跑的 Windows 11 企业评估版（�
 截图（vm-results 分支的 desktop-use.png）里 WinRust 的任务管理器“当前窗口”列出计算器、Edge、记事本、设置、rust-explorer（文件夹 C:\Windows）、任务管理器（Rust），任务栏上也都有。
 计算器和设置是商店应用（同一个 ApplicationFrameHost 宿主），日志按进程只记到一个标题，所以以截图为准。
 这只说明能打开、能用，不是性能或兼容结论；游戏、反作弊、显卡驱动要实体机。
+
+### 试验：WinRust 外壳不启动 ShellAppRuntime（01-01，run 53086502540，虚拟机）
+
+按 12-28“可以把原版改得更符合要求”，给 WinRust 的 rs-shell 加了一个开关（HKCU\Software\rs-shell\AppRuntime = 0），让它不启动 ShellAppRuntime，
+想省下它（约 81 MB）和原以为由它带起的开始菜单宿主（约 133 MB）。结果：
+
+- 开始菜单宿主照样在（132–135 MB），不是 ShellAppRuntime 带起的。
+- 没有 ShellAppRuntime 时多出一个 explorer.exe（149 MB），比省下的还多；已用内存 1598 → 1644 MB，进程数不变（87）。
+- 六个常用程序照样能打开。
+
+所以不改：ShellAppRuntime 留着，开关和补丁都删掉，WinRust 仍用固定版本原样编译。开始菜单宿主由系统按需激活，游戏时 rs-session 会收起它。

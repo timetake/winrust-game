@@ -203,27 +203,6 @@ switch ($phase) {
     Log "after the stand-in game: rs-session exited $($sess.HasExited); shell: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-in-game.json" *> "$out\diff-in-game.txt"
     DesktopUse ''
-    # 01-01 experiment (vhd_args word no-runtime-test): the same with WinRust's shell not starting ShellAppRuntime
-    # (patches/winrust/0001), which also brings the Start menu host; what still opens without them, and what it saves
-    if ("$(Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue)" -match 'no-runtime-test') {
-      New-Item 'HKCU:\Software\rs-shell' -Force | Out-Null
-      Set-ItemProperty 'HKCU:\Software\rs-shell' -Name AppRuntime -Value 0 -Type DWord
-      Set-Content $phaseFile 'vhd4'
-      Log 'restarting with HKCU\Software\rs-shell\AppRuntime = 0'
-      Restart-Computer -Force
-      exit
-    }
-    GoBack
-  }
-  'vhd4' {
-    $rt = { @(Get-Process ShellAppRuntime, StartMenuExperienceHost -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) $([math]::Round($_.WorkingSet64 / 1MB, 1)) MB" }) -join ', ' }
-    Log "no ShellAppRuntime from rs-shell: running now: [$(& $rt)]; shell: $(Shell)"
-    Bench 'no-runtime'
-    Log "after the bench: [$(& $rt)]"
-    & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-no-runtime.json" *> "$out\diff-no-runtime.txt"
-    DesktopUse '-noruntime'
-    Log "after opening the apps: [$(& $rt)]"
-    Remove-ItemProperty 'HKCU:\Software\rs-shell' -Name AppRuntime -ErrorAction SilentlyContinue
     GoBack
   }
   'vhd-done' { Log 'the minimal image started again instead of the first Windows'; Log 'done'; Stop-Computer -Force }
@@ -268,7 +247,7 @@ switch ($phase) {
     manage-bde -status V: *>> "$out\vhd-volume.txt"
     Log "volume V: for the VHDX: $(if (Test-Path V:\) { 'made' } else { 'not made' })"
     # 12-29: what create adds comes from vhd-args.txt (vm-test input vhd_args, default --minimal; empty = a plain image)
-    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ -and $_ -notin 'legacy-menu-test', 'redeploy', 'no-runtime-test' })
+    $vargs = @((Get-Content "$here\vhd-args.txt" -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ -and $_ -notin 'legacy-menu-test', 'redeploy' })
     & "$kit\rs-vhd.exe" create --wim $src --index 1 --on V: --size 30 @vargs --name 'WinRust minimal' --yes *> "$out\vhd-create.txt"
     Log "rs-vhd create $($vargs -join ' ') exit $LASTEXITCODE"
     if ($LASTEXITCODE) { Log 'done'; Stop-Computer -Force; exit }
