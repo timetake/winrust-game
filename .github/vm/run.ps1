@@ -88,6 +88,13 @@ function AfterCreate {
         if (Test-Path $f) { (Get-Item $f).Attributes = 'Normal' }
     }
     Set-Content "$v\winrust-vm-phase.txt" 'vhd'
+    # 01-01 (test harness only): the minimal image's first start sometimes ends in "the computer restarted unexpectedly";
+    # its logs stop at a volume flush and the VM reset itself 10 minutes later. Keep a stop error on screen instead of
+    # restarting (CrashControl AutoReboot = 0 in the VHDX), so the minute pictures show a stop code or a hang
+    reg load HKLM\WRVHD "$v\Windows\System32\config\SYSTEM" *> $null
+    reg add 'HKLM\WRVHD\ControlSet001\Control\CrashControl' /v AutoReboot /t REG_DWORD /d 0 /f *> $null
+    Log "VHDX CrashControl AutoReboot = 0: exit $LASTEXITCODE"
+    [gc]::Collect(); reg unload HKLM\WRVHD *> $null
     Log "VHDX mounted as $v; unattend.xml in its Panther: $(Test-Path "$v\Windows\Panther\unattend.xml") ($((Get-Item "$v\Windows\Panther\unattend.xml" -ErrorAction SilentlyContinue).Attributes)); Windows folder: $(Test-Path "$v\Windows\System32")"
     Dismount-DiskImage -ImagePath 'V:\WinRustGame\game.vhdx' | Out-Null
     & "$kit\rs-vhd.exe" next --yes *> "$out\vhd-next.txt"

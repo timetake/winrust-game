@@ -175,13 +175,14 @@ while true; do
   # 12-29: QEMU segfaulted at minute 10 in each of the last four runs, right at the picture; a crash then, while setup
   # copies Windows, can leave a disk that never gets past the boot manager. So no pictures in the first 30 minutes.
   # 12-30: nothing is on IDE/AHCI any more, so pictures again before minute 30: every 3 minutes, then every 10
-  if (( (m < 30 && m % 3 == 0) || m % 10 == 0 )) && [ ! -f "$out/shot-$m.ppm" ]; then
+  # 01-01: every minute from minute 30, to catch what the minimal image shows before an unexpected restart
+  if (( (m < 30 && m % 3 == 0) || m >= 30 )) && [ ! -f "$out/shot-$m.ppm" ]; then
     shot "$out/shot-$m.ppm"; live "$m"
     # the same picture four times in a row (30 minutes) means the VM is stuck: stop it and read what it left
     # 12-30: "the same" allows 0.5% of the pixels to differ: an error box over a spinning circle never matched byte for byte
     sleep 3
     # (only the 10-minute pictures count, from minute 30)
-    if (( m >= 30 )); then
+    if (( m >= 30 && m % 10 == 0 )); then
       if [ -n "${last_shot:-}" ] && python3 .github/ci/same-picture.py "$last_shot" "$out/shot-$m.ppm"; then same=$((same + 1)); else same=0; fi
       last_shot="$out/shot-$m.ppm"
     fi
