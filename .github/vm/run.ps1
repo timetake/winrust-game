@@ -203,6 +203,22 @@ switch ($phase) {
     Log "after the stand-in game: rs-session exited $($sess.HasExited); shell: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-in-game.json" *> "$out\diff-in-game.txt"
     DesktopUse ''
+    # 01-01: who keeps the Start menu host (about 133 MB; WinRust has its own menu) running: not ShellAppRuntime (without
+    # it an Explorer started instead, docs/vm-results.md). End the host alone and watch 3 minutes for it to come back
+    Get-Process StartMenuExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force
+    $t0 = Get-Date; $back = $null
+    for ($i = 0; $i -lt 18; $i++) {
+      Start-Sleep 10
+      $p = Get-CimInstance Win32_Process -Filter "Name='StartMenuExperienceHost.exe'" | Select-Object -First 1
+      if ($p -and -not $back) { $back = [int]((Get-Date) - $t0).TotalSeconds; $pp = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"; Log "Start menu host back after $back s, started by $($pp.Name) ($($pp.CommandLine))" }
+    }
+    if (-not $back) {
+      Log 'Start menu host ended: not back within 180 s'
+      Bench 'no-startmenu'
+      & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-no-startmenu.json" *> "$out\diff-no-startmenu.txt"
+      DesktopUse '-nostartmenu'
+      Log "after opening the apps: Start menu host $(if (Get-Process StartMenuExperienceHost -ErrorAction SilentlyContinue) { 'running again' } else { 'still not running' })"
+    }
     GoBack
   }
   'vhd-done' { Log 'the minimal image started again instead of the first Windows'; Log 'done'; Stop-Computer -Force }
