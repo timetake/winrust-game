@@ -60,8 +60,8 @@
 | 1 | 原版 Win11 与 WinRust 自动化 A/B | alpha.105：`abtest stock` / `abtest winrust` / `abtest compare`（CI 验证；真实数字待实体机） |
 | 2 | 帧时间、1% Low、0.1% Low、DPC 延迟 | 帧时间三项已有（frames.cmd + `rs-bench frames`）；alpha.106 `rs-bench dpc`：DPC/ISR 每次多少微秒、最慢的驱动，进了 `all` 和 abtest（CI 验证；真实数字待实体机） |
 | 3 | 双显示器 4:3 拉伸切屏 | alpha.107 `switchtest`：对照、拉伸、保持比例三段，每段 Alt+Tab 5 次，记副屏黑没黑和毫秒数，自动还原（CI 验证；验收以你的录屏为准） |
-| 4 | 回放开启前后损耗 | alpha.105 起包含在 abtest 里（开/不开各 3 次，METRICS 第 4 节目标） |
-| 5 | 可直接下载、安装、测试、卸载的 Release | alpha.108：套件里有 START-HERE.txt（下载、测原版、安装、测 WinRust、卸载）；推送 v 标签时 CI 打包成 zip 放进**草稿**预发布（不公开）。打标签和公开发布等你同意 |
+| 4 | 回放开启前后损耗 | alpha.105 起包含在 abtest 里（开/不开各 3 次，METRICS 第 4 节目标）；**12-31/01-01**：v2.0 的 WIM 用 Windows 自己的图形安装程序装到第二台已跑通（虚拟机），alpha.272 `rs-vhd usb` 在 Windows 上把它做成安装 U 盘（CI 验证，实体 U 盘启动待实体机）。安装界面就用微软的安装程序，不另写 |
+| 5 | 可直接下载、安装、测试、卸载的 Release | alpha.108：套件里有 START-HERE.txt（下载、测原版、安装、测 WinRust、卸载）；推送 v 标签时 CI 打包成 zip 放进**草稿**预发布（不公开）。打标签和公开发布等你同意；**01-01 虚拟机排序**（完整成品空闲 60 秒）：内存前几是 Defender（不碰）、开始菜单宿主 133 MB 和 ShellAppRuntime 81 MB（上游 WinRust 有意依赖：商店应用、设置、截图工具剪贴板、通知；游戏时已收起）、OneDrive 115 MB（用户自己的启动项）、dwm；CPU 前几是 Defender、System、svchost、rs-session 78 ms/分钟。没有剩下不碰安全组件、又不改上游设计就能换的常驻进程；再往下要按实体机的排序 |
 
 ## 接下来：从 NT 起步的最小化系统（Vincent 12-16 对照 12-10 最初构想）
 
@@ -211,8 +211,8 @@
 | 1 | 最小可启动集合：从 NT 起步，需要什么再加（“先从 NT 开始，然后需要什么就加入什么”） | 属实：现在是完整 Win11 往下删；已有依赖图（M1）、保留清单（M2）、19 组服务（M3）、离线删应用和功能（M4），但没开机验证过最小镜像 | 进行中：12-26 虚拟机测试最后一段写好：装好的 Windows 里用 `rs-vhd create --minimal`（精简 + 关掉全部服务组）从同一个安装镜像做 VHDX，放进自动登录应答，重启进去量内存、进程、正在跑的服务，和原版对比。12-30：虚拟机里最小镜像开机、自动登录、重启都正常；只精简镜像比原版少 5 个进程，省得多的是装上 WinRust（docs/vm-results.md）；最小镜像加 WinRust：87–88 进程、36 个 svchost、约 1590 MB（原版第一次登录 138、74、2517 MB）；开机 28.7 秒（原版 28.0，要 --text-menu）；切回原系统并删镜像后启动配置改回原样 |
 | 2 | 虚拟机自动测试：安装、启动、登录、重启、还原（手段，和第 1 项一起） | Linux 运行器上 QEMU/KVM | **12-28 跑通**：Windows 11 企业评估版自动装、自动登录、原版 → rs-env 装 → 重启 → 还原 → 重启，约 20 分钟，结果在 docs/vm-results.md；找到并修了“全新 Windows 11 上程序启动不了”（alpha.261）。最小镜像那一步在补 |
 | 3 | 更完整的组件依赖（包、功能、服务、驱动之间） | M1 已有服务和驱动的依赖；包和功能之间的依赖还没有 | 进行中：alpha.257 `rs-vhd features` 从服务清单读出功能和功能的上下级；alpha.258 加上包和包、功能在哪个包；alpha.260 `--services` 连上功能和它装的服务 |
-| 4 | 镜像构建：可安装的定制 ISO 和图形化安装程序 | 现在有 VHDX 和 WIM（v2.0），没有 ISO 和安装界面 | 进行中：12-26 `.github/ci/make-iso.sh` 从微软 ISO 做我们自己的安装 ISO（根目录放应答文件、可换成 rs-vhd capture 的精简 WIM、超过 4 GB 自动拆成 .swm、UEFI 用微软自带的免按键启动镜像）；CI 在替身目录上检查 BIOS 和 UEFI 两个启动项都在、文件放对了；虚拟机安装改用它。真 ISO 能不能装要等下载地址；图形安装界面还没做 |
-| 5 | Rust 替换更深的系统组件（后台服务、图形路径） | 属实：现在换的是外壳、文件管理、任务管理器、设置、搜索、截图回放，多数来自上游 WinRust | 待做；先按空闲时最占资源的进程排序（M5），虚拟机里也能先排一次 |
+| 4 | 镜像构建：可安装的定制 ISO 和图形化安装程序 | 现在有 VHDX 和 WIM（v2.0），没有 ISO 和安装界面 | 进行中：12-26 `.github/ci/make-iso.sh` 从微软 ISO 做我们自己的安装 ISO（根目录放应答文件、可换成 rs-vhd capture 的精简 WIM、超过 4 GB 自动拆成 .swm、UEFI 用微软自带的免按键启动镜像）；CI 在替身目录上检查 BIOS 和 UEFI 两个启动项都在、文件放对了；虚拟机安装改用它。真 ISO 能不能装要等下载地址；图形安装界面还没做；**12-31/01-01**：v2.0 的 WIM 用 Windows 自己的图形安装程序装到第二台已跑通（虚拟机），alpha.272 `rs-vhd usb` 在 Windows 上把它做成安装 U 盘（CI 验证，实体 U 盘启动待实体机）。安装界面就用微软的安装程序，不另写 |
+| 5 | Rust 替换更深的系统组件（后台服务、图形路径） | 属实：现在换的是外壳、文件管理、任务管理器、设置、搜索、截图回放，多数来自上游 WinRust | 待做；先按空闲时最占资源的进程排序（M5），虚拟机里也能先排一次；**01-01 虚拟机排序**（完整成品空闲 60 秒）：内存前几是 Defender（不碰）、开始菜单宿主 133 MB 和 ShellAppRuntime 81 MB（上游 WinRust 有意依赖：商店应用、设置、截图工具剪贴板、通知；游戏时已收起）、OneDrive 115 MB（用户自己的启动项）、dwm；CPU 前几是 Defender、System、svchost、rs-session 78 ms/分钟。没有剩下不碰安全组件、又不改上游设计就能换的常驻进程；再往下要按实体机的排序 |
 | 6 | Rust 外壳和原生外壳重复驻留 | 属实，12-28 虚拟机真实登录后确认：explorer 没了，但 StartMenuExperienceHost（137 MB）、SearchHost（111 MB）、ShellHost（40 MB）还在（docs/vm-results.md） | SearchHost：alpha.263 `rs-env install --search` 用微软的“完全关闭搜索界面”策略，虚拟机里真实登录后不再运行（进程 91 → 89）。StartMenuExperienceHost 和 ShellHost 还在，待做 |
 | 7 | 更深离线精简：分清禁用、卸载、彻底移除 | 属实：服务是禁用、应用是卸载（可从商店装回）、功能是关掉或删除，没有统一写明每项属于哪种 | alpha.255 分清楚了：`rs-env changes` 和 docs/what-changes.md 按禁用、卸载、关闭、彻底移除四类列每一项和恢复办法；“更深”（多删什么）还要第 1 项的虚拟机验证 |
 | 8 | 绝对性能指标放回验收标准 | 属实：METRICS 只有相对目标。12-10 原文没找到，数字照你贴来的分析 | **已做**：METRICS 第 0 节（空闲内存 ≤2.5 GB、Alt+Tab ≤100 ms、回放 FPS 降 ≤2%、1080p 120 FPS） |
