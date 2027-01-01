@@ -60,8 +60,8 @@
 | 1 | 原版 Win11 与 WinRust 自动化 A/B | alpha.105：`abtest stock` / `abtest winrust` / `abtest compare`（CI 验证；真实数字待实体机） |
 | 2 | 帧时间、1% Low、0.1% Low、DPC 延迟 | 帧时间三项已有（frames.cmd + `rs-bench frames`）；alpha.106 `rs-bench dpc`：DPC/ISR 每次多少微秒、最慢的驱动，进了 `all` 和 abtest（CI 验证；真实数字待实体机） |
 | 3 | 双显示器 4:3 拉伸切屏 | alpha.107 `switchtest`：对照、拉伸、保持比例三段，每段 Alt+Tab 5 次，记副屏黑没黑和毫秒数，自动还原（CI 验证；验收以你的录屏为准） |
-| 4 | 回放开启前后损耗 | alpha.105 起包含在 abtest 里（开/不开各 3 次，METRICS 第 4 节目标）；**12-31/01-01**：v2.0 的 WIM 用 Windows 自己的图形安装程序装到第二台已跑通（虚拟机），alpha.272 `rs-vhd usb` 在 Windows 上把它做成安装 U 盘（CI 验证，实体 U 盘启动待实体机）。安装界面就用微软的安装程序，不另写 |
-| 5 | 可直接下载、安装、测试、卸载的 Release | alpha.108：套件里有 START-HERE.txt（下载、测原版、安装、测 WinRust、卸载）；推送 v 标签时 CI 打包成 zip 放进**草稿**预发布（不公开）。打标签和公开发布等你同意；**01-01 虚拟机排序**（完整成品空闲 60 秒）：内存前几是 Defender（不碰）、开始菜单宿主 133 MB 和 ShellAppRuntime 81 MB（上游 WinRust 有意依赖：商店应用、设置、截图工具剪贴板、通知；游戏时已收起）、OneDrive 115 MB（用户自己的启动项）、dwm；CPU 前几是 Defender、System、svchost、rs-session 78 ms/分钟。没有剩下不碰安全组件、又不改上游设计就能换的常驻进程；再往下要按实体机的排序 |
+| 4 | 回放开启前后损耗 | alpha.105 起包含在 abtest 里（开/不开各 3 次，METRICS 第 4 节目标） |
+| 5 | 可直接下载、安装、测试、卸载的 Release | alpha.108：套件里有 START-HERE.txt（下载、测原版、安装、测 WinRust、卸载）；推送 v 标签时 CI 打包成 zip 放进**草稿**预发布（不公开）。打标签和公开发布等你同意 |
 
 ## 接下来：从 NT 起步的最小化系统（Vincent 12-16 对照 12-10 最初构想）
 
