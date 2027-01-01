@@ -171,6 +171,22 @@ switch ($phase) {
     Start-Sleep 20
     Log "after the stand-in game: rs-session exited $($sess.HasExited); shell: $(Shell)"
     & "$kit\rs-bench.exe" diff "$out\idle-minimal-winrust.json" "$out\idle-in-game.json" *> "$out\diff-in-game.txt"
+    # 01-01 (goal: normal desktop use stays): in the finished product, open what a desktop user opens (two Store apps,
+    # Settings, a folder, Edge, Task Manager) and record which got a window within 20 s, with a picture of the screen
+    $open = [ordered]@{ Calculator = 'calc.exe'; Notepad = 'notepad.exe'; Settings = 'ms-settings:'; Folder = 'C:\Windows'; Edge = 'msedge.exe'; TaskManager = 'taskmgr.exe' }
+    $before = @(Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object Id)
+    foreach ($k in $open.Keys) { try { Start-Process $open[$k] } catch { Log "desktop use: $k did not start: $($_.Exception.Message)" }; Start-Sleep 3 }
+    Start-Sleep 20
+    $wins = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Id -notin $before } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" })
+    $wins | Set-Content "$out\desktop-use.txt"
+    try {
+      Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+      $b = [Windows.Forms.SystemInformation]::VirtualScreen; $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+      [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size); $bmp.Save("$out\desktop-use.png", [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    } catch { Log "desktop use: no screen picture: $($_.Exception.Message)" }
+    Log "desktop use (new windows after 20 s): $($wins -join ' | ')"
+    Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Id -notin $before -and $_.ProcessName -ne 'powershell' } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+    Start-Sleep 5
     # 12-30: back to the first Windows 11, which removes the minimal image (rs-vhd remove) and is measured again
     $hostg = "$(Get-Content "$out\host-guid.txt" -ErrorAction SilentlyContinue)".Trim()
     Set-Content $phaseFile 'vhd-done'
